@@ -77,10 +77,15 @@ import dev.ferro.commander.core.*
         Menu.Sort -> "排序方式"
         Menu.Select -> "進階選取"
         Menu.ExportList -> "產生清單"
+        Menu.UndoBatch -> "復原批次重新命名"
         Menu.Properties -> "詳細資訊"
         Menu.Actions -> one?.name ?: "已選取 ${entries.size} 項"
     }
     when (menu) {
+        Menu.UndoBatch -> AlertDialog(onDismissRequest = close, title = { Text(title) },
+            text = { Text("要復原上一次批次重新命名嗎？若檔案已變更或原名已被占用，將停止復原。") },
+            confirmButton = { TextButton({ close(); vm.undoBatch() }) { Text("復原") } },
+            dismissButton = { TextButton(close) { Text("取消") } })
         Menu.Select -> SelectionDialog(vm, close)
         Menu.ExportList -> FileListDialog(vm, entries, close)
         Menu.Zip -> NameDialog(title, (one?.name ?: "Archive") + ".zip", close) {
@@ -127,6 +132,12 @@ import dev.ferro.commander.core.*
                         }
                     }
                     Menu.Actions -> {
+                        if (entries.isNotEmpty() && entries.all { vm.store[it.at].supportsMove }) {
+                            Choice(Icons.Rounded.DriveFileRenameOutline, "批次重新命名") {
+                                close()
+                                vm.batch = RenameSession(entries)
+                            }
+                        }
                         Choice(Icons.Rounded.ContentCopy, "複製到另一個窗格") { close(); vm.prepare(entries, false) }
                         Choice(Icons.AutoMirrored.Rounded.DriveFileMove, "移動到另一個窗格") { close(); vm.prepare(entries, true) }
                         Choice(Icons.Rounded.FolderZip, "壓縮成 ZIP") { dialogs.show(Menu.Zip, entries) }
@@ -196,6 +207,9 @@ import dev.ferro.commander.core.*
                     }
                     Menu.Options -> {
                         val options = vm.pane.options
+                        if (vm.renameLibrary.canUndo) Choice(Icons.AutoMirrored.Rounded.Undo, "復原批次重新命名") {
+                            dialogs.show(Menu.UndoBatch)
+                        }
                         Choice(Icons.Rounded.Visibility, if (options.hidden) "隱藏點開頭的檔案" else "顯示隱藏檔案") {
                             close()
                             vm.update(options.copy(hidden = !options.hidden))

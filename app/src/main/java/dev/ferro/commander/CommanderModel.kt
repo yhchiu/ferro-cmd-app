@@ -277,6 +277,25 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     var draft by mutableStateOf<Draft?>(null)
+    val renameLibrary = RenameLibrary(app.getSharedPreferences("batchRename", 0))
+    var batch by mutableStateOf<RenameSession?>(null)
+
+    fun applyBatch(session: RenameSession) {
+        if (session.pending || session.error != null) return
+        val rules = session.rules
+        val plan = session.preview
+        operate("批次重新命名", success = { batch = null }) { files, progress ->
+            val undo = files.batchRename(plan, progress)
+            renameLibrary.record(rules, undo)
+        }
+    }
+
+    fun undoBatch() {
+        operate("復原批次重新命名", success = { batch = null }) { files, progress ->
+            files.undoRename(renameLibrary.previous(), progress)
+            renameLibrary.clearUndo()
+        }
+    }
 
     fun edit(file: Location) {
         var text = ""

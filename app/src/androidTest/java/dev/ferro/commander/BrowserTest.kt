@@ -1,7 +1,9 @@
 package dev.ferro.commander
 
+import android.graphics.Bitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Rule
@@ -15,6 +17,98 @@ class BrowserTest {
     private fun pane(index: Int) = ui.onNodeWithTag("pane-$index")
     private fun waitFor(label: String) {
         ui.waitUntil(10_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun exifPreviewReadsThePhotoTimestampInsteadOfItsModificationTime() {
+        val photo = File(File(ui.activity.filesDir, PRIVATE), "photo.jpg")
+        assertFalse(photo.exists())
+        try {
+            val pixels = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            photo.outputStream().use { pixels.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            pixels.recycle()
+            ExifInterface(photo).apply {
+                setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2020:05:07 16:38:42")
+                saveAttributes()
+            }
+            text("重新整理").performClick()
+            waitFor(photo.name)
+            icon("選取 photo.jpg").performClick()
+            text("更多").performClick()
+            text("批次重新命名").performClick()
+            ui.onNodeWithTag("nameMask").performTextReplacement("[T4][YMD]_[hms]_[N]")
+            waitFor("20200507_163842_photo.jpg")
+            text("開始重新命名").assertIsEnabled()
+        } finally {
+            photo.delete()
+        }
+    }
+
+    @Test fun batchRenamePreviewsConflictsAppliesRulesAndUndoesAfterClosing() {
+        val root = File(ui.activity.filesDir, PRIVATE)
+        val originals = listOf(File(root, "first.txt"), File(root, "second.txt"))
+        val outputs = listOf(File(root, "img-01.txt"), File(root, "img-02.txt"))
+        assertFalse((originals + outputs).any { it.exists() })
+        try {
+            originals.forEach { it.writeText(it.name) }
+            text("重新整理").performClick()
+            waitFor("first.txt")
+            icon("全選").performClick()
+            text("更多").performClick()
+            text("批次重新命名").performClick()
+            ui.onNodeWithTag("nameMask").performTextReplacement("same")
+            waitFor("有重複的目的名稱")
+            text("開始重新命名").assertIsNotEnabled()
+            ui.onNodeWithTag("nameMask").performTextReplacement("img-[C:2]")
+            waitFor("img-02.txt")
+            assertTrue(originals.all { it.exists() })
+            text("儲存預設").performClick()
+            ui.onNode(hasAnyAncestor(isDialog()) and hasSetTextAction()).performTextInput("photos")
+            text("確定").performClick()
+            icon("重設規則").performClick()
+            icon("預設與歷程").performClick()
+            text("photos").performClick()
+            waitFor("img-02.txt")
+            text("開始重新命名").assertIsEnabled().performClick()
+            ui.waitUntil(10_000) { outputs.all { it.isFile } }
+            icon("更多選項").performClick()
+            text("復原批次重新命名").performClick()
+            text("復原").performClick()
+            ui.waitUntil(10_000) { originals.all { it.isFile } }
+            originals.forEach { assertEquals(it.name, it.readText()) }
+            assertTrue(outputs.none { it.exists() })
+        } finally {
+            (originals + outputs).forEach { it.delete() }
+        }
+    }
+
+    @Test fun batchPreviewReordersCounterAndSupportsSearchReplace() {
+        val root = File(ui.activity.filesDir, PRIVATE)
+        val originals = listOf(File(root, "p1.jpg"), File(root, "p2.jpg"))
+        assertFalse(originals.any { it.exists() })
+        try {
+            originals.forEach { it.writeText(it.name) }
+            text("重新整理").performClick()
+            waitFor("p2.jpg")
+            icon("全選").performClick()
+            text("p1.jpg").performTouchInput { longClick() }
+            text("批次重新命名").performClick()
+            text("編號").performClick()
+            text("將編號加到檔名末尾").performClick()
+            waitFor("p1_1.jpg")
+            icon("調整 p1.jpg 的順序").performTouchInput {
+                swipe(center, center.copy(y = center.y + height * 1.65f))
+            }
+            waitFor("p1_2.jpg")
+            text("搜尋取代").performClick()
+            ui.onNodeWithTag("find").performTextInput("p")
+            ui.onNodeWithTag("replacement").performTextInput("photo")
+            waitFor("photo2_1.jpg")
+            icon("關閉批次重新命名").performClick()
+            text("已選取 2 項").assertExists()
+            assertTrue(originals.all { it.isFile })
+        } finally {
+            originals.forEach { it.delete() }
+        }
     }
 
     @Test fun longPressOpensActionsForTheWholeSelection() {

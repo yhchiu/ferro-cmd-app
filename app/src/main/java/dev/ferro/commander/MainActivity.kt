@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
 
 enum class Menu {
     Places, Bookmarks, History, Add, Folder, File, Rename, Delete,
-    Actions, Properties, Options, Sort, Zip, Unzip, Select, ExportList,
+    Actions, Properties, Options, Sort, Zip, Unzip, Select, ExportList, UndoBatch,
 }
 
 @Stable class Dialogs {
@@ -75,6 +75,12 @@ enum class Menu {
     val pane = vm.pane
     LaunchedEffect(vm) {
         vm.notices.collect { messages.showSnackbar(it, duration = SnackbarDuration.Short) }
+    }
+    val batch = vm.batch
+    if (batch != null) {
+        BatchRenameScreen(vm, batch, dialogs, messages)
+        FileDialogs(vm, dialogs)
+        return
     }
     val draft = vm.draft
     if (draft != null) {
