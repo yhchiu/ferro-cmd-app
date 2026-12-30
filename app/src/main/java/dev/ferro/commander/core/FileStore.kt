@@ -190,17 +190,19 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
             get(item).move(item, target)
         } else {
             val source = get(item).stat(item) ?: throw StorageError("來源已不存在")
-            val copied = mutableListOf<Copied>()
+            val copied = mutableListOf<Entry>()
             try {
                 copy(source, target, copied, progress)
             } catch (e: Exception) {
                 // Only remove destinations created by this operation.
-                copied.asReversed().forEach { runCatching { get(it.target).delete(it.target) } }
+                copied.asReversed().forEach { item ->
+                    runCatching { get(target).delete(copyTarget(source, target, item)) }
+                }
                 throw e
             }
             if (move) {
                 // Do not recursively delete the source. New or modified files must survive.
-                for ((record, _) in copied.asReversed()) {
+                for (record in copied.asReversed()) {
                     val from = record.at
                     progress(from, 0)
                     if (!record.directory && get(from).stat(from) != record) {
@@ -212,7 +214,12 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
         }
     }
 
-    private data class Copied(val source: Entry, val target: Location)
+    // Reconstruct destinations on demand. Retaining the shared prefix once per member
+    // would make both memory usage and the entry budget depend on the output folder.
+    private fun copyTarget(source: Entry, out: Location, item: Entry): Location {
+        val relative = item.at.path.removePrefix(source.at.path).removePrefix("/")
+        return if (relative.isEmpty()) out else out.copy(path = out.path + "/" + relative)
+    }
 
     /** Finish the bounded walk before any changes. Parents precede their children. */
     internal fun tree(root: Entry, progress: Progress): List<Entry> {
@@ -236,31 +243,28 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
         return entries
     }
 
-    private fun copy(source: Entry, out: Location, copied: MutableList<Copied>, progress: Progress) {
+    private fun copy(source: Entry, out: Location, copied: MutableList<Entry>, progress: Progress) {
         val entries = tree(source, progress)
         val volume = get(out)
         if (volume is LocalStorage) volume.requireSpace(downloadSize(entries))
-        val budget = ListingBudget()
         for (item in entries) {
-            val relative = item.at.path.removePrefix(source.at.path).removePrefix("/")
-            val target = if (relative.isEmpty()) out else out.copy(path = out.path + "/" + relative)
-            if (!item.at.root) budget.charge(target)
+            val target = copyTarget(source, out, item)
             progress(item.at, 0)
             if (item.directory) {
                 volume.mkdir(target)
-                copied.add(Copied(item, target))
+                copied.add(item)
             } else {
                 get(item.at).read(item.at).use { input ->
                     writeNew(target, item.size) { output ->
                         input.transferChecked(output, item.size) { progress(item.at, it) }
                     }
-                    copied.add(Copied(item, target))
+                    copied.add(item)
                 }
                 if (volume.stat(target)?.size != item.size) throw StorageError("寫入的檔案大小不符")
             }
         }
-        for ((item, target) in copied.asReversed()) {
-            if (item.modified > 0) volume.setModified(target, item.modified)
+        for (item in copied.asReversed()) {
+            if (item.modified > 0) volume.setModified(copyTarget(source, out, item), item.modified)
         }
     }
 

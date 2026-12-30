@@ -39,11 +39,11 @@ class ArchiveStorageTest {
     }
 
     @Test fun syntheticRootDoesNotReduceExtractionLimits() {
-        val entries = Array(MAX_ENTRIES) { "d$it/" to byteArrayOf() }
+        val entries = Array(MAX_ENTRIES) { ("d$it".padEnd(103, 'x') + "/") to byteArrayOf() }
         val archive = mount(zip(*entries))
         val files = FileStore(listOf(disk, archive))
         files.extract(archive, disk.root.child("all")) { _, _ -> }
-        assertEquals(MAX_ENTRIES, disk.list(disk.root.child("all")).size)
+        assertEquals(MAX_ENTRIES, temp.root.resolve("all").list()!!.size)
         val path = List(MAX_DEPTH) { "x" }.joinToString("/")
         val deep = mount(zip(path to byteArrayOf(42)))
         files.extract(deep, disk.root.child("out")) { _, _ -> }
