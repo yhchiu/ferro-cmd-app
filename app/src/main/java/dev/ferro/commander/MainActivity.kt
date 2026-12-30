@@ -86,6 +86,10 @@ enum class Menu {
         FileDialogs(vm, dialogs)
         return
     }
+    vm.viewer?.let {
+        FileViewer(vm, it)
+        return
+    }
     val draft = vm.draft
     if (draft != null) {
         TextEditor(vm, draft, messages)
@@ -113,7 +117,7 @@ enum class Menu {
                         Checkbox(checked = pane.options.contents, onCheckedChange = {
                             vm.update(pane.options.copy(contents = it))
                         })
-                        Text("同時搜尋文字內容（UTF-8，1 MB 以內）", fontSize = 13.sp)
+                        Text("搜尋 UTF-8 文字檔內容（略過大於 1 MiB 的檔案，ZIP 合計最多 16 MiB）。大檔請用分頁檢視搜尋。", fontSize = 13.sp)
                     }
                 }
             }

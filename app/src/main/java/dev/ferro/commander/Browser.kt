@@ -129,7 +129,8 @@ import dev.ferro.commander.core.*
                                 item.directory -> vm.navigate(item.at)
                                 ArchiveStorage.supports(item) -> vm.browse(item)
                                 item.isPreviewImage && item.size in 1..IMAGE_LIMIT -> vm.preview(item)
-                                item.isText && (archive == null && share == null || item.size <= TEXT_LIMIT) -> vm.edit(item.at)
+                                item.isText && item.size <= TEXT_LIMIT -> vm.edit(item.at)
+                                item.isText && vm.store[item.at].canSeek(item.at) -> vm.viewer = item
                                 else -> vm.sendFiles(listOf(item), false)
                             }
                         }, select = { usePane(); vm.toggle(item.at) },

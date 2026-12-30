@@ -199,7 +199,17 @@ import dev.ferro.commander.core.*
                                 if (!readOnly && one.extension == "zip") Choice(Icons.Rounded.Unarchive, "解壓縮") {
                                     dialogs.show(Menu.Unzip, entries)
                                 }
-                                Choice(Icons.Rounded.EditNote, if (readOnly) "預覽文字" else "編輯文字") { close(); vm.edit(one.at) }
+                                if (vm.store[one.at].canSeek(one.at)) {
+                                    Choice(Icons.AutoMirrored.Rounded.List, "分頁檢視", "文字、十六進位、跳到檔尾與搜尋") {
+                                        close()
+                                        vm.viewer = one
+                                    }
+                                }
+                                if (one.size <= TEXT_LIMIT) {
+                                    Choice(Icons.Rounded.EditNote, if (readOnly) "預覽文字" else "編輯文字") { close(); vm.edit(one.at) }
+                                } else if (!vm.store[one.at].canSeek(one.at)) {
+                                    Text("無法定位，請先複製或解壓至本機再分頁檢視", Modifier.padding(horizontal = 24.dp))
+                                }
                                 Choice(Icons.AutoMirrored.Rounded.OpenInNew, "使用其他應用程式開啟") {
                                     close()
                                     vm.sendFiles(entries, false)
