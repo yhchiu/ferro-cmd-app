@@ -54,7 +54,11 @@ class FileStore(val sources: List<Storage>) {
                             } else {
                                 contentBudget -= entry.size
                                 try {
-                                    readText(entry.at).contains(query, ignoreCase = true)
+                                    val source = get(entry.at)
+                                    val text = if (source is FtpStorage) {
+                                        source.searchReader(entry.at, checkpoint).use { decodeText(it, entry.size) }
+                                    } else readText(entry.at)
+                                    text.contains(query, ignoreCase = true)
                                 } catch (_: java.io.IOException) {
                                     skipped++
                                     false

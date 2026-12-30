@@ -8,6 +8,13 @@ internal const val MAX_DEPTH = 64
 internal const val MAX_EXTRACTED = 2L * 1024 * 1024 * 1024
 private const val MAX_LAYERS = 3
 
+internal fun checkZipPath(path: String) {
+    if (path.length > 1024 || ':' in path || '\\' in path ||
+        path.count { it == '/' } >= MAX_DEPTH) {
+        throw StorageError("壓縮檔路徑不安全或層級過深")
+    }
+}
+
 /** Decoders retain metadata only. Each successful open transfers ownership of the supplied reader. */
 interface ArchiveFormat {
     val extension: String
@@ -42,10 +49,8 @@ class ArchiveStorage private constructor(
         val seen = hashSetOf<Location>()
         val budget = ListingBudget()
         for (member in records) {
-            if (member.path.length > 1024 || ':' in member.path || '\\' in member.path ||
-                member.path.count { it == '/' } >= MAX_DEPTH || member.size < 0) {
-                throw StorageError("壓縮檔路徑不安全或層級過深")
-            }
+            checkZipPath(member.path)
+            if (member.size < 0) throw StorageError("項目大小無效")
             val at = Location(id, member.path)
             if (at.root || !seen.add(at) || (at in entries && !member.directory)) {
                 throw StorageError("壓縮檔項目重複或路徑衝突")

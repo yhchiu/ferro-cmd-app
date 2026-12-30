@@ -25,6 +25,26 @@ class DirectoryIntegrityTest {
         }
     }
 
+    @Test fun ftpRejectsMalformedEncodingAndChecksNonEntryRows() {
+        val bytes = "type=file; bad".toByteArray() + byteArrayOf(-1)
+        assertThrows(java.nio.charset.CharacterCodingException::class.java) {
+            readListing(bytes.inputStream(), MLSxEntryParser.getInstance(), true) { fail() }
+        }
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            readListing("total 0\n".byteInputStream(), UnixFTPEntryParser(), false,
+                { throw java.util.concurrent.CancellationException() }) { fail() }
+        }
+    }
+
+    @Test fun rejectsUnsupportedPathsBeforePublication() {
+        val disk = LocalStorage("disk", "Disk", tmp.root)
+        val item = disk.root.child("a:b")
+        disk.resolve(item).createNewFile()
+        val zip = disk.root.child("archive.zip")
+        assertThrows(StorageError::class.java) { FileStore(listOf(disk)).compress(listOf(item), zip) }
+        assertNull(disk.stat(zip))
+    }
+
     @Test fun zipWriterRejectsExcessiveAggregatePathsAndRemovesPartialOutput() {
         val disk = LocalStorage("disk", "Disk", tmp.root)
         val dirs = listOf("a", "b").map { disk.root.child(it) }

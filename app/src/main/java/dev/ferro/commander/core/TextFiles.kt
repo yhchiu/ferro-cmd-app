@@ -19,13 +19,16 @@ private fun checkSize(size: Long) {
 fun FileStore.readText(file: Location): String {
     val size = get(file).stat(file)?.size ?: throw StorageError("檔案已不存在")
     checkSize(size)
+    return get(file).read(file).use { decodeText(it, size) }
+}
+
+internal fun decodeText(input: java.io.InputStream, size: Long): String {
+    checkSize(size)
     val bytes = ByteArrayOutputStream()
     var count = 0L
-    get(file).read(file).use { input ->
-        input.transfer(bytes) {
-            count += it
-            checkSize(count)
-        }
+    input.transfer(bytes) {
+        count += it
+        checkSize(count)
     }
     if (count != size) throw StorageError("檔案大小已變更，請重新開啟")
     val text = try {

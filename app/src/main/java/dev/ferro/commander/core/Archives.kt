@@ -23,6 +23,7 @@ fun FileStore.compress(items: List<Location>, destination: Location, progress: P
             fun add(entry: Entry, name: String, depth: Int) {
                 progress(entry.at, 0)
                 if (depth > MAX_DEPTH) throw StorageError("項目過多或資料夾層級過深")
+                checkZipPath(name)
                 val info = ZipEntry(if (entry.directory) "$name/" else name)
                 names.charge(info.name.length)
                 if (entry.modified > 0) info.time = entry.modified

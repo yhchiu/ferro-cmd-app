@@ -19,13 +19,14 @@ import java.util.concurrent.ConcurrentHashMap
 private val listHeader = Regex("total +[0-9]+")
 
 internal fun readListing(
-    source: InputStream, parser: FTPFileEntryParser, machine: Boolean, visit: (FTPFile) -> Unit,
+    source: InputStream, parser: FTPFileEntryParser, machine: Boolean, checkpoint: () -> Unit = {}, visit: (FTPFile) -> Unit,
 ) {
-    val reader = source.bufferedReader(Charsets.UTF_8)
+    val reader = java.io.InputStreamReader(source, Charsets.UTF_8.newDecoder()).buffered()
     val line = StringBuilder()
     while (true) {
         val ch = reader.read()
         if (ch < 0 || ch == 10) {
+            checkpoint()
             val row = line.toString().removeSuffix("\r")
             line.setLength(0)
             if (row.isNotEmpty() && (machine || !listHeader.matches(row))) {
@@ -42,7 +43,7 @@ internal fun readListing(
 
 /** FTPListParseEngine normally buffers the complete response before parsing any entry. */
 private class ListingClient : FTPClient() {
-    fun scan(path: String, machine: Boolean, visit: (FTPFile) -> Unit) {
+    fun scan(path: String, machine: Boolean, checkpoint: () -> Unit = {}, visit: (FTPFile) -> Unit) {
         val parser = if (machine) MLSxEntryParser.getInstance()
             else DefaultFTPFileEntryParserFactory().createFileEntryParser(systemType)
         if (parser is org.apache.commons.net.ftp.parser.MVSFTPEntryParser ||
@@ -54,7 +55,7 @@ private class ListingClient : FTPClient() {
             _openDataConnection_("LIST", "-a") ?: _openDataConnection_("LIST", null)
         } ?: throw StorageError("FTP 無法列出資料夾")
         try {
-            socket.use { readListing(it.getInputStream(), parser, machine, visit) }
+            socket.use { readListing(it.getInputStream(), parser, machine, checkpoint, visit) }
         } catch (e: Exception) {
             // A pending reply must never be interpreted as a later command's reply.
             runCatching { disconnect() }
@@ -150,8 +151,7 @@ class FtpStorage private constructor(
         if (!path.root) for (name in path.path.split('/')) {
             check(entry.directory)
             var found: FTPFile? = null
-            client.scan(profile.absolute(entry.at), machineListing) {
-                checkpoint()
+            client.scan(profile.absolute(entry.at), machineListing, checkpoint) {
                 if (it.name == name) found = it
             }
             val child = found ?: return null
@@ -166,7 +166,7 @@ class FtpStorage private constructor(
         val client = login()
         try {
             check(lookup(folder, client, checkpoint)?.directory == true)
-            client.scan(profile.absolute(folder), machineListing) { visit(it.entry(folder.child(it.name))) }
+            client.scan(profile.absolute(folder), machineListing, checkpoint) { visit(it.entry(folder.child(it.name))) }
         } finally {
             release(client)
         }
@@ -179,8 +179,16 @@ class FtpStorage private constructor(
         return reader(file)
     }
 
-    private fun reader(file: Location): RangeReader = Protocol.FTP.io {
-        val entry = stat(file)
+    internal fun searchReader(file: Location, checkpoint: () -> Unit): RangeReader = Protocol.FTP.io {
+        val client = login()
+        try {
+            reader(file, lookup(file, client, checkpoint))
+        } finally {
+            release(client)
+        }
+    }
+
+    private fun reader(file: Location, entry: Entry? = stat(file)): RangeReader = Protocol.FTP.io {
         check(entry != null && !entry.directory)
         object : RangeReader(entry.size) {
             private var session: FTPClient? = null
