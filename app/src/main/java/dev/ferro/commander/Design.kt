@@ -19,12 +19,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import dev.ferro.commander.core.Entry
 import dev.ferro.commander.core.LocalStorage
+import dev.ferro.commander.core.IMAGE_LIMIT
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -116,7 +115,7 @@ val colors @Composable get() = MaterialTheme.colorScheme
         FolderArt(size)
     } else {
         val (icon, color) = when (item.extension) {
-            "png", "jpg", "jpeg", "gif", "webp", "heic", "bmp" -> Icons.Rounded.Image to Color(0xff249977)
+            "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "avif", "bmp" -> Icons.Rounded.Image to Color(0xff249977)
             "mp3", "wav", "aac", "flac", "ogg", "m4a" -> Icons.Rounded.MusicNote to Color(0xffb45cbd)
             "mp4", "mkv", "mov", "webm", "avi" -> Icons.Rounded.Movie to Color(0xff8866da)
             "pdf" -> Icons.Rounded.PictureAsPdf to Color(0xffe06153)
@@ -130,11 +129,9 @@ val colors @Composable get() = MaterialTheme.colorScheme
             Icon(icon, null, Modifier.size(size * .62f), tint = color)
             if (icon == Icons.Rounded.Image) {
                 val source = vm.store.sources.find { it.id == item.at.source }
-                if (source is LocalStorage) {
-                    val file = androidx.compose.runtime.remember(item) { runCatching { source.resolve(item.at) }.getOrNull() }
-                    AsyncImage(file, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else if (source != null && source.canSeek(item.at) && vm.grid && item.size in 1..262144L) {
-                    RemoteThumbnail(source, item)
+                val limit = if (source is LocalStorage) IMAGE_LIMIT else if (vm.grid) 262144L else 0L
+                if (source != null && item.size in 1..limit && source.canSeek(item.at)) {
+                    Thumbnail(source, item)
                 }
             }
         }

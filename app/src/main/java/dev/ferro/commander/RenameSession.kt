@@ -80,11 +80,16 @@ class RenameSession(initial: List<Entry>) {
     }
 }
 
+internal fun java.io.InputStream.boundedExif(size: Long): ExifInterface? {
+    val segment = exifSegment(size) ?: return null
+    return ExifInterface(segment.inputStream(), ExifInterface.STREAM_TYPE_EXIF_DATA_ONLY)
+}
+
 private fun FileStore.readExifDate(item: Entry): Long? {
     if (item.directory) return null
     return runCatching {
         get(item.at).read(item.at).use {
-            val exif = ExifInterface(it)
+            val exif = it.boundedExif(item.size) ?: return null
             val text = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
                 ?: exif.getAttribute(ExifInterface.TAG_DATETIME) ?: return null
             LocalDateTime.parse(text, DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss"))

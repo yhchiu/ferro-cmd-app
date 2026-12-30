@@ -128,7 +128,7 @@ import dev.ferro.commander.core.*
                                 vm.selection.isNotEmpty() -> vm.toggle(item.at)
                                 item.directory -> vm.navigate(item.at)
                                 ArchiveStorage.supports(item) -> vm.browse(item)
-                                archive != null && item.isPreviewImage && item.size <= IMAGE_LIMIT -> vm.preview(item)
+                                item.isPreviewImage && item.size in 1..IMAGE_LIMIT -> vm.preview(item)
                                 item.isText && (archive == null && share == null || item.size <= TEXT_LIMIT) -> vm.edit(item.at)
                                 else -> vm.sendFiles(listOf(item), false)
                             }

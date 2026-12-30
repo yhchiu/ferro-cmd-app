@@ -2,6 +2,8 @@ package dev.ferro.commander
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.graphics.ColorSpace
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -18,23 +20,35 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import dev.ferro.commander.core.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-internal const val IMAGE_LIMIT = 8L * 1024 * 1024
+private val slots = Semaphore(2)
 private val formats = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic", "heif", "avif")
 internal val Entry.isPreviewImage get() = extension in formats
 data class Picture(val item: Entry, val bitmap: Bitmap)
 
-internal fun Storage.decodePicture(item: Entry, maxEdge: Int): Bitmap {
+internal suspend fun Storage.decodePicture(item: Entry, maxEdge: Int): Bitmap = slots.withPermit {
+    try {
+        decodeSample(item, maxEdge)
+    } catch (_: OutOfMemoryError) {
+        throw StorageError("圖片解碼記憶體不足，請關閉其他預覽")
+    }
+}
+
+private suspend fun Storage.decodeSample(item: Entry, maxEdge: Int): Bitmap {
     if (item.size !in 1..IMAGE_LIMIT || stat(item.at) != item) throw StorageError("圖片過大或已變更")
     val bytes = ByteArray(item.size.toInt())
     val source = if (canSeek(item.at) && this !is ArchiveStorage) openReader(item.at) else read(item.at)
     source.use { input ->
         var done = 0
         while (done < bytes.size) {
-            val n = input.read(bytes, done, bytes.size - done)
+            currentCoroutineContext().ensureActive()
+            val n = input.read(bytes, done, minOf(65536, bytes.size - done))
             if (n <= 0) throw StorageError("圖片內容不完整")
             done += n
         }
@@ -42,26 +56,41 @@ internal fun Storage.decodePicture(item: Entry, maxEdge: Int): Bitmap {
     }
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-    if (options.outWidth !in 1..32768 || options.outHeight !in 1..32768 ||
-        options.outWidth.toLong() * options.outHeight > 100_000_000L) {
-        throw StorageError("圖片尺寸過大或格式不支援")
+    val maxPixels = when (options.outMimeType) {
+        "image/jpeg", "image/png", "image/webp" -> 100_000_000L
+        else -> 16_000_000L
     }
+    options.inSampleSize = sampleSize(options.outWidth, options.outHeight, maxEdge, maxPixels)
     options.inJustDecodeBounds = false
-    val edge = maxOf(options.outWidth, options.outHeight)
-    while (edge > maxEdge * options.inSampleSize.coerceAtLeast(1)) {
-        options.inSampleSize = options.inSampleSize.coerceAtLeast(1) * 2
-    }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    options.inPreferredConfig = Bitmap.Config.ARGB_8888
+    options.inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
+    currentCoroutineContext().ensureActive()
+    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
         ?: throw StorageError("無法解碼圖片")
+    if (bitmap.allocationByteCount > BITMAP_LIMIT || maxOf(bitmap.width, bitmap.height) > maxEdge) {
+        bitmap.recycle()
+        throw StorageError("圖片解碼超過記憶體限制")
+    }
+    val exif = runCatching { bytes.inputStream().boundedExif(item.size) }.getOrNull() ?: return bitmap
+    if (!exif.isFlipped && exif.rotationDegrees == 0) return bitmap
+    val matrix = Matrix().apply {
+        if (exif.isFlipped) postScale(-1f, 1f)
+        postRotate(exif.rotationDegrees.toFloat())
+    }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        .also { if (it !== bitmap) bitmap.recycle() }
 }
 
-private val slots = Semaphore(2)
-
-@Composable internal fun RemoteThumbnail(source: Storage, entry: Entry) {
+@Composable internal fun Thumbnail(source: Storage, entry: Entry) {
     val image by produceState<Bitmap?>(null, source, entry) {
+        value = null
         value = withContext(Dispatchers.IO) {
-            slots.withPermit {
-                try { source.decodePicture(entry, 240) } catch (_: java.io.IOException) { null }
+            try {
+                source.decodePicture(entry, 240)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
             }
         }
     }
@@ -76,7 +105,7 @@ private val slots = Semaphore(2)
                     IconAction(Icons.Rounded.Close, "關閉圖片預覽", action = close)
                     Column(Modifier.weight(1f)) {
                         Text(picture.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("ZIP  ·  ${bytes(picture.item.size)}", color = colors.onSurfaceVariant,
+                        Text(bytes(picture.item.size), color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
