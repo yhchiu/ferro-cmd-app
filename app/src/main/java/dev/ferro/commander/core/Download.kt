@@ -5,8 +5,8 @@ import java.util.concurrent.CancellationException
 const val DEFAULT_WARNING_MB = 100
 private const val MB = 1024L * 1024L
 
-data class DownloadSpace(val required: Long, val available: Long) {
-    val sufficient get() = available > 0 && required <= available
+data class DownloadSpace(val required: Long, val available: Long, val blocked: String? = null) {
+    val sufficient get() = blocked == null && available > 0 && required <= available
 }
 
 enum class DownloadAction { Download, Stream, Refresh, Cancel }
@@ -23,6 +23,7 @@ suspend fun checkDownload(
     freeSpace: () -> Long,
     streamable: Boolean = false,
     offerChoice: Boolean = false,
+    blocked: String? = null,
     prompt: suspend (DownloadSpace) -> DownloadAction,
 ): DownloadAction {
     val size = downloadSize(items)
@@ -30,7 +31,7 @@ suspend fun checkDownload(
     if (streamable && !warn && !offerChoice) return DownloadAction.Stream
     var confirmed = false
     while (true) {
-        val space = DownloadSpace(size, freeSpace())
+        val space = DownloadSpace(size, freeSpace(), blocked)
         if (space.sufficient && ((!warn && !offerChoice) || confirmed)) return DownloadAction.Download
         when (prompt(space)) {
             DownloadAction.Cancel -> throw CancellationException()

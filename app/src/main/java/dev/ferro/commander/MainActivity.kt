@@ -75,7 +75,7 @@ enum class Menu {
     val pane = vm.pane
     val context = LocalContext.current
     LaunchedEffect(vm, context) {
-        vm.fileRequests.collect { context.sendFiles(it.entries, it.share) }
+        vm.fileRequests.collect { context.sendFiles(it.entries, it.share) { vm.discardExports(it.entries) } }
     }
     LaunchedEffect(vm) {
         vm.notices.collect { messages.showSnackbar(it, duration = SnackbarDuration.Short) }

@@ -18,12 +18,10 @@ import androidx.core.net.toUri
 import dev.ferro.commander.core.*
 import java.io.File
 import java.io.FileNotFoundException
-import java.util.UUID
-import java.util.concurrent.TimeUnit
 
 const val PRIVATE = "workspace"
 const val INTERNAL = "primary"
-private const val EXPORTS = "exports"
+internal val Context.exportCache get() = ExportCache(File(cacheDir, EXPORTS))
 
 fun Context.mountedStorage(): List<LocalStorage> = buildList {
     if (Environment.isExternalStorageManager()) {
@@ -50,49 +48,15 @@ internal fun mime(name: String): String =
 
 private fun Context.exports() = LocalStorage(EXPORTS, "分享暫存", File(cacheDir, EXPORTS).apply { mkdirs() })
 
-internal fun Context.expireExports() {
-    val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
-    File(cacheDir, EXPORTS).listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
-}
+internal fun Context.expireExports() = exportCache.clean()
 
-/** Give other apps a seekable, read-only snapshot without needing access to the live session. */
-internal fun Context.stageExports(files: FileStore, items: List<Entry>, progress: Progress): List<Entry> {
-    if (!DownloadSpace(downloadSize(items), cacheDir.usableSpace).sufficient) {
-        throw StorageError("本機空間不足，無法下載")
-    }
-    val cache = exports()
-    val folder = cache.root.child(UUID.randomUUID().toString())
-    cache.mkdir(folder)
-    val targets = FileStore(listOf(cache))
-    try {
-        return items.mapIndexed { index, entry ->
-            progress(entry.at, 0)
-            val source = files[entry.at]
-            if (entry.directory || source.stat(entry.at) != entry) throw StorageError("來源已變更，請重新選取")
-            val parent = folder.child(index.toString())
-            cache.mkdir(parent)
-            val at = parent.child(entry.name)
-            var remaining = entry.size
-            source.read(entry.at).use { input ->
-                targets.importFile(at, input) { _, count ->
-                    remaining -= count
-                    if (remaining < 0) throw StorageError("來源大小已變更，請重新選取")
-                    progress(entry.at, count)
-                }
-            }
-            if (cache.stat(at)?.size != entry.size) throw StorageError("下載的檔案大小不符")
-            entry.copy(at = at)
-        }
-    } catch (e: Exception) {
-        cache.resolve(folder).deleteRecursively()
-        throw e
-    }
-}
+internal fun Context.stageExports(files: FileStore, items: List<Entry>, progress: Progress) =
+    exportCache.stage(files, items, progress)
 
 internal fun Context.readUri(item: Entry): Uri = Uri.Builder().scheme("content").authority("$packageName.files")
     .appendPath(item.at.source).appendPath(item.at.path).build()
 
-fun Context.sendFiles(items: List<Entry>, share: Boolean) {
+fun Context.sendFiles(items: List<Entry>, share: Boolean, failed: () -> Unit = {}) {
     val uris = ArrayList(items.map { readUri(it) })
     val type = items.map { mime(it.name) }.distinct().singleOrNull() ?: "*/*"
     val intent = when {
@@ -106,7 +70,10 @@ fun Context.sendFiles(items: List<Entry>, share: Boolean) {
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching {
         startActivity(if (share) Intent.createChooser(intent, "分享檔案") else intent)
-    }.onFailure { Toast.makeText(this, "無法開啟，請確認已安裝支援此類型的應用程式", Toast.LENGTH_LONG).show() }
+    }.onFailure {
+        failed()
+        Toast.makeText(this, "無法開啟，請確認已安裝支援此類型的應用程式", Toast.LENGTH_LONG).show()
+    }
 }
 
 /** Only individual, explicitly granted content URIs can be read by other apps. */

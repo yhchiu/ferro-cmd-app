@@ -153,12 +153,16 @@ private class ZipMember(
         return payload(reader)
     }
 
-    override fun open(reader: RangeReader): InputStream {
+    override fun checkRead() {
         if (method != 0 && method != 8) throw StorageError("不支援此 ZIP 壓縮方式")
         if (size > MAX_EXTRACTED || (size > INDEX_LIMIT && packed < size / 1000) ||
             packed > size + maxOf(1024L * 1024, size / 50)) {
             throw StorageError("項目大小或壓縮比超過安全限制")
         }
+    }
+
+    override fun open(reader: RangeReader): InputStream {
+        checkRead()
         val raw = payload(reader)
         val inflater = if (method == 8) Inflater(true) else null
         val source = if (inflater != null) InflaterInputStream(raw, inflater, 64 * 1024) else raw

@@ -27,6 +27,7 @@ interface ArchiveMember {
     val size: Long
     val modified: Long
     val seekable: Boolean
+    fun checkRead() {}
     fun open(reader: RangeReader): InputStream
     fun openRange(reader: RangeReader): RangeReader = throw StorageError("此項目需要先解壓縮")
 }
@@ -135,6 +136,9 @@ class ArchiveStorage private constructor(
             throw e
         }
     }
+
+    internal fun checkRead(file: Location) =
+        members[file]?.checkRead() ?: throw StorageError("找不到壓縮檔項目")
 
     override fun canSeek(file: Location) = members[file]?.seekable == true
     override fun openReader(file: Location) = open(file) { member, reader -> member.openRange(reader) }

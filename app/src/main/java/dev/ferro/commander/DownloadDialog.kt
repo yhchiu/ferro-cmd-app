@@ -19,6 +19,20 @@ import dev.ferro.commander.core.*
 
 @Composable fun DownloadWarningDialog(vm: CommanderModel, close: () -> Unit) {
     var input by rememberSaveable { mutableStateOf(vm.warningMb.toString()) }
+    val app = androidx.compose.ui.platform.LocalContext.current
+    val usage by produceState<Long?>(null) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { app.exportCache.used() }.getOrNull()
+        }
+    }
+    var confirm by remember { mutableStateOf(false) }
+    if (confirm) {
+        AlertDialog(onDismissRequest = { confirm = false }, title = { Text("清除分享快取？") },
+            text = { Text("其他應用程式可能無法再開啟先前分享的副本。原始檔案會保留。") },
+            confirmButton = { TextButton({ close(); vm.clearExports() }) { Text("清除") } },
+            dismissButton = { TextButton({ confirm = false }) { Text("取消") } })
+        return
+    }
     val value = input.toIntOrNull()?.takeIf { it >= 0 }
     AlertDialog(
         onDismissRequest = close,
@@ -31,6 +45,8 @@ import dev.ferro.commander.core.*
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = value == null,
                     supportingText = { Text(if (value == null) "請輸入有效的非負整數" else "1 MB = 1,048,576 位元組") })
+                Text("分享快取　${usage?.let { bytes(it) } ?: "計算中"} / 2 GiB")
+                TextButton({ confirm = true }) { Text("清除分享快取") }
                 TextButton({ input = DEFAULT_WARNING_MB.toString() }) { Text("恢復預設值（$DEFAULT_WARNING_MB MB）") }
             }
         },
@@ -61,6 +77,7 @@ import dev.ferro.commander.core.*
                 tint = if (allowed) colors.primary else colors.error, modifier = Modifier.size(32.dp))
         },
         title = { Text(when {
+            space.blocked != null -> "僅支援串流"
             !allowed -> "本機空間不足"
             extracting -> "確認解壓縮"
             request.streamable -> "選擇開啟方式"
@@ -80,8 +97,9 @@ import dev.ferro.commander.core.*
                         }
                     }
                 }
+                if (!extracting) Text("額度已扣除保留的 16 MiB 與現有快取。分享快取上限 2 GiB，可從下載警告門檻清除。")
                 if (request.streamable) {
-                    Text("串流會按需讀取，請保持連線。若其他應用程式無法讀取，可改用下載後開啟。")
+                    if (space.blocked == null) Text("串流會按需讀取，請保持連線。若其他應用程式無法讀取，可改用下載後開啟。")
                     Button({ answer.complete(DownloadAction.Stream) }, Modifier.fillMaxWidth()) {
                         Text("串流開啟")
                     }
@@ -92,6 +110,8 @@ import dev.ferro.commander.core.*
                         else "會先將完整檔案下載到本機快取，再用其他應用程式開啟。")
                     Text(if (warningMb == 0) "已設定每次下載前詢問" else "下載警告門檻為 $warningMb MB",
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                } else if (space.blocked != null) {
+                    Text(space.blocked, color = colors.error)
                 } else if (!allowed) {
                     Text("請先釋放本機儲存空間，再重新檢查。", color = colors.error)
                     OutlinedButton({ answer.complete(DownloadAction.Refresh) }, Modifier.fillMaxWidth()) {

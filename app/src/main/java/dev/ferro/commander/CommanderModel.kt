@@ -77,8 +77,14 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
 
     init {
-        viewModelScope.launch(Dispatchers.IO) { app.expireExports() }
+        viewModelScope.launch(Dispatchers.IO) { runCatching { app.expireExports() } }
     }
+
+    fun discardExports(items: List<Entry>) {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { app.exportCache.discard(items) } }
+    }
+
+    fun clearExports() = operate("清除分享快取") { _, _ -> app.exportCache.clean(all = true) }
 
     fun sendFiles(items: List<Entry>, share: Boolean, forceCopy: Boolean = false) {
         if (items.isEmpty() || items.any { it.directory }) return
@@ -92,10 +98,17 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         val streamable = !share && !forceCopy && one != null && store[one.at].canSeek(one.at)
         val media = streamable && mime(one!!.name).substringBefore('/') in setOf("audio", "video")
         operate(if (streamable) "開啟檔案" else "下載檔案", announce = false, success = {
-            external.trySend(ExternalFiles(copies, share))
-        }) { files, progress ->
+            if (external.trySend(ExternalFiles(copies, share)).isFailure) discardExports(copies)
+        }, cancelled = { discardExports(copies) }) { files, progress ->
             app.expireExports()
-            val action = checkDownload(items, warning, { app.cacheDir.usableSpace }, streamable, media) { space ->
+            val blocked = try {
+                files.checkExport(items)
+                if (downloadSize(items) > MAX_EXTRACTED) "分享快取上限為 2 GiB，請改用複製或串流" else null
+            } catch (e: StorageError) {
+                describe(e)
+            }
+            if (blocked != null && !streamable) throw StorageError(blocked)
+            val action = checkDownload(items, warning, { app.exportCache.available() }, streamable, media, blocked) { space ->
                 askDownload(ExternalFiles(items, share), space, streamable)
             }
             copies = if (action == DownloadAction.Stream && one != null) {
