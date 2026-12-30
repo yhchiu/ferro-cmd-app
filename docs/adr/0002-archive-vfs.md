@@ -9,7 +9,7 @@
 ## 決策
 
 - 保留循序的 `Storage.read`。由 `canSeek(location)` 無 I/O 地回報個別項目的能力。`openReader` 為每位讀取者提供有獨立游標的 `RangeReader`，支援 64 位元定位、指定位移讀取、短讀和有界視窗。關閉視窗會連帶關閉所擁有的上游讀取器。
-- 本機使用 `RandomAccessFile`。Samba 以 SMB READ 指定位置與長度，每次上限 64 KiB。未來 NFS、SFTP、FTP 可視伺服器實際能力實作這兩個方法。不支援可靠定位的來源維持循序操作。
+- 本機使用 `RandomAccessFile`。Samba 以 SMB READ 指定位置與長度，每次上限 64 KiB。NFSv3 與 SFTP 每次最多讀取 32 KiB。FTP 僅在伺服器宣告 `REST STREAM` 時提供定位讀取，以 REST 和 RETR 從指定位移開始傳輸。連續讀取沿用資料連線，跳讀時關閉舊傳輸。FTP 無法指定回傳長度，網路實際傳輸量可能高於應用程式讀取量。
 - `ArchiveStorage` 是依附上游 `Storage` 和 `Entry` 的唯讀來源。每種格式實作 `ArchiveFormat` 和 `ArchiveMember`，註冊副檔名、索引解碼及項目讀取方法。格式決定個別項目能否繼續當作下一層的來源。新增 7z、RAR 和 TAR 時須另評估固實壓縮或循序掃描的成本，開始大量處理前應提示並可取消。
 - ZIP 依[格式規格](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)從檔尾定位中央目錄。索引經路徑、數量與長度檢查後才掛載。只在需要讀取成員時檢查其本機檔頭、範圍及檔名。Stored 項目使用有界視窗。Deflate 使用輸出受限的循序串流，完整讀取檢查長度與 CRC。局部讀取無法驗證未讀區段的 CRC。
 - 索引保留在記憶體，不保留開啟的上游檔案。窗格、下一層掛載及待貼上的來源可持有索引。返回原位置後會清除不再使用的掛載，移除上游連線時移除相依掛載。暫時掛載的識別碼不寫入書籤或窗格設定。

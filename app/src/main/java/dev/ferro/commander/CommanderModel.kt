@@ -106,7 +106,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     var store by mutableStateOf(FileStore(app.mountedStorage()))
         private set
     val remotes = RemoteProfiles(app.getSharedPreferences("samba", 0))
-    private val sessions get() = store.sources.filterIsInstance<SmbStorage>()
+    private val sessions get() = store.sources.filterIsInstance<RemoteStorage>()
     private val archives get() = store.sources.filterIsInstance<ArchiveStorage>()
     fun archive(at: Location) = archives.find { it.id == at.source }
     fun parent(at: Location) = at.parent ?: archive(at)?.archive?.at?.parent
@@ -154,8 +154,8 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     var login by mutableStateOf<RemoteLogin?>(null)
         private set
 
-    fun showLogin(profile: RemoteProfile? = null, at: Location? = null) {
-        login = RemoteLogin(profile, at)
+    fun showLogin(profile: RemoteProfile? = null, at: Location? = null, protocol: Protocol = Protocol.SMB) {
+        login = RemoteLogin(profile, at, profile?.protocol ?: protocol)
     }
 
     fun cancelLogin() {

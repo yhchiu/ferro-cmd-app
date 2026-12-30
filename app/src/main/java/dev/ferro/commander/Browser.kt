@@ -86,7 +86,7 @@ import dev.ferro.commander.core.*
             usePane()
             vm.navigate(archive.archive.at.parent!!)
         }
-        p.error != null && share != null -> EmptyState("無法讀取 Samba 資料夾", p.error!!, "重新連線") {
+        p.error != null && share != null -> EmptyState("無法讀取 ${share.protocol.title} 資料夾", p.error!!, "重新連線") {
             usePane()
             vm.showLogin(share, p.folder)
         }
@@ -153,7 +153,8 @@ import dev.ferro.commander.core.*
             val profile = vm.remotes[p.folder.source]
             if (profile != null) {
                 Icon(Icons.Rounded.Dns, null, Modifier.size(20.dp), tint = colors.primary)
-                Text("SMB  ·  ${profile.host}/${profile.share}", Modifier.weight(1f).padding(start = 10.dp),
+                val address = if (profile.protocol == Protocol.SMB) "${profile.host}/${profile.share}" else profile.address
+                Text("${profile.protocol.name}  ·  $address", Modifier.weight(1f).padding(start = 10.dp),
                     color = colors.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else if (capacity != null && capacity.second > 0) {
                 CircularProgressIndicator(

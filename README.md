@@ -17,7 +17,7 @@
 
 ## 瀏覽 ZIP 壓縮檔
 
-在本機或 Samba 窗格點 ZIP 檔，進入標有「ZIP 唯讀」的資料夾。可逐層進入、排序、搜尋及多選。在根目錄按「上一層」或系統返回鍵會回到壓縮檔所在位置。
+在本機、Samba、NFS、SFTP 或支援定位讀取的 FTP 窗格點 ZIP 檔，進入標有「ZIP 唯讀」的資料夾。可逐層進入、排序、搜尋及多選。在根目錄按「上一層」或系統返回鍵會回到壓縮檔所在位置。
 
 - **選擇性解壓**　選取檔案或資料夾，按「複製」，在另一個可寫入的窗格按「貼到這裡」。只有選取的內容會寫入目的地，遇到同名項目會沿用原有的衝突選項。
 - **整包解壓**　在一般 ZIP 瀏覽畫面按「全部解壓」，指定壓縮檔旁的新資料夾名稱。在子目錄中執行也會解壓整個 ZIP。兩種解壓都會按解壓後的總量判斷是否先詢問，寫入本機前會檢查目的磁碟空間。
@@ -37,9 +37,26 @@
 
 使用 [SMBJ](https://github.com/hierynomus/smbj) 支援 SMB 2 和 SMB 3，帳密登入要求 SMB 簽章，失敗時不會自動改用訪客。訪客模式在 SMB 2 使用匿名登入，在 SMB 3 使用 Guest。簽章不保證傳輸內容加密，請使用信任的網路或 VPN。需手動指定共享，未提供區網掃描、SMB 1、DFS 轉介或 Kerberos 登入。使用 Samba 不需要手機的「管理所有檔案」權限。
 
-### 開啟遠端檔案
+## SFTP、FTP 與 NFS
 
-以其他 App 開啟 Samba 檔案或 ZIP 內的 Stored 項目時，預設透過唯讀串流按位置讀取。影音和超過警告門檻的項目會提供「串流開啟」、「下載後開啟」、「取消」。讀取時請保持連線。若接收端無法使用串流，可從檔案旁的「⋮」改選「下載後開啟」。Deflate 項目只會解壓所選檔案至私人快取。
+點「位置」選擇要新增的連線。主機填入主機名稱或 IP，連接埠與路徑分開輸入。請使用絕對路徑，例如 `/data`。登入後可以在兩個窗格之間傳輸檔案，也可加入書籤。App 只記住連線設定，密碼在中斷後需要重新輸入。
+
+| 協定 | 預設 TCP 埠 | 設定與限制 |
+| --- | --- | --- |
+| SFTP | 22 | 使用 SSH 帳密登入，起始路徑預設為 `/`。首次連線請透過可信管道向管理員核對 SHA-256 主機金鑰指紋，相符才按「信任並連線」。 |
+| FTP | 21 | 使用被動模式、二進位傳輸和 UTF-8 檔名。支援帳密或匿名登入。伺服器的被動資料埠必須可連線。 |
+| NFSv3 | 2049 | 填寫伺服器匯出路徑、UID 和 GID（預設皆為 1000）。掛載埠留空時經 TCP 111 查詢 mountd，也可手動指定。 |
+
+**FTP 和 NFSv3 均未加密**，FTP 會明文傳送密碼。只在可信任的網路或 VPN 使用。NFS 以 AUTH_SYS 傳送數字身分，伺服器須允許手機從非特權來源埠連入。手機不需 root。
+
+- SFTP 使用 [SSHJ](https://github.com/hierynomus/sshj)。同一主機和埠會沿用已儲存的指紋。指紋不符會中止連線，請先核實主機換鑰，再移除該端點的舊設定並重新建立。目前支援 ECDSA 或 RSA SHA-2 主機金鑰、ECDH SHA-2 金鑰交換與密碼登入。尚未支援私鑰登入和僅提供 Ed25519 主機金鑰的伺服器。
+- FTP 使用 [Apache Commons Net](https://commons.apache.org/proper/commons-net/)。伺服器宣告 `REST STREAM` 才提供定位讀取，否則請先複製 ZIP 到本機。FTP 每次跳讀須另開資料傳輸，實際流量可能包含額外資料。上傳會另開連線，寫完暫存檔才更名，伺服器需允許同一帳號多條連線及重新命名。尚未支援 FTPS。
+- NFS 支援 [NFSv3](https://www.rfc-editor.org/rfc/rfc1813) 的 TCP 匯出，未支援 NFSv4、UDP 或 Kerberos。NFS 與支援 OpenSSH POSIX 更名的 SFTP 伺服器可覆寫檔案。在 FTP 或無此擴充的 SFTP 請另存新檔。
+- 避免在不同連線間將資料夾複製到自己或子目錄，尤其是同一儲存空間同時透過多個協定匯出時。重新命名時避免其他用戶端同時寫入相同名稱。中斷或斷線後請檢查目的地及未完成的暫存檔。
+
+## 開啟遠端檔案
+
+以其他 App 開啟可定位的遠端檔案或 ZIP 內的 Stored 項目時，預設透過唯讀串流按位置讀取。影音和超過警告門檻的項目會提供「串流開啟」、「下載後開啟」、「取消」。讀取時請保持連線。若接收端無法使用串流，可從檔案旁的「⋮」改選「下載後開啟」。Deflate 項目只會解壓所選檔案至私人快取。
 
 「更多選項」→「下載警告門檻」可設定整數 MB，預設超過 **100 MB** 時詢問，設為 0 代表一律詢問。多檔分享以總大小判斷。此處沿用檔案清單的容量換算，1 MB 為 1,048,576 位元組。點「下載後開啟」或「下載後分享」會再次確認快取所在磁碟的可用空間。空間不足時會停用下載，釋放空間後可點「重新檢查」。可定位串流不需預留完整檔案的容量。
 
@@ -74,7 +91,7 @@
 
 透過「允許檔案存取」前往 Android 設定，授權後可管理共用儲存空間與系統掛載的可用儲存卷。Android 仍會限制其他 App 的私人資料。上架 Google Play 前須處理[所有檔案存取權的申報與審查](https://developer.android.com/training/data-storage/manage-all-files)。開啟與分享檔案只提供個別唯讀 URI。
 
-長時間傳輸期間請保持 App 開啟。傳輸可取消，完成的項目不會回復，程序終止後不會自動續傳。NFS、FTP、SFTP 尚未實作。擴充方式見[儲存介面決策](docs/adr/0001-storage.md)。
+長時間傳輸期間請保持 App 開啟。傳輸可取消，完成的項目不會回復，程序終止後不會自動續傳。擴充方式見[儲存介面決策](docs/adr/0001-storage.md)。
 
 ## 建置與驗證
 
@@ -101,6 +118,12 @@
 - 安裝 Debug APK 和 AndroidTest APK。透過標準輸入及 `run-as dev.ferro.commander` 將一次性密碼寫入 App 私有的 `files/smb-fixture`，測試讀取後會刪除該檔案。請勿將密碼放在命令列或測試參數中。
 - 使用 AndroidJUnitRunner 執行 `SmbIntegrationTest` 和 `SmbBrowserTest`，以 `-e smbPort` 指定模擬器上轉送的埠。測試涵蓋帳密和訪客登入、串流傳輸、取消、同名保護、唯讀分享、書籤重連及移除連線。
 - 預覽版啟用 R8，另以實際共享驗證登入、列目錄和讀取文字檔，確認執行時透過反射載入的事件處理器可用。
+
+### 選用的 NFS、FTP 與 SFTP 整合測試
+
+使用隔離環境，將下節的 `Library.zip` 放在測試帳號可寫入的 `/srv/storage`。FTP 根目錄指向該目錄，同時提供唯讀匿名登入。OpenSSH 啟用 SFTP 密碼登入，NFSv3 匯出該目錄供 UID/GID 1000 使用。透過 `adb reverse` 將模擬器的 2121、2222、1111 和 2049 分別轉送至 FTP、SSH、rpcbind 及共用埠的 mountd/NFS。FTP 被動資料埠也要逐一轉送。
+
+每次執行前將一次性測試帳號 `tester` 的密碼依上節方法放入 `files/net-fixture`。以 AndroidJUnitRunner 搭配 `-e networkFixture true` **分別執行** `NetworkIntegrationTest#ftp`、`NetworkIntegrationTest#sftp`、`NetworkIntegrationTest#nfs` 和 `NetworkBrowserTest#browseNetworkLocationsAndConfirmFirstSftpConnection`。測試會刪除密碼檔。自動確認主機金鑰的測試只適用隔離測試伺服器。
 
 ### 大型 ZIP 讀取量測
 

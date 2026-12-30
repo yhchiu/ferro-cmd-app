@@ -8,7 +8,9 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-class RemoteLogin(val saved: RemoteProfile?, val destination: Location?) {
+class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val protocol: Protocol) {
+    var challenge by mutableStateOf<RemoteProfile?>(null)
+        private set
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
@@ -22,20 +24,33 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?) {
         profiles: List<RemoteProfile>,
         password: CharArray,
         settings: () -> RemoteProfile,
-        mount: (SmbStorage) -> Unit,
+        mount: (RemoteStorage) -> Unit,
     ) {
         if (busy) return
         busy = true
         error = null
+        challenge = null
         job = scope.launch {
-            var pending: SmbStorage? = null
+            var pending: RemoteStorage? = null
+            var attempted: RemoteProfile? = null
             try {
                 val profile = settings()
+                attempted = profile
                 if (profiles.any { it.id != profile.id && it.sameShare(profile) }) {
-                    throw StorageError("已有這個共享，請從儲存位置選取或編輯原連線")
+                    throw StorageError("已有這個位置，請選取或編輯原連線")
+                }
+                val known = profiles.find {
+                    it.protocol == Protocol.SFTP && it.host.equals(profile.host, true) && it.port == profile.port
                 }
                 val storage = withContext(Dispatchers.IO) {
-                    SmbStorage.connect(profile, password).also {
+                    when (protocol) {
+                        Protocol.SMB -> SmbStorage.connect(profile, password)
+                        Protocol.FTP -> FtpStorage.connect(profile, password)
+                        Protocol.NFS -> NfsStorage.connect(profile)
+                        Protocol.SFTP -> SftpStorage.connect(
+                            if (known == null) profile else profile.copy(hostKey = known.hostKey), password
+                        )
+                    }.also {
                         pending = it
                         ensureActive()
                         // Check browsing rights before persisting the profile or changing panes.
@@ -46,6 +61,8 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?) {
                 pending = null
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: HostKeyRequired) {
+                challenge = attempted?.copy(hostKey = e.fingerprint)
             } catch (e: Exception) {
                 error = describe(e)
             } finally {
@@ -57,7 +74,7 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?) {
     }
 }
 
-internal fun SmbStorage.closeAsync() {
+internal fun RemoteStorage.closeAsync() {
     Dispatchers.IO.asExecutor().execute { close() }
 }
 
@@ -72,6 +89,9 @@ class RemoteProfiles(private val prefs: SharedPreferences) {
             runCatching {
                 val data = array.getJSONObject(index)
                 RemoteProfile(host = data.getString("host"), share = data.getString("share"),
+                    protocol = Protocol.valueOf(data.optString("protocol", "SMB")),
+                    uid = data.optInt("uid", 1000), gid = data.optInt("gid", 1000),
+                    mountPort = data.optInt("mountPort"), hostKey = data.optString("hostKey"),
                     port = data.getInt("port"), username = data.getString("username"),
                     domain = data.getString("domain"), guest = data.getBoolean("guest"),
                     name = data.getString("name"), id = data.getString("id"))
@@ -86,6 +106,8 @@ class RemoteProfiles(private val prefs: SharedPreferences) {
         val array = JSONArray()
         for (item in saved) {
             array.put(JSONObject().put("id", item.id).put("name", item.name)
+                .put("protocol", item.protocol.name).put("hostKey", item.hostKey)
+                .put("uid", item.uid).put("gid", item.gid).put("mountPort", item.mountPort)
                 .put("host", item.host).put("port", item.port).put("share", item.share)
                 .put("guest", item.guest).put("username", item.username).put("domain", item.domain))
         }
