@@ -8,7 +8,7 @@ import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONObject
 
-class SmbLogin(val saved: SmbProfile?, val destination: Location?) {
+class RemoteLogin(val saved: RemoteProfile?, val destination: Location?) {
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
@@ -19,9 +19,9 @@ class SmbLogin(val saved: SmbProfile?, val destination: Location?) {
 
     fun connect(
         scope: CoroutineScope,
-        profiles: List<SmbProfile>,
+        profiles: List<RemoteProfile>,
         password: CharArray,
-        settings: () -> SmbProfile,
+        settings: () -> RemoteProfile,
         mount: (SmbStorage) -> Unit,
     ) {
         if (busy) return
@@ -62,16 +62,16 @@ internal fun SmbStorage.closeAsync() {
 }
 
 /** Only explicitly enumerated non-secret fields go into private app preferences. */
-class SmbProfiles(private val prefs: SharedPreferences) {
+class RemoteProfiles(private val prefs: SharedPreferences) {
     var saved by mutableStateOf(load())
         private set
 
-    private fun load(): List<SmbProfile> {
+    private fun load(): List<RemoteProfile> {
         val array = runCatching { JSONArray(prefs.getString("shares", "[]")) }.getOrNull() ?: return emptyList()
         return (0 until array.length()).mapNotNull { index ->
             runCatching {
                 val data = array.getJSONObject(index)
-                SmbProfile(host = data.getString("host"), share = data.getString("share"),
+                RemoteProfile(host = data.getString("host"), share = data.getString("share"),
                     port = data.getInt("port"), username = data.getString("username"),
                     domain = data.getString("domain"), guest = data.getBoolean("guest"),
                     name = data.getString("name"), id = data.getString("id"))
@@ -81,7 +81,7 @@ class SmbProfiles(private val prefs: SharedPreferences) {
 
     operator fun get(id: String) = saved.find { it.id == id }
 
-    fun update(id: String, profile: SmbProfile?) {
+    fun update(id: String, profile: RemoteProfile?) {
         saved = saved.filterNot { it.id == id } + listOfNotNull(profile)
         val array = JSONArray()
         for (item in saved) {

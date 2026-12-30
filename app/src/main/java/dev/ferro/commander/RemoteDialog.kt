@@ -19,11 +19,11 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import dev.ferro.commander.core.*
 
-@Composable fun SambaPlaces(vm: CommanderModel, close: () -> Unit) {
+@Composable fun NetworkPlaces(vm: CommanderModel, close: () -> Unit) {
     HorizontalDivider(color = colors.outlineVariant, modifier = Modifier.padding(vertical = 6.dp))
     Text("網路", Modifier.padding(start = 24.dp, top = 8.dp, bottom = 4.dp),
         color = colors.primary, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-    vm.samba.saved.forEach { profile ->
+    vm.remotes.saved.forEach { profile ->
         key(profile.id) { SavedShare(profile, vm, close) }
     }
     Choice(Icons.Rounded.AddCircleOutline, "新增 Samba 連線", "SMB 2 / 3  ·  NAS、Windows 共享資料夾") {
@@ -32,7 +32,7 @@ import dev.ferro.commander.core.*
     }
 }
 
-@Composable private fun SavedShare(profile: SmbProfile, vm: CommanderModel, close: () -> Unit) {
+@Composable private fun SavedShare(profile: RemoteProfile, vm: CommanderModel, close: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     val session = vm.store.sources.find { it.id == profile.id } as? SmbStorage
@@ -75,7 +75,7 @@ import dev.ferro.commander.core.*
     )
 }
 
-@Composable fun SmbDialog(vm: CommanderModel, login: SmbLogin) {
+@Composable fun RemoteDialog(vm: CommanderModel, login: RemoteLogin) {
     val saved = login.saved
     var host by remember { mutableStateOf(saved?.host.orEmpty()) }
     var port by remember { mutableStateOf((saved?.port ?: 445).toString()) }
@@ -91,7 +91,7 @@ import dev.ferro.commander.core.*
 
     fun submit() {
         vm.connect(password.toCharArray()) {
-            val profile = SmbProfile(host = host.trim(), port = port.toIntOrNull() ?: 0, share = share.trim(),
+            val profile = RemoteProfile(host = host.trim(), port = port.toIntOrNull() ?: 0, share = share.trim(),
                 username = if (guest) "" else username.trim(), domain = if (guest) "" else domain.trim(),
                 guest = guest, name = name.trim())
             if (saved == null) profile else profile.copy(id = saved.id)

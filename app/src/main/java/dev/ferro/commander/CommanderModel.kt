@@ -105,7 +105,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     var store by mutableStateOf(FileStore(app.mountedStorage()))
         private set
-    val samba = SmbProfiles(app.getSharedPreferences("samba", 0))
+    val remotes = RemoteProfiles(app.getSharedPreferences("samba", 0))
     private val sessions get() = store.sources.filterIsInstance<SmbStorage>()
     private val archives get() = store.sources.filterIsInstance<ArchiveStorage>()
     fun archive(at: Location) = archives.find { it.id == at.source }
@@ -151,11 +151,11 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
         removeArchives(layers)
     }
-    var login by mutableStateOf<SmbLogin?>(null)
+    var login by mutableStateOf<RemoteLogin?>(null)
         private set
 
-    fun showLogin(profile: SmbProfile? = null, at: Location? = null) {
-        login = SmbLogin(profile, at)
+    fun showLogin(profile: RemoteProfile? = null, at: Location? = null) {
+        login = RemoteLogin(profile, at)
     }
 
     fun cancelLogin() {
@@ -163,13 +163,13 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         login = null
     }
 
-    fun connect(password: CharArray, settings: () -> SmbProfile) {
+    fun connect(password: CharArray, settings: () -> RemoteProfile) {
         val request = login ?: return
-        request.connect(viewModelScope, samba.saved, password, settings) { server ->
+        request.connect(viewModelScope, remotes.saved, password, settings) { server ->
             val old = sessions.find { it.id == server.id }
             if (old != null) detachArchives(old.id)
             store = FileStore(store.sources.filterNot { it.id == server.id } + server)
-            samba.update(server.id, server.profile)
+            remotes.update(server.id, server.profile)
             login = null
             old?.let { StreamFiles.revoke(it); it.closeAsync() }
             navigate(request.destination ?: server.root)
@@ -190,7 +190,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
             server.closeAsync()
         }
         if (forget) {
-            samba.update(id, null)
+            remotes.update(id, null)
             panes.forEach { p -> p.history.removeAll { it.source == id } }
             bookmarks.removeAll { it.source == id }
             saveBookmarks()
@@ -303,7 +303,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun navigate(at: Location, p: Pane = pane) {
-        val saved = samba[at.source]
+        val saved = remotes[at.source]
         if (saved != null && sessions.none { it.id == at.source && it.connected }) {
             activate(panes.indexOf(p))
             showLogin(saved, at)
@@ -352,7 +352,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun label(at: Location) = store.sources.find { it.id == at.source }?.label
-        ?: samba[at.source]?.label ?: "已離線"
+        ?: remotes[at.source]?.label ?: "已離線"
     fun display(at: Location) = if (at.root) label(at) else "${label(at)} / ${at.path}"
 
     private fun load(p: Pane, debounce: Boolean = false) {

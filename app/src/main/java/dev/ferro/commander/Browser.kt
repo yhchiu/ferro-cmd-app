@@ -79,7 +79,7 @@ import dev.ferro.commander.core.*
     val p = vm.panes[index]
     val ctx = LocalContext.current
     val usePane = { vm.activate(index) }
-    val share = vm.samba[p.folder.source]
+    val share = vm.remotes[p.folder.source]
     val archive = vm.archive(p.folder)
     when {
         p.error != null && archive != null -> EmptyState("無法讀取 ZIP", p.error!!, "離開 ZIP") {
@@ -150,7 +150,7 @@ import dev.ferro.commander.core.*
         if (p.folder.root && archive == null) {
             val capacity = p.capacity
             Spacer(Modifier.width(14.dp))
-            val profile = vm.samba[p.folder.source]
+            val profile = vm.remotes[p.folder.source]
             if (profile != null) {
                 Icon(Icons.Rounded.Dns, null, Modifier.size(20.dp), tint = colors.primary)
                 Text("SMB  ·  ${profile.host}/${profile.share}", Modifier.weight(1f).padding(start = 10.dp),

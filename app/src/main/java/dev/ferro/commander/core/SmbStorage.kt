@@ -17,7 +17,6 @@ import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.paths.PathResolver
 import com.hierynomus.smbj.session.SMB2GuestSigningRequiredException
 import com.hierynomus.smbj.share.DiskShare
-import java.io.Closeable
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CancellationException
@@ -25,20 +24,19 @@ import java.util.concurrent.TimeUnit
 
 /** One authenticated tree connection, shared by both panes. All calls including close run on IO. */
 class SmbStorage private constructor(
-    val profile: SmbProfile,
+    override val profile: RemoteProfile,
     private val client: SMBClient,
     private val connection: Connection,
     private val disk: DiskShare,
-) : Storage, Closeable {
-    override val id = profile.id
-    override val label = profile.label
+) : RemoteStorage {
     override val supportsMove = true
     override val supportsReplace = true
     override val ignoreCase = true
-    val connected get() = connection.isConnected && disk.isConnected
+    override val connected get() = connection.isConnected && disk.isConnected
 
     companion object {
-        fun connect(profile: SmbProfile, password: CharArray): SmbStorage = smb {
+        fun connect(profile: RemoteProfile, password: CharArray): SmbStorage = smb {
+            require(profile.protocol == Protocol.SMB)
             val config = SmbConfig.builder()
                 .withSocketFactory(ProxySocketFactory(10_000))
                 .withTimeout(30, TimeUnit.SECONDS)

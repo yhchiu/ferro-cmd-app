@@ -3,7 +3,7 @@ package dev.ferro.commander
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
-import dev.ferro.commander.core.SmbProfile
+import dev.ferro.commander.core.RemoteProfile
 import dev.ferro.commander.core.SmbStorage
 import java.io.File
 import java.util.UUID
@@ -49,7 +49,7 @@ class SmbBrowserTest {
 
     @Test fun invalidEndpointsAndCancelledLoginsDoNotCreateProfiles() {
         val prefs = ui.activity.getSharedPreferences("samba", 0)
-        val before = SmbProfiles(prefs).saved
+        val before = RemoteProfiles(prefs).saved
         add()
         field("Port").assertTextContains("445")
         field("Host").performTextReplacement("nas.example")
@@ -64,13 +64,13 @@ class SmbBrowserTest {
         waitFor("連接埠須介於 1 到 65535")
         text("取消").performClick()
         text("位置").assertExists()
-        assertEquals(before, SmbProfiles(prefs).saved)
+        assertEquals(before, RemoteProfiles(prefs).saved)
     }
 
     @Test fun guestShareInSecondPaneSurvivesRecreationAndReconnectsFromBookmark() {
         val port = InstrumentationRegistry.getArguments().getString("smbPort")?.toInt()
         assumeTrue(port != null)
-        val profile = SmbProfile("localhost", "Public", port!!, guest = true)
+        val profile = RemoteProfile("localhost", "Public", port = port!!, guest = true)
         val prefs = ui.activity.getSharedPreferences("samba", 0)
         val input = File(File(ui.activity.filesDir, PRIVATE), UUID.randomUUID().toString() + ".bin")
         val label = "Test NAS"
@@ -88,7 +88,7 @@ class SmbBrowserTest {
             text("連線").performClick()
             // The name field already contains the label while authentication is in progress.
             waitFor("SMB  ·  localhost/Public")
-            val saved = SmbProfiles(prefs).saved.single { it.name == label }
+            val saved = RemoteProfiles(prefs).saved.single { it.name == label }
             assertTrue(saved.guest && saved.sameShare(profile))
             assertFalse(prefs.getString("shares", "")!!.contains("password", true))
             icon("加入書籤").performClick()
@@ -125,7 +125,7 @@ class SmbBrowserTest {
             icon("管理連線 " + label).performClick()
             text("移除連線").performClick()
             text("移除").performClick()
-            ui.waitUntil(5_000) { SmbProfiles(prefs)[saved.id] == null }
+            ui.waitUntil(5_000) { RemoteProfiles(prefs)[saved.id] == null }
         } finally {
             input.delete()
             SmbStorage.connect(profile, charArrayOf()).use { server ->

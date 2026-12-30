@@ -19,7 +19,7 @@ class SmbIntegrationTest {
         val secret = File(app.filesDir, "smb-fixture")
         val password = secret.readText().trimEnd().toCharArray()
         check(secret.delete())
-        val profile = SmbProfile("localhost", "Files", port!!, username = "tester")
+        val profile = RemoteProfile("localhost", "Files", port = port!!, username = "tester")
         val guest = profile.copy(share = "Public", guest = true, username = "")
         SmbStorage.connect(guest, charArrayOf()).use { server ->
             val file = server.root.child(UUID.randomUUID().toString())

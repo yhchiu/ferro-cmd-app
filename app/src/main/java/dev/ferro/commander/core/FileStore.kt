@@ -6,6 +6,11 @@ import java.util.ArrayDeque
 
 typealias Progress = (Location, Long) -> Unit
 
+/** A staged writer publishes only on close. On failure it owns cleanup of its private file. */
+internal interface StagedUpload {
+    fun abort()
+}
+
 /** One snapshot of all mounted sources for the duration of an operation. */
 class FileStore(val sources: List<Storage>) {
     private val byId = sources.associateBy { it.id }
@@ -77,6 +82,17 @@ class FileStore(val sources: List<Storage>) {
     internal fun writeNew(at: Location, write: (OutputStream) -> Unit) {
         val storage = get(at)
         val stream = storage.create(at)
+        if (stream is StagedUpload) {
+            try {
+                val output = stream.buffered()
+                write(output)
+                output.close()
+            } catch (e: Exception) {
+                runCatching { stream.abort() }
+                throw e
+            }
+            return
+        }
         try {
             stream.buffered().use(write)
         } catch (e: Exception) {

@@ -1,0 +1,85 @@
+package dev.ferro.commander
+
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.ferro.commander.core.*
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.CancellationException
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+
+/** Opt-in isolated, loopback-only services. Inject a disposable credential in the debug sandbox. */
+class NetworkIntegrationTest {
+    private val app get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    private fun fixture(test: (CharArray) -> Unit) {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("networkFixture") == "true")
+        val secret = File(app.filesDir, "net-fixture")
+        val password = secret.readText().trimEnd().toCharArray()
+        check(secret.delete())
+        try { test(password) } finally { password.fill('\u0000') }
+    }
+
+    @Test fun ftp() = fixture { password ->
+        val profile = RemoteProfile("localhost", "/", Protocol.FTP, port = 2121, username = "tester")
+        FtpStorage.connect(profile.copy(guest = true, username = ""), charArrayOf()).use {
+            assertTrue(it.list(it.root).any { file -> file.name == "Library.zip" })
+        }
+        FtpStorage.connect(profile, password).use(::exercise)
+    }
+
+    private fun exercise(server: RemoteStorage) {
+        val library = server.stat(server.root.child("Library.zip"))!!
+        assertTrue(library.size >= 512L * 1024 * 1024)
+        assertTrue(server.canSeek(library.at))
+        val archive = ArchiveStorage.mount(server, library)
+        val dir = File(app.cacheDir, UUID.randomUUID().toString())
+        check(dir.mkdir())
+        val local = LocalStorage("local", "Test", dir)
+        val files = FileStore(listOf(server, local, archive))
+        val tiny = archive.root.child("Samples").child("Tiny.txt")
+        assertTrue(files.readText(tiny).contains("小檔案"))
+        val folder = server.root.child("Test-" + UUID.randomUUID())
+        server.mkdir(folder)
+        try {
+            assertThrows(StorageError::class.java) { server.list(folder.child("absent")) }
+            val source = local.root.child("測試 1.bin")
+            val bytes = ByteArray(256 * 1024 + 13) { (it * 31).toByte() }
+            files.importFile(source, bytes.inputStream())
+            var sent = 0L
+            assertThrows(CancellationException::class.java) {
+                files.transfer(listOf(source), folder, true) { _, count ->
+                    sent += count
+                    if (sent > 128 * 1024) throw CancellationException()
+                }
+            }
+            assertTrue(server.list(folder).isEmpty())
+            files.transfer(listOf(source), folder, true)
+            assertNull(local.stat(source))
+            val upload = folder.child(source.name)
+            assertEquals(server.stat(upload), server.list(folder).single())
+            assertThrows(StorageError::class.java) { server.create(upload).close() }
+            server.openReader(upload).use {
+                assertArrayEquals(bytes.copyOfRange(90001, 190001), it.bytesAt(90001, 100000))
+                it.seek(5)
+                assertEquals(bytes[5].toInt() and 255, it.read())
+            }
+            files.rename(upload, "copy.bin")
+            val renamed = folder.child("copy.bin")
+            files.transfer(listOf(renamed), local.root, false)
+            assertArrayEquals(bytes, File(dir, renamed.name).readBytes())
+            files.transfer(listOf(tiny), folder, false)
+            val text = folder.child(tiny.name)
+            assertThrows(StorageError::class.java) { server.move(renamed, text) }
+            if (server.supportsReplace) {
+                files.saveText(text, files.readText(text), "更改")
+                assertEquals("更改", files.readText(text))
+            }
+        } finally {
+            dir.deleteRecursively()
+            files.delete(listOf(folder))
+        }
+        assertNull(server.stat(folder))
+    }
+}

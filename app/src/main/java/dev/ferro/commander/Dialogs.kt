@@ -46,7 +46,7 @@ import dev.ferro.commander.core.*
         return
     }
     vm.login?.let { login ->
-        key(login) { SmbDialog(vm, login) }
+        key(login) { RemoteDialog(vm, login) }
         return
     }
     vm.downloadRequest?.let { request ->
@@ -204,7 +204,7 @@ import dev.ferro.commander.core.*
                             Choice(icon, source.label, hint) { go(source.root) }
                         }
                         if (!vm.hasAccess) Choice(Icons.Rounded.PhoneAndroid, "允許檔案存取") { close(); ctx.requestAccess() }
-                        SambaPlaces(vm, close)
+                        NetworkPlaces(vm, close)
                         if (vm.hasAccess) {
                             HorizontalDivider(color = colors.outlineVariant)
                             listOf(

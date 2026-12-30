@@ -3,9 +3,27 @@ package dev.ferro.commander.core
 import org.junit.Assert.*
 import org.junit.Test
 
-class SmbProfileTest {
-    private val profile = SmbProfile("nas.example", "團隊 文件", guest = true)
+class RemoteProfileTest {
+    private val profile = RemoteProfile("nas.example", "團隊 文件", guest = true)
     private val root = Location(profile.id)
+
+    @Test fun networkRootsAndPortsAreProtocolSpecific() {
+        val ftp = RemoteProfile("files.example", "/", Protocol.FTP, guest = true)
+        val sftp = RemoteProfile("files.example", "/home/files", Protocol.SFTP, username = "tester")
+        val nfs = RemoteProfile("files.example", "/export", Protocol.NFS)
+        assertEquals(listOf(21, 22, 2049), listOf(ftp.port, sftp.port, nfs.port))
+        assertFalse(ftp.sameShare(sftp.copy(share = "/", port = 21)))
+        assertEquals("/a", ftp.absolute(Location(ftp.id, "a")))
+        assertEquals("/home/files/a", sftp.absolute(Location(sftp.id, "a")))
+        assertThrows(StorageError::class.java) { ftp.absolute(root) }
+        assertThrows(StorageError::class.java) { nfs.absolute(Location(nfs.id), true) }
+        for (path in listOf("", "dir", "/../dir", "/dir//x", "/dir/", "/a\r\nb")) {
+            assertThrows(StorageError::class.java) { nfs.copy(share = path) }
+        }
+        assertThrows(StorageError::class.java) { nfs.copy(mountPort = 65536) }
+        assertThrows(StorageError::class.java) { nfs.copy(uid = -1) }
+        assertThrows(StorageError::class.java) { sftp.copy(guest = true) }
+    }
 
     @Test fun hostShareAndLoginAreSeparateFields() {
         for (host in listOf("", "smb://nas.example", "nas.example:445", "user@nas.example", "a b")) {

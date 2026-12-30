@@ -47,6 +47,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation("com.hierynomus:smbj:0.15.0")
+    implementation("commons-net:commons-net:3.13.0")
     runtimeOnly("org.slf4j:slf4j-nop:2.0.18")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")

@@ -12,7 +12,7 @@ class RemoteZipTest {
     @Test fun openingTextReadsOnlyIndexAndChosenRanges() {
         val port = InstrumentationRegistry.getArguments().getString("zipPort")?.toInt()
         assumeTrue(port != null)
-        SmbStorage.connect(SmbProfile("localhost", "Public", port!!, guest = true), charArrayOf()).use { remote ->
+        SmbStorage.connect(RemoteProfile("localhost", "Public", port = port!!, guest = true), charArrayOf()).use { remote ->
             var received = 0L
             val counted = object : Storage by remote {
                 override fun read(file: Location): Nothing = error("Unexpected sequential read of archive")
