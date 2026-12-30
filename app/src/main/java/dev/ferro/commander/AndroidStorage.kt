@@ -18,9 +18,12 @@ import androidx.core.net.toUri
 import dev.ferro.commander.core.*
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 const val PRIVATE = "workspace"
 const val INTERNAL = "primary"
+private const val EXPORTS = "exports"
 
 fun Context.mountedStorage(): List<LocalStorage> = buildList {
     if (Environment.isExternalStorageManager()) {
@@ -45,11 +48,43 @@ private fun mime(name: String): String =
     MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.').lowercase())
         ?: "application/octet-stream"
 
+private fun Context.exports() = LocalStorage(EXPORTS, "分享暫存", File(cacheDir, EXPORTS).apply { mkdirs() })
+
+internal fun Context.expireExports() {
+    val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
+    File(cacheDir, EXPORTS).listFiles()?.filter { it.lastModified() < cutoff }?.forEach { it.deleteRecursively() }
+}
+
+/** Give other apps a seekable, read-only snapshot without needing access to the live session. */
+internal fun Context.stageExports(files: FileStore, items: List<Entry>, progress: Progress): List<Entry> {
+    expireExports()
+    val cache = exports()
+    val folder = cache.root.child(UUID.randomUUID().toString())
+    cache.mkdir(folder)
+    val targets = FileStore(listOf(cache))
+    try {
+        return items.mapIndexed { index, entry ->
+            progress(entry.at, 0)
+            val source = files[entry.at]
+            if (entry.directory || source.stat(entry.at) != entry) throw StorageError("來源已變更，請重新選取")
+            val parent = folder.child(index.toString())
+            cache.mkdir(parent)
+            val at = parent.child(entry.name)
+            source.read(entry.at).use { targets.importFile(at, it, progress) }
+            if (cache.stat(at)?.size != entry.size) throw StorageError("下載的檔案大小不符")
+            entry.copy(at = at)
+        }
+    } catch (e: Exception) {
+        cache.resolve(folder).deleteRecursively()
+        throw e
+    }
+}
+
+internal fun Context.readUri(item: Entry): Uri = Uri.Builder().scheme("content").authority("$packageName.files")
+    .appendPath(item.at.source).appendPath(item.at.path).build()
+
 fun Context.sendFiles(items: List<Entry>, share: Boolean) {
-    val uris = ArrayList(items.map { item ->
-        Uri.Builder().scheme("content").authority("$packageName.files")
-            .appendPath(item.at.source).appendPath(item.at.path).build()
-    })
+    val uris = ArrayList(items.map { readUri(it) })
     val type = items.map { mime(it.name) }.distinct().singleOrNull() ?: "*/*"
     val intent = when {
         !share -> Intent(Intent.ACTION_VIEW).setDataAndType(uris.first(), type)
@@ -71,7 +106,8 @@ class SharedFiles : ContentProvider() {
     private fun resolve(uri: Uri): File {
         val parts = uri.pathSegments
         if (parts.size != 2) throw FileNotFoundException()
-        val source = context!!.mountedStorage().find { it.id == parts.first() } ?: throw FileNotFoundException()
+        val source = if (parts.first() == EXPORTS) context!!.exports() else
+            context!!.mountedStorage().find { it.id == parts.first() } ?: throw FileNotFoundException()
         return source.resolve(Location(source.id, parts.last())).takeIf(File::isFile) ?: throw FileNotFoundException()
     }
 

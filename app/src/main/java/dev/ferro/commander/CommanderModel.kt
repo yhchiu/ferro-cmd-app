@@ -29,6 +29,7 @@ class Pane(start: Location, options: Listing) {
 }
 
 data class Clipboard(val entries: List<Entry>, val move: Boolean, val origin: Int)
+data class ExternalFiles(val entries: List<Entry>, val share: Boolean)
 data class Work(val title: String, val current: String = "", val bytes: Long = 0)
 data class ConflictRequest(val conflict: Conflict, val answer: CompletableDeferred<Decision>)
 
@@ -41,9 +42,79 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     private val messages = Channel<String>(Channel.BUFFERED)
     val notices = messages.receiveAsFlow()
     fun notify(message: String) { messages.trySend(message) }
+    private val external = Channel<ExternalFiles>(Channel.BUFFERED)
+    val fileRequests = external.receiveAsFlow()
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) { app.expireExports() }
+    }
+
+    fun sendFiles(items: List<Entry>, share: Boolean) {
+        if (items.isEmpty() || items.any { it.directory }) return
+        if (items.all { store[it.at] is LocalStorage }) {
+            external.trySend(ExternalFiles(items, share))
+            return
+        }
+        var copies = emptyList<Entry>()
+        operate("下載檔案", announce = false, success = {
+            external.trySend(ExternalFiles(copies, share))
+        }) { files, progress -> copies = app.stageExports(files, items, progress) }
+    }
 
     var store by mutableStateOf(FileStore(app.mountedStorage()))
         private set
+    val samba = SmbProfiles(app.getSharedPreferences("samba", 0))
+    private val sessions get() = store.sources.filterIsInstance<SmbStorage>()
+    var login by mutableStateOf<SmbLogin?>(null)
+        private set
+
+    fun showLogin(profile: SmbProfile? = null, at: Location? = null) {
+        login = SmbLogin(profile, at)
+    }
+
+    fun cancelLogin() {
+        login?.cancel()
+        login = null
+    }
+
+    fun connect(password: CharArray, settings: () -> SmbProfile) {
+        val request = login ?: return
+        request.connect(viewModelScope, samba.saved, password, settings) { server ->
+            val old = sessions.find { it.id == server.id }
+            store = FileStore(store.sources.filterNot { it.id == server.id } + server)
+            samba.update(server.id, server.profile)
+            login = null
+            old?.closeAsync()
+            navigate(request.destination ?: server.root)
+            panes.filter { it !== pane && it.folder.source == server.id }.forEach { load(it) }
+        }
+    }
+
+    fun disconnect(id: String, forget: Boolean = false) {
+        val server = sessions.find { it.id == id }
+        if (server != null) {
+            if (clipboard?.entries?.any { it.at.source == id } == true) clipboard = null
+            panes.forEachIndexed { index, p ->
+                if (p.folder.source == id) navigate(defaultFolder(index), p)
+            }
+            store = FileStore(store.sources - server)
+            server.closeAsync()
+        }
+        if (forget) {
+            samba.update(id, null)
+            panes.forEach { p -> p.history.removeAll { it.source == id } }
+            bookmarks.removeAll { it.source == id }
+            saveBookmarks()
+            if (renameLibrary.canUndo && renameLibrary.previous().rows.any { it.source.at.source == id }) {
+                renameLibrary.clearUndo()
+            }
+        }
+    }
+
+    override fun onCleared() {
+        sessions.forEach { it.closeAsync() }
+    }
+
     val hasAccess get() = store.sources.any { it.id == INTERNAL }
     private fun defaultFolder(id: Int): Location {
         val main = store.sources.find { it.id == INTERNAL } ?: return Location(PRIVATE)
@@ -100,10 +171,10 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     fun resume() {
         val previouslyGranted = hasAccess
-        store = FileStore(app.mountedStorage())
+        store = FileStore(app.mountedStorage() + sessions)
         panes.forEachIndexed { id, p ->
             val unavailable = store.sources.none { it.id == p.folder.source }
-            if (unavailable || (!previouslyGranted && hasAccess)) {
+            if (unavailable || (!previouslyGranted && hasAccess && p.folder.source == PRIVATE)) {
                 navigate(defaultFolder(id), p)
             } else load(p)
         }
@@ -139,6 +210,12 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun navigate(at: Location, p: Pane = pane) {
+        val saved = samba[at.source]
+        if (saved != null && sessions.none { it.id == at.source && it.connected }) {
+            activate(panes.indexOf(p))
+            showLogin(saved, at)
+            return
+        }
         if (at != p.folder) {
             p.history.remove(p.folder)
             p.history.add(0, p.folder)
@@ -147,6 +224,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         p.search = false
         p.options = p.options.copy(query = "", contents = false)
         p.folder = at
+        p.capacity = null
         if (p === pane) selection = emptySet()
         p.items = emptyList()
         prefs.edit { putString("pane${panes.indexOf(p)}", at.encode()) }
@@ -172,10 +250,15 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     fun bookmark(at: Location) {
         if (!bookmarks.remove(at)) bookmarks.add(at)
+        saveBookmarks()
+    }
+
+    private fun saveBookmarks() {
         prefs.edit { putStringSet("bookmarks", bookmarks.map { it.encode() }.toSet()) }
     }
 
-    fun label(at: Location) = store.sources.find { it.id == at.source }?.label ?: "已離線"
+    fun label(at: Location) = store.sources.find { it.id == at.source }?.label
+        ?: samba[at.source]?.label ?: "已離線"
     fun display(at: Location) = if (at.root) label(at) else "${label(at)} / ${at.path}"
 
     private fun load(p: Pane, debounce: Boolean = false) {

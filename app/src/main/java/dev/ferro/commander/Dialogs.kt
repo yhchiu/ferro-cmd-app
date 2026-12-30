@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ferro.commander.core.*
 
-@Composable private fun Choice(
+@Composable internal fun Choice(
     icon: ImageVector, title: String, detail: String? = null, danger: Boolean = false, onClick: () -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 55.dp)
@@ -41,6 +41,10 @@ import dev.ferro.commander.core.*
 @Composable fun FileDialogs(vm: CommanderModel, dialogs: Dialogs) {
     val ctx = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
+    vm.login?.let { login ->
+        key(login) { SmbDialog(vm, login) }
+        return
+    }
     val request = vm.conflict
     if (request != null) {
         key(request) { ConflictDialog(vm, request) }
@@ -150,7 +154,7 @@ import dev.ferro.commander.core.*
                                 Choice(Icons.Rounded.EditNote, "編輯文字") { close(); vm.edit(one.at) }
                                 Choice(Icons.AutoMirrored.Rounded.OpenInNew, "使用其他應用程式開啟") {
                                     close()
-                                    ctx.sendFiles(entries, false)
+                                    vm.sendFiles(entries, false)
                                 }
                             }
                             if (vm.store[one.at].supportsMove) Choice(Icons.Rounded.DriveFileRenameOutline,
@@ -161,12 +165,12 @@ import dev.ferro.commander.core.*
                         }
                         if (entries.none { it.directory }) Choice(Icons.Rounded.Share, "分享") {
                             close()
-                            ctx.sendFiles(entries, true)
+                            vm.sendFiles(entries, true)
                         }
                         Choice(Icons.Rounded.DeleteOutline, "刪除", danger = true) { dialogs.show(Menu.Delete, entries) }
                     }
                     Menu.Places -> {
-                        vm.store.sources.forEach { source ->
+                        vm.store.sources.filterIsInstance<LocalStorage>().forEach { source ->
                             val icon = when (source.id) {
                                 PRIVATE -> Icons.Rounded.Lock
                                 INTERNAL -> Icons.Rounded.PhoneAndroid
@@ -176,7 +180,8 @@ import dev.ferro.commander.core.*
                             Choice(icon, source.label, hint) { go(source.root) }
                         }
                         if (!vm.hasAccess) Choice(Icons.Rounded.PhoneAndroid, "允許檔案存取") { close(); ctx.requestAccess() }
-                        else {
+                        SambaPlaces(vm, close)
+                        if (vm.hasAccess) {
                             HorizontalDivider(color = colors.outlineVariant)
                             listOf(
                                 Triple("Download", "下載", Icons.Rounded.Download),

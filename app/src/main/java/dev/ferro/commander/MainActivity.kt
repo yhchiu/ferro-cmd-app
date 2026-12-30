@@ -73,6 +73,10 @@ enum class Menu {
     val dialogs = remember { Dialogs() }
     val messages = remember { SnackbarHostState() }
     val pane = vm.pane
+    val context = LocalContext.current
+    LaunchedEffect(vm, context) {
+        vm.fileRequests.collect { context.sendFiles(it.entries, it.share) }
+    }
     LaunchedEffect(vm) {
         vm.notices.collect { messages.showSnackbar(it, duration = SnackbarDuration.Short) }
     }
@@ -230,7 +234,6 @@ enum class Menu {
 
 @Composable private fun BottomBar(vm: CommanderModel, dialogs: Dialogs) {
     val pending = vm.clipboard
-    val context = LocalContext.current
     Surface(color = colors.surfaceContainerLow) {
         Column(Modifier.navigationBarsPadding()) {
             HorizontalDivider(color = colors.outlineVariant)
@@ -241,7 +244,7 @@ enum class Menu {
                         Tool(Icons.Rounded.ContentCopy, "複製") { vm.prepare(entries, false) }
                         Tool(Icons.AutoMirrored.Rounded.DriveFileMove, "移動") { vm.prepare(entries, true) }
                         if (entries.size == 1 && vm.store[entries.first().at].supportsMove) Tool(Icons.Rounded.DriveFileRenameOutline, "重新命名") { dialogs.show(Menu.Rename, entries) }
-                        else if (entries.none { it.directory }) Tool(Icons.Rounded.Share, "分享") { context.sendFiles(entries, true) }
+                        else if (entries.none { it.directory }) Tool(Icons.Rounded.Share, "分享") { vm.sendFiles(entries, true) }
                         Tool(Icons.Rounded.DeleteOutline, "刪除", true) { dialogs.show(Menu.Delete, entries) }
                         Tool(Icons.Rounded.MoreHoriz, "更多") { dialogs.show(Menu.Actions, entries) }
                     }

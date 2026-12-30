@@ -15,6 +15,7 @@ import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.paths.PathResolver
+import com.hierynomus.smbj.session.SMB2GuestSigningRequiredException
 import com.hierynomus.smbj.share.DiskShare
 import java.io.Closeable
 import java.io.InputStream
@@ -47,8 +48,12 @@ class SmbStorage private constructor(
             val client = SMBClient(config)
             try {
                 val connection = client.connect(profile.host, profile.port)
-                val auth = if (profile.guest) AuthenticationContext.guest()
-                    else AuthenticationContext(profile.username, password, profile.domain)
+                // SMBJ uses different guest contexts for SMB 2 and SMB 3 negotiation.
+                val auth = when {
+                    !profile.guest -> AuthenticationContext(profile.username, password, profile.domain)
+                    connection.negotiatedProtocol.dialect.isSmb3x -> AuthenticationContext.guest()
+                    else -> AuthenticationContext.anonymous()
+                }
                 val session = try {
                     connection.authenticate(auth)
                 } finally {
@@ -156,6 +161,8 @@ private inline fun <T> smb(block: () -> T): T = try {
     throw e
 } catch (e: StorageError) {
     throw e
+} catch (_: SMB2GuestSigningRequiredException) {
+    throw StorageError("無法以訪客身分建立簽署連線，請確認帳號與密碼")
 } catch (e: SMBApiException) {
     throw StorageError(when (e.status) {
         NtStatus.STATUS_LOGON_FAILURE -> "登入失敗，請確認帳號、密碼與網域"

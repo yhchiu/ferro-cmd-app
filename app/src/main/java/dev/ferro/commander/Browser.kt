@@ -78,7 +78,12 @@ import dev.ferro.commander.core.*
     val p = vm.panes[index]
     val ctx = LocalContext.current
     val usePane = { vm.activate(index) }
+    val share = vm.samba[p.folder.source]
     when {
+        p.error != null && share != null -> EmptyState("無法讀取 Samba 資料夾", p.error!!, "重新連線") {
+            usePane()
+            vm.showLogin(share, p.folder)
+        }
         p.error != null -> EmptyState(p.error!!, "此位置可能已移除或受到系統保護。", "回到儲存空間") {
             usePane()
             vm.navigate(vm.store.sources.find { it.id == p.folder.source }?.root ?: Location(PRIVATE))
@@ -88,7 +93,7 @@ import dev.ferro.commander.core.*
                 usePane()
                 vm.update(p.options.copy(query = ""))
             }
-        p.items.isEmpty() && !p.loading && !vm.hasAccess && p.folder.root ->
+        p.items.isEmpty() && !p.loading && !vm.hasAccess && p.folder == Location(PRIVATE) ->
             EmptyState("管理裝置上的檔案", "允許管理所有檔案，即可瀏覽手機和 SD 卡。\n也可直接在私人空間新增或匯入檔案。",
                 "允許檔案存取") { ctx.requestAccess() }
         p.items.isEmpty() && !p.loading ->
@@ -111,7 +116,7 @@ import dev.ferro.commander.core.*
                                 item.directory -> vm.navigate(item.at)
                                 item.extension == "zip" -> dialogs.show(Menu.Unzip, listOf(item))
                                 item.isText -> vm.edit(item.at)
-                                else -> ctx.sendFiles(listOf(item), false)
+                                else -> vm.sendFiles(listOf(item), false)
                             }
                         }, select = { usePane(); vm.toggle(item.at) },
                         longPress = {
@@ -132,7 +137,12 @@ import dev.ferro.commander.core.*
         if (p.folder.root) {
             val capacity = p.capacity
             Spacer(Modifier.width(14.dp))
-            if (capacity != null && capacity.second > 0) {
+            val profile = vm.samba[p.folder.source]
+            if (profile != null) {
+                Icon(Icons.Rounded.Dns, null, Modifier.size(20.dp), tint = colors.primary)
+                Text("SMB  ·  ${profile.host}/${profile.share}", Modifier.weight(1f).padding(start = 10.dp),
+                    color = colors.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else if (capacity != null && capacity.second > 0) {
                 CircularProgressIndicator(
                     progress = { 1f - capacity.first.toFloat() / capacity.second },
                     modifier = Modifier.size(20.dp), strokeWidth = 3.dp, trackColor = colors.outlineVariant

@@ -58,6 +58,17 @@ class SmbIntegrationTest {
                 val edited = root.child("new.txt")
                 assertEquals("修改", files.readText(edited))
                 assertEquals(server.stat(edited), server.list(root).single { it.at == edited })
+                val snapshot = app.stageExports(files, listOf(server.stat(edited)!!)) { _, _ -> }.single()
+                val uri = app.readUri(snapshot)
+                assertFalse(uri.toString().contains(server.id))
+                assertEquals("修改", app.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() })
+                assertThrows(java.io.FileNotFoundException::class.java) {
+                    app.contentResolver.openFileDescriptor(uri, "rw")?.close()
+                }
+                val cache = File(app.cacheDir, snapshot.at.source)
+                check(File(cache, snapshot.at.path.substringBefore('/')).setLastModified(1))
+                app.expireExports()
+                assertFalse(File(cache, snapshot.at.path).exists())
 
                 val source = local.root.child("bytes.bin")
                 val bytes = ByteArray(2 * 1024 * 1024 + 7) { (it * 31).toByte() }
