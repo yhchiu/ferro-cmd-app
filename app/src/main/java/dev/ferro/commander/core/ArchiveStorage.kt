@@ -76,7 +76,10 @@ class ArchiveStorage private constructor(
                 ?: throw StorageError("不支援此壓縮格式")
             val depth = ((base as? ArchiveStorage)?.depth ?: 0) + 1
             if (depth > MAX_LAYERS) throw StorageError("最多可瀏覽三層巢狀壓縮檔")
-            if (!base.canSeek(archive.at)) throw StorageError("此項目無法直接定位，請先複製解壓至其他資料夾")
+            if (!base.canSeek(archive.at)) {
+                if (base is RemoteStorage) throw StorageError("伺服器不支援定位讀取，請先將 ZIP 複製到本機")
+                throw StorageError("此項目無法直接定位，請先複製解壓至其他資料夾")
+            }
             if (base.stat(archive.at) != archive) throw StorageError("壓縮檔已變更，請重新整理")
             val index = base.openReader(archive.at).use { reader ->
                 if (reader.size != archive.size) throw StorageError("壓縮檔已變更")

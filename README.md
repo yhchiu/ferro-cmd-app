@@ -125,6 +125,8 @@
 
 每次執行前將一次性測試帳號 `tester` 的密碼依上節方法放入 `files/net-fixture`。以 AndroidJUnitRunner 搭配 `-e networkFixture true` **分別執行** `NetworkIntegrationTest#ftp`、`NetworkIntegrationTest#sftp`、`NetworkIntegrationTest#nfs` 和 `NetworkBrowserTest#browseNetworkLocationsAndConfirmFirstSftpConnection`。測試會刪除密碼檔。自動確認主機金鑰的測試只適用隔離測試伺服器。
 
+上述三種協定都會透過 Android 檔案描述元測試跳讀與撤銷授權。另可準備未啟用 REST、MLST、MLSD 的匿名 FTP 服務，根目錄放置 `Library.zip` 及內容為 `Ferro Commander`（無換行）的 `Example.txt`。以 `-e basicFtpPort` 指定轉送埠執行 `NetworkIntegrationTest#ftpWithoutRestartOrMachineListings`，確認傳統 LIST 與循序下載可用，並且不會嘗試整包讀取 ZIP。
+
 ### 大型 ZIP 讀取量測
 
 在空目錄執行 [create_zip_fixture.py](tools/create_zip_fixture.py)，將產生的 `Library.zip` 放在測試用 `Public` 共享根目錄。此測試檔約需 512 MiB 磁碟空間，文字檔在前，大型 Stored 檔案在後。以下指令假設已將模擬器的 1446 埠轉送至測試 SMB 服務。

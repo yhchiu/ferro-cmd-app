@@ -1,5 +1,6 @@
 package dev.ferro.commander
 
+import android.system.Os
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ferro.commander.core.*
 import java.io.File
@@ -27,6 +28,21 @@ class NetworkIntegrationTest {
             assertTrue(it.list(it.root).any { file -> file.name == "Library.zip" })
         }
         FtpStorage.connect(profile, password).use(::exercise)
+    }
+
+    @Test fun ftpWithoutRestartOrMachineListings() {
+        val port = InstrumentationRegistry.getArguments().getString("basicFtpPort")?.toInt()
+        assumeTrue(port != null)
+        val profile = RemoteProfile("localhost", "/", Protocol.FTP, port = port!!, guest = true)
+        FtpStorage.connect(profile, charArrayOf()).use { server ->
+            val listing = server.list(server.root)
+            val text = listing.single { it.name == "Example.txt" }
+            assertEquals("Ferro Commander", FileStore(listOf(server)).readText(text.at))
+            val zip = listing.single { it.name == "Library.zip" }
+            assertFalse(server.canSeek(zip.at))
+            assertThrows(StorageError::class.java) { server.openReader(zip.at).close() }
+            assertThrows(StorageError::class.java) { ArchiveStorage.mount(server, zip) }
+        }
     }
 
     @Test fun sftp() = fixture { password ->
@@ -87,6 +103,23 @@ class NetworkIntegrationTest {
                 assertArrayEquals(bytes.copyOfRange(90001, 190001), it.bytesAt(90001, 100000))
                 it.seek(5)
                 assertEquals(bytes[5].toInt() and 255, it.read())
+            }
+            val uri = app.readUri(StreamFiles.issue(server, server.stat(upload)!!))
+            try {
+                app.contentResolver.openFileDescriptor(uri, "r")!!.use { descriptor ->
+                    assertEquals(bytes.size.toLong(), descriptor.statSize)
+                    val chunk = ByteArray(8192)
+                    for (offset in listOf(190003, 41)) {
+                        val n = Os.pread(descriptor.fileDescriptor, chunk, 0, chunk.size, offset.toLong())
+                        assertEquals(chunk.size, n)
+                        assertArrayEquals(bytes.copyOfRange(offset, offset + n), chunk)
+                    }
+                }
+            } finally {
+                StreamFiles.revoke(server)
+            }
+            assertThrows(java.io.FileNotFoundException::class.java) {
+                app.contentResolver.openFileDescriptor(uri, "r")?.close()
             }
             files.rename(upload, "copy.bin")
             val renamed = folder.child("copy.bin")

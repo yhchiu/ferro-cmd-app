@@ -91,8 +91,14 @@ class FtpStorage private constructor(
     private fun directory(at: Location): List<FTPFile> {
         val path = profile.absolute(at)
         val entries = if (machineListing) control.mlistDir(path) else {
+            // Some LIST servers interpret "-a /path" as one literal filename.
+            control.changeWorkingDirectory(path).verify()
             control.setListHiddenFiles(true)
-            control.listFiles(path)
+            val all = control.listFiles()
+            if (FTPReply.isPositiveCompletion(control.replyCode)) all else {
+                control.setListHiddenFiles(false)
+                control.listFiles()
+            }
         }
         FTPReply.isPositiveCompletion(control.replyCode).verify()
         return entries.filter { it.name != "." && it.name != ".." }
