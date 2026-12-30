@@ -6,7 +6,7 @@ import org.apache.commons.net.ftp.FTPFile
 import org.apache.commons.net.ftp.FTPReply
 import org.apache.commons.net.ftp.parser.DefaultFTPFileEntryParserFactory
 import org.apache.commons.net.ftp.parser.MLSxEntryParser
-import java.io.BufferedReader
+import org.apache.commons.net.ftp.FTPFileEntryParser
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Duration
@@ -16,32 +16,49 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+private val listHeader = Regex("total +[0-9]+")
+
+internal fun readListing(
+    source: InputStream, parser: FTPFileEntryParser, machine: Boolean, visit: (FTPFile) -> Unit,
+) {
+    val reader = source.bufferedReader(Charsets.UTF_8)
+    val line = StringBuilder()
+    while (true) {
+        val ch = reader.read()
+        if (ch < 0 || ch == 10) {
+            val row = line.toString().removeSuffix("\r")
+            line.setLength(0)
+            if (row.isNotEmpty() && (machine || !listHeader.matches(row))) {
+                val entry = parser.parseFTPEntry(row) ?: throw StorageError("FTP 目錄格式不支援，已停止操作")
+                if (entry.name != "." && entry.name != "..") visit(entry)
+            }
+            if (ch < 0) return
+        } else {
+            if (line.length >= 16384) throw StorageError("FTP 目錄記錄過長")
+            line.append(ch.toChar())
+        }
+    }
+}
+
 /** FTPListParseEngine normally buffers the complete response before parsing any entry. */
 private class ListingClient : FTPClient() {
     fun scan(path: String, machine: Boolean, visit: (FTPFile) -> Unit) {
         val parser = if (machine) MLSxEntryParser.getInstance()
             else DefaultFTPFileEntryParserFactory().createFileEntryParser(systemType)
+        if (parser is org.apache.commons.net.ftp.parser.MVSFTPEntryParser ||
+            parser is org.apache.commons.net.ftp.parser.VMSFTPEntryParser) {
+            throw StorageError("此 FTP 目錄格式需要 MLSD 支援")
+        }
         val socket = if (machine) _openDataConnection_("MLSD", path) else {
             if (!changeWorkingDirectory(path)) throw StorageError("FTP 無法進入資料夾")
             _openDataConnection_("LIST", "-a") ?: _openDataConnection_("LIST", null)
         } ?: throw StorageError("FTP 無法列出資料夾")
-        socket.use {
-            val reader = object : BufferedReader(it.getInputStream().reader(Charsets.UTF_8)) {
-                override fun readLine(): String? = buildString {
-                    while (true) {
-                        val ch = read()
-                        if (ch < 0 && isEmpty()) return null
-                        if (ch < 0 || ch == 10) break
-                        if (length >= 16384) throw StorageError("FTP 目錄記錄過長")
-                        if (ch != 13) append(ch.toChar())
-                    }
-                }
-            }
-            while (true) {
-                val line = parser.readNextEntry(reader) ?: break
-                val entry = parser.parseFTPEntry(line) ?: continue
-                if (entry.name != "." && entry.name != "..") visit(entry)
-            }
+        try {
+            socket.use { readListing(it.getInputStream(), parser, machine, visit) }
+        } catch (e: Exception) {
+            // A pending reply must never be interpreted as a later command's reply.
+            runCatching { disconnect() }
+            throw e
         }
         if (!completePendingCommand()) throw StorageError("FTP 目錄讀取未完成")
     }
@@ -125,25 +142,30 @@ class FtpStorage private constructor(
     private fun FTPFile.entry(at: Location) = Entry(at, isDirectory, if (isFile) size else 0, timestamp?.timeInMillis ?: 0)
 
     // Verify each component using the parent listing. Never traverse a reported link.
-    @Synchronized override fun stat(path: Location): Entry? = Protocol.FTP.io {
+    @Synchronized override fun stat(path: Location): Entry? = Protocol.FTP.io { lookup(path, control) {} }
+
+    private fun lookup(path: Location, client: ListingClient, checkpoint: () -> Unit): Entry? {
         profile.absolute(path)
         var entry = Entry(root, true)
         if (!path.root) for (name in path.path.split('/')) {
             check(entry.directory)
             var found: FTPFile? = null
-            control.scan(profile.absolute(entry.at), machineListing) { if (it.name == name) found = it }
-            val child = found ?: return@io null
+            client.scan(profile.absolute(entry.at), machineListing) {
+                checkpoint()
+                if (it.name == name) found = it
+            }
+            val child = found ?: return null
             if (!child.isDirectory && !child.isFile) throw StorageError("不支援符號連結或特殊檔案")
             entry = child.entry(entry.at.child(name))
         }
-        entry
+        return entry
     }
 
-    override fun scan(folder: Location, visit: (Entry) -> Unit) = Protocol.FTP.io {
-        check(stat(folder)?.directory == true)
+    override fun scan(folder: Location, checkpoint: () -> Unit, visit: (Entry) -> Unit) = Protocol.FTP.io {
         // Cancellation may leave a pending completion reply. Keep the metadata socket independent.
         val client = login()
         try {
+            check(lookup(folder, client, checkpoint)?.directory == true)
             client.scan(profile.absolute(folder), machineListing) { visit(it.entry(folder.child(it.name))) }
         } finally {
             release(client)

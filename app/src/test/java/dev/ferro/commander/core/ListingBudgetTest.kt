@@ -11,7 +11,7 @@ class ListingBudgetTest {
     private val disk by lazy { LocalStorage("test", "test", tmp.root) }
     private var visited = 0
     private fun many(width: Int, dirs: Boolean = false) = object : Storage by disk {
-        override fun scan(folder: Location, visit: (Entry) -> Unit) {
+        override fun scan(folder: Location, checkpoint: () -> Unit, visit: (Entry) -> Unit) {
             repeat(200_000) {
                 visited++
                 visit(Entry(folder.child("file" + it.toString().padStart(width, '0')), dirs))

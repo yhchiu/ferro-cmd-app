@@ -96,7 +96,7 @@ class SmbStorage private constructor(
         }
     }
 
-    override fun scan(folder: Location, visit: (Entry) -> Unit) = smb {
+    override fun scan(folder: Location, checkpoint: () -> Unit, visit: (Entry) -> Unit) = smb {
         val rights = setOf(AccessMask.FILE_LIST_DIRECTORY, AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_READ_EA)
         disk.openDirectory(profile.path(folder, allowRoot = true), rights, null, SMB2ShareAccess.ALL, FILE_OPEN, null)
             .use { directory ->

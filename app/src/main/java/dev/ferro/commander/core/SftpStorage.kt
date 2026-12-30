@@ -111,7 +111,7 @@ class SftpStorage private constructor(
 
     override fun stat(path: Location) = Protocol.SFTP.io { attributes(path)?.entry(path) }
 
-    override fun scan(folder: Location, visit: (Entry) -> Unit) = Protocol.SFTP.io {
+    override fun scan(folder: Location, checkpoint: () -> Unit, visit: (Entry) -> Unit) = Protocol.SFTP.io {
         check(stat(folder)?.directory == true)
         sftp.ls(profile.absolute(folder), RemoteResourceSelector {
             visit(it.attributes.entry(folder.child(it.name)))

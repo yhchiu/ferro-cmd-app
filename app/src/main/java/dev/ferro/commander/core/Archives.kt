@@ -19,11 +19,12 @@ fun FileStore.compress(items: List<Location>, destination: Location, progress: P
     if (items.map { it.name }.distinct().size != items.size) throw StorageError("選取的項目中有重複名稱")
     writeNew(destination) { out ->
         ZipOutputStream(BorrowedStream(out)).use { zip ->
-            var total = 0
+            val names = ListingBudget()
             fun add(entry: Entry, name: String, depth: Int) {
                 progress(entry.at, 0)
-                if (++total > MAX_ENTRIES || depth > MAX_DEPTH) throw StorageError("項目過多或資料夾層級過深")
+                if (depth > MAX_DEPTH) throw StorageError("項目過多或資料夾層級過深")
                 val info = ZipEntry(if (entry.directory) "$name/" else name)
+                names.charge(info.name.length)
                 if (entry.modified > 0) info.time = entry.modified
                 zip.putNextEntry(info)
                 if (!entry.directory) {

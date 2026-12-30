@@ -98,7 +98,7 @@ class ArchiveStorage private constructor(
         (base.id == at.source && base.sameItem(archive.at, at)) || (base as? ArchiveStorage)?.backedBy(at) == true
 
     override fun stat(path: Location) = entries[path]
-    override fun scan(folder: Location, visit: (Entry) -> Unit) = list(folder).forEach(visit)
+    override fun scan(folder: Location, checkpoint: () -> Unit, visit: (Entry) -> Unit) = list(folder).forEach(visit)
 
     override fun list(folder: Location): List<Entry> {
         if (entries[folder]?.directory != true) throw StorageError("找不到壓縮檔內的資料夾")

@@ -42,7 +42,7 @@ class FileStore(val sources: List<Storage>) {
             checkpoint()
             val dir = queue.removeFirst()
             try {
-                get(dir).scan(dir) { entry ->
+                get(dir).scan(dir, checkpoint) { entry ->
                     checkpoint()
                     if (!options.hidden && entry.name.startsWith('.')) return@scan
                     val recurse = query.isNotEmpty() && entry.directory

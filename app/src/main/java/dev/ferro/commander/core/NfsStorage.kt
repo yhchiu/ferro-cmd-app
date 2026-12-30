@@ -99,12 +99,16 @@ class NfsStorage private constructor(
         }
     }
 
-    override fun scan(folder: Location, visit: (Entry) -> Unit) = Protocol.NFS.io {
+    override fun scan(folder: Location, checkpoint: () -> Unit, visit: (Entry) -> Unit) = Protocol.NFS.io {
         val handle = directory(folder)
+        var emitted = false
         try {
-            entries(folder, handle, visit, plus = true)
+            entries(folder, handle, {
+                emitted = true
+                visit(it)
+            }, plus = true)
         } catch (e: NfsFailure) {
-            if (e.code != 10004) throw e // NFS3ERR_NOTSUPP
+            if (emitted || e.code != 10004) throw e // NFS3ERR_NOTSUPP
             entries(folder, handle, visit, plus = false)
         }
     }

@@ -41,7 +41,7 @@ class LocalStorage(
     override fun sameItem(a: Location, b: Location) =
         a == b || Files.isSameFile(resolve(a).toPath(), resolve(b).toPath())
 
-    override fun scan(folder: Location, visit: (Entry) -> Unit) {
+    override fun scan(folder: Location, checkpoint: () -> Unit, visit: (Entry) -> Unit) {
         Files.newDirectoryStream(resolve(folder).toPath()).use { files ->
             for (path in files) {
                 if (Files.isSymbolicLink(path)) throw StorageError("此資料夾含有不支援的符號連結")
