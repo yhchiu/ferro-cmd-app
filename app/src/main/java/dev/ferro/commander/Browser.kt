@@ -1,6 +1,7 @@
 package dev.ferro.commander
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
@@ -8,11 +9,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -21,9 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ferro.commander.core.*
 
-@Composable fun Browser(vm: CommanderModel, index: Int, dialogs: Dialogs) {
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun Browser(vm: CommanderModel, index: Int, dialogs: Dialogs, state: LazyGridState) {
     val p = vm.panes[index]
-    val ctx = LocalContext.current
     val usePane = { vm.activate(index) }
     Column(Modifier.fillMaxSize()) {
         LocationBar(vm, p, usePane)
@@ -33,56 +37,82 @@ import dev.ferro.commander.core.*
             val count = p.items.size
             Text(if (p.options.query.isBlank()) "$count 個項目" else "$count 個結果",
                 Modifier.weight(1f), fontSize = 14.sp, color = colors.onSurfaceVariant)
-            Row(Modifier.clickable { usePane(); dialogs.show(Menu.Sort) }.heightIn(min = 48.dp),
+            Row(Modifier.clickable { usePane(); dialogs.show(Menu.Sort) }.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(p.options.order.label, fontSize = 14.sp, color = colors.primary, fontWeight = FontWeight.Medium)
-                Icon(if (p.options.descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
-                    "排序", Modifier.padding(start = 3.dp).size(17.dp), tint = colors.primary)
+                Icon(Icons.Rounded.ArrowDropDown, "排序方式", Modifier.size(18.dp), tint = colors.primary)
+            }
+            IconAction(if (p.options.descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
+                if (p.options.descending) "切換為遞增" else "切換為遞減", colors.primary) {
+                usePane()
+                vm.update(p.options.copy(descending = !p.options.descending))
             }
             IconAction(if (vm.grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
                 if (vm.grid) "清單檢視" else "格狀檢視", colors.onSurfaceVariant) { vm.toggleGrid() }
         }
-        if (p.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
-        when {
-            p.error != null -> EmptyState(p.error!!, "此位置可能已移除或受到系統保護。", "回到儲存空間") {
-                usePane()
-                vm.navigate(vm.store.sources.find { it.id == p.folder.source }?.root ?: Location(PRIVATE))
-            }
-            p.items.isEmpty() && !p.loading && p.options.query.isNotBlank() ->
-                EmptyState("沒有符合的項目", "請嘗試其他檔名或關鍵字。", "清除搜尋") {
-                    usePane()
-                    vm.update(p.options.copy(query = ""))
-                }
-            p.items.isEmpty() && !p.loading && !vm.hasAccess && p.folder.root ->
-                EmptyState("管理裝置上的檔案", "允許管理所有檔案，即可瀏覽手機和 SD 卡。\n也可直接在私人空間新增或匯入檔案。",
-                    "允許檔案存取") { ctx.requestAccess() }
-            p.items.isEmpty() && !p.loading ->
-                EmptyState("資料夾是空的", "在這裡建立資料夾，或從其他位置加入檔案。", "新增項目") {
-                    usePane()
-                    dialogs.show(Menu.Add)
-                }
-            else -> {
-                val state = rememberLazyGridState()
-                LaunchedEffect(p.folder, p.options, vm.grid) { state.scrollToItem(0) }
-                LazyVerticalGrid(
-                    columns = if (vm.grid) GridCells.Adaptive(106.dp) else GridCells.Fixed(1),
-                    state = state, contentPadding = PaddingValues(bottom = 16.dp)
-                ) {
-                    items(p.items, key = { it.at.path }) { item ->
-                        FileCell(vm, item, item.at in vm.selection && index == vm.active,
-                            if (p.options.query.isNotBlank()) vm.display(item.at.parent!!) else null,
-                            tap = {
-                                usePane()
-                                when {
-                                    vm.selection.isNotEmpty() -> vm.toggle(item.at)
-                                    item.directory -> vm.navigate(item.at)
-                                    item.extension == "zip" -> dialogs.show(Menu.Unzip, listOf(item))
-                                    item.isText -> vm.edit(item.at)
-                                    else -> ctx.sendFiles(listOf(item), false)
-                                }
-                            }, select = { usePane(); vm.toggle(item.at) },
-                            menu = { usePane(); dialogs.show(Menu.Actions, listOf(item)) })
+        if (p.loading && !p.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        PullToRefreshBox(
+            isRefreshing = p.refreshing,
+            onRefresh = { vm.pullToRefresh(p) },
+            modifier = Modifier.fillMaxSize().testTag("pane-$index").pointerInput(index) {
+                val threshold = 52.dp.toPx()
+                var distance = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { distance = 0f },
+                    onHorizontalDrag = { _, delta -> distance += delta },
+                    onDragEnd = {
+                        if (distance <= -threshold) vm.activate(1)
+                        if (distance >= threshold) vm.activate(0)
                     }
+                )
+            }
+        ) {
+            FileListing(vm, index, dialogs, state)
+        }
+    }
+}
+
+@Composable private fun FileListing(vm: CommanderModel, index: Int, dialogs: Dialogs, state: LazyGridState) {
+    val p = vm.panes[index]
+    val ctx = LocalContext.current
+    val usePane = { vm.activate(index) }
+    when {
+        p.error != null -> EmptyState(p.error!!, "此位置可能已移除或受到系統保護。", "回到儲存空間") {
+            usePane()
+            vm.navigate(vm.store.sources.find { it.id == p.folder.source }?.root ?: Location(PRIVATE))
+        }
+        p.items.isEmpty() && !p.loading && p.options.query.isNotBlank() ->
+            EmptyState("沒有符合的項目", "請嘗試其他檔名或關鍵字。", "清除搜尋") {
+                usePane()
+                vm.update(p.options.copy(query = ""))
+            }
+        p.items.isEmpty() && !p.loading && !vm.hasAccess && p.folder.root ->
+            EmptyState("管理裝置上的檔案", "允許管理所有檔案，即可瀏覽手機和 SD 卡。\n也可直接在私人空間新增或匯入檔案。",
+                "允許檔案存取") { ctx.requestAccess() }
+        p.items.isEmpty() && !p.loading ->
+            EmptyState("資料夾是空的", "在這裡建立資料夾，或從其他位置加入檔案。", "新增項目") {
+                usePane()
+                dialogs.show(Menu.Add)
+            }
+        else -> {
+            LazyVerticalGrid(
+                columns = if (vm.grid) GridCells.Adaptive(106.dp) else GridCells.Fixed(1),
+                state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)
+            ) {
+                items(p.items, key = { it.at.path }) { item ->
+                    FileCell(vm, item, item.at in vm.selection && index == vm.active,
+                        if (p.options.query.isNotBlank()) vm.display(item.at.parent!!) else null,
+                        tap = {
+                            usePane()
+                            when {
+                                vm.selection.isNotEmpty() -> vm.toggle(item.at)
+                                item.directory -> vm.navigate(item.at)
+                                item.extension == "zip" -> dialogs.show(Menu.Unzip, listOf(item))
+                                item.isText -> vm.edit(item.at)
+                                else -> ctx.sendFiles(listOf(item), false)
+                            }
+                        }, select = { usePane(); vm.toggle(item.at) },
+                        menu = { usePane(); dialogs.show(Menu.Actions, listOf(item)) })
                 }
             }
         }

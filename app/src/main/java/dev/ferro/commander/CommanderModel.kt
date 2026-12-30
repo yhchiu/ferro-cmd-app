@@ -18,6 +18,7 @@ class Pane(start: Location, options: Listing) {
     var options by mutableStateOf(options)
     var items by mutableStateOf(emptyList<Entry>())
     var loading by mutableStateOf(true)
+    var refreshing by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var capacity by mutableStateOf<Pair<Long, Long>?>(null)
     var search by mutableStateOf(false)
@@ -25,7 +26,7 @@ class Pane(start: Location, options: Listing) {
     var job: Job? = null
 }
 
-data class Clipboard(val entries: List<Entry>, val move: Boolean)
+data class Clipboard(val entries: List<Entry>, val move: Boolean, val origin: Int)
 data class Work(val title: String, val current: String = "", val bytes: Long = 0)
 
 class Draft(val file: Location, val original: String) {
@@ -85,6 +86,11 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh() = panes.forEach { load(it) }
+
+    fun pullToRefresh(p: Pane) {
+        p.refreshing = true
+        load(p)
+    }
 
     fun activate(id: Int) {
         if (id != active) {
@@ -162,17 +168,24 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                 p.error = describe(e)
                 if (p === pane) selection = emptySet()
             } finally {
-                if (isActive) p.loading = false
+                if (isActive) {
+                    p.loading = false
+                    p.refreshing = false
+                }
             }
         }
     }
 
     fun prepare(items: List<Entry>, move: Boolean) {
-        clipboard = Clipboard(items, move)
-        selection = emptySet()
-        navigate(pane.folder)
+        clipboard = Clipboard(items, move, active)
         activate(1 - active)
-        navigate(pane.folder)
+        if (pane.search) navigate(pane.folder) else load(pane)
+    }
+
+    fun cancelPaste() {
+        val origin = clipboard?.origin ?: return
+        clipboard = null
+        activate(origin)
     }
 
     fun paste() {

@@ -12,8 +12,42 @@ class BrowserTest {
 
     private fun text(label: String) = ui.onNodeWithText(label)
     private fun icon(label: String) = ui.onNodeWithContentDescription(label)
+    private fun pane(index: Int) = ui.onNodeWithTag("pane-$index")
     private fun waitFor(label: String) {
         ui.waitUntil(10_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun swipeRefreshSortAndCancelPasteReturnToSource() {
+        val root = File(ui.activity.filesDir, PRIVATE)
+        val alpha = File(root, "alpha.txt")
+        val beta = File(root, "beta.txt")
+        assertFalse(alpha.exists() || beta.exists())
+        try {
+            pane(0).performTouchInput { swipeLeft() }
+            pane(1).performTouchInput { swipeRight() }
+            alpha.writeText("a")
+            beta.writeText("b")
+            pane(0).performTouchInput { swipeDown() }
+            waitFor("beta.txt")
+            icon("切換為遞減").performClick()
+            icon("切換為遞增").assertExists()
+            ui.waitUntil(5000) {
+                text("beta.txt").fetchSemanticsNode().boundsInRoot.top <
+                    text("alpha.txt").fetchSemanticsNode().boundsInRoot.top
+            }
+            for (action in listOf("移動", "複製")) {
+                icon("選取 beta.txt").performClick()
+                text(action).performClick()
+                pane(1).assertExists()
+                icon("取消貼上").performClick()
+                pane(0).assertExists()
+                icon("切換為遞增").assertExists()
+            }
+            assertEquals("b", beta.readText())
+        } finally {
+            alpha.delete()
+            beta.delete()
+        }
     }
 
     @Test fun createSelectCopyAcrossPanesAndConfirmDelete() {

@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -77,7 +78,7 @@ enum class Menu { Places, Bookmarks, History, Add, Folder, File, Rename, Delete,
             vm.selection.isNotEmpty() -> vm.selection = emptySet()
             pane.search -> vm.navigate(pane.folder)
             !pane.folder.root -> vm.navigate(pane.folder.parent!!)
-            else -> vm.clipboard = null
+            else -> vm.cancelPaste()
         }
     }
     Scaffold(
@@ -130,14 +131,19 @@ enum class Menu { Places, Bookmarks, History, Add, Folder, File, Rename, Delete,
                         }
                     }
                 }
+                val scroll = vm.panes.map { p ->
+                    val state = rememberLazyGridState()
+                    LaunchedEffect(p.folder, p.options, vm.grid) { state.scrollToItem(0) }
+                    state
+                }
                 if (wide) {
                     Row {
                         vm.panes.forEachIndexed { index, _ ->
                             if (index > 0) VerticalDivider(color = colors.outlineVariant)
-                            Box(Modifier.weight(1f)) { Browser(vm, index, dialogs) }
+                            Box(Modifier.weight(1f)) { Browser(vm, index, dialogs, scroll[index]) }
                         }
                     }
-                } else key(vm.active) { Browser(vm, vm.active, dialogs) }
+                } else key(vm.active) { Browser(vm, vm.active, dialogs, scroll[vm.active]) }
             }
         }
     }
@@ -211,7 +217,7 @@ enum class Menu { Places, Bookmarks, History, Add, Folder, File, Rename, Delete,
                         Tool(Icons.Rounded.MoreHoriz, "更多") { dialogs.show(Menu.Actions, entries) }
                     }
                     pending != null -> {
-                        IconAction(Icons.Rounded.Close, "取消貼上") { vm.clipboard = null }
+                        IconAction(Icons.Rounded.Close, "取消貼上", action = vm::cancelPaste)
                         Text((if (pending.move) "移動" else "複製") + " ${pending.entries.size} 項",
                             Modifier.weight(1f), fontWeight = FontWeight.Medium)
                         IconAction(Icons.Rounded.CreateNewFolder, "新增資料夾") { dialogs.show(Menu.Folder) }

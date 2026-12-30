@@ -203,13 +203,6 @@ import dev.ferro.commander.core.*
                             Choice(if (options.order == order) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
                                 order.label) { close(); vm.update(options.copy(order = order)) }
                         }
-                        HorizontalDivider(color = colors.outlineVariant)
-                        Choice(Icons.Rounded.ArrowUpward, "遞增", if (!options.descending) "目前使用" else null) {
-                            close(); vm.update(options.copy(descending = false))
-                        }
-                        Choice(Icons.Rounded.ArrowDownward, "遞減", if (options.descending) "目前使用" else null) {
-                            close(); vm.update(options.copy(descending = true))
-                        }
                     }
                     else -> Unit
                 }
