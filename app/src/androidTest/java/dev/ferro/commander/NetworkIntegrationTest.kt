@@ -29,6 +29,21 @@ class NetworkIntegrationTest {
         FtpStorage.connect(profile, password).use(::exercise)
     }
 
+    @Test fun sftp() = fixture { password ->
+        val profile = RemoteProfile("localhost", "/srv/storage", Protocol.SFTP, port = 2222, username = "tester")
+        val challenge = assertThrows(HostKeyRequired::class.java) {
+            SftpStorage.connect(profile, charArrayOf()).close()
+        }
+        assertTrue(challenge.fingerprint.startsWith("SHA256:"))
+        val mismatch = profile.copy(hostKey = challenge.fingerprint.reversed())
+        val failure = assertThrows(StorageError::class.java) { SftpStorage.connect(mismatch, password).close() }
+        assertTrue(failure.message!!.contains("不符"))
+        SftpStorage.connect(profile.copy(hostKey = challenge.fingerprint), password).use {
+            assertTrue(it.supportsReplace)
+            exercise(it)
+        }
+    }
+
     private fun exercise(server: RemoteStorage) {
         val library = server.stat(server.root.child("Library.zip"))!!
         assertTrue(library.size >= 512L * 1024 * 1024)

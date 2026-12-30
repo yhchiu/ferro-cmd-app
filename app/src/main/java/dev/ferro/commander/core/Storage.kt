@@ -4,7 +4,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
-class StorageError(message: String) : IOException(message)
+open class StorageError(message: String) : IOException(message)
 
 /** A portable location. Connection configuration and credentials never belong in paths. */
 data class Location(val source: String, val path: String = "") {
