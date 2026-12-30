@@ -39,9 +39,10 @@ import dev.ferro.commander.core.ListFormat
                 Spacer(Modifier.height(16.dp))
                 Text("目的資料夾", color = colors.primary)
                 vm.panes.forEachIndexed { id, p ->
-                    Row(Modifier.fillMaxWidth().selectable(index == id, role = Role.RadioButton,
+                    val writable = vm.archive(p.folder) == null
+                    Row(Modifier.fillMaxWidth().selectable(index == id, enabled = writable, role = Role.RadioButton,
                         onClick = { index = id }).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(index == id, null)
+                        RadioButton(index == id, null, enabled = writable)
                         Spacer(Modifier.width(10.dp))
                         Text((if (id == 0) "A" else "B") + "  ·  " + vm.display(p.folder))
                     }
@@ -52,7 +53,7 @@ import dev.ferro.commander.core.ListFormat
             TextButton({
                 close()
                 vm.exportList(entries, folder.child(filename), format)
-            }, enabled = valid && entries.isNotEmpty()) { Text("產生") }
+            }, enabled = valid && entries.isNotEmpty() && vm.archive(folder) == null) { Text("產生") }
         },
         dismissButton = { TextButton(close) { Text("取消") } }
     )

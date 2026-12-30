@@ -23,6 +23,7 @@ class FileStore(val sources: List<Storage>) {
         queue.add(folder)
         val result = mutableListOf<Entry>()
         val query = options.query.trim()
+        var contentBudget = if (get(folder) is ArchiveStorage) 16L * TEXT_LIMIT else Long.MAX_VALUE
         while (queue.isNotEmpty()) {
             checkpoint()
             val dir = queue.removeFirst()
@@ -39,6 +40,8 @@ class FileStore(val sources: List<Storage>) {
                 if (entry.name.contains(query, ignoreCase = true)) {
                     result.add(entry)
                 } else if (options.contents && entry.isText && entry.size <= TEXT_LIMIT) {
+                    contentBudget -= entry.size
+                    if (contentBudget < 0) throw StorageError("ZIP 文字搜尋超過 16 MB，請縮小搜尋範圍")
                     try {
                         if (readText(entry.at).contains(query, ignoreCase = true)) result.add(entry)
                     } catch (_: java.io.IOException) {

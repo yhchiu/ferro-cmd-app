@@ -129,10 +129,12 @@ val colors @Composable get() = MaterialTheme.colorScheme
         Box(Modifier.size(size).clip(RoundedCornerShape(11.dp)).background(color.copy(alpha = .14f)), Alignment.Center) {
             Icon(icon, null, Modifier.size(size * .62f), tint = color)
             if (icon == Icons.Rounded.Image) {
-                val local = vm.store.sources.find { it.id == item.at.source } as? LocalStorage
-                if (local != null) {
-                    val file = androidx.compose.runtime.remember(item) { runCatching { local.resolve(item.at) }.getOrNull() }
+                val source = vm.store.sources.find { it.id == item.at.source }
+                if (source is LocalStorage) {
+                    val file = androidx.compose.runtime.remember(item) { runCatching { source.resolve(item.at) }.getOrNull() }
                     AsyncImage(file, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else if (source != null && source.canSeek(item.at) && vm.grid && item.size in 1..262144L) {
+                    RemoteThumbnail(source, item)
                 }
             }
         }

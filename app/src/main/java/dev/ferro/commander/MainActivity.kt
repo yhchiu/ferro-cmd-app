@@ -92,11 +92,11 @@ enum class Menu {
         FileDialogs(vm, dialogs)
         return
     }
-    BackHandler(vm.selection.isNotEmpty() || pane.search || !pane.folder.root || vm.clipboard != null) {
+    BackHandler(vm.selection.isNotEmpty() || pane.search || vm.parent(pane.folder) != null || vm.clipboard != null) {
         when {
             vm.selection.isNotEmpty() -> vm.selection = emptySet()
             pane.search -> vm.navigate(pane.folder)
-            !pane.folder.root -> vm.navigate(pane.folder.parent!!)
+            vm.parent(pane.folder) != null -> vm.navigate(vm.parent(pane.folder)!!)
             else -> vm.cancelPaste()
         }
     }
@@ -234,6 +234,7 @@ enum class Menu {
 
 @Composable private fun BottomBar(vm: CommanderModel, dialogs: Dialogs) {
     val pending = vm.clipboard
+    val archive = vm.archive(vm.pane.folder)
     Surface(color = colors.surfaceContainerLow) {
         Column(Modifier.navigationBarsPadding()) {
             HorizontalDivider(color = colors.outlineVariant)
@@ -242,18 +243,19 @@ enum class Menu {
                     vm.selection.isNotEmpty() -> {
                         val entries = vm.selected
                         Tool(Icons.Rounded.ContentCopy, "複製") { vm.prepare(entries, false) }
-                        Tool(Icons.AutoMirrored.Rounded.DriveFileMove, "移動") { vm.prepare(entries, true) }
+                        if (archive == null) Tool(Icons.AutoMirrored.Rounded.DriveFileMove, "移動") { vm.prepare(entries, true) }
                         if (entries.size == 1 && vm.store[entries.first().at].supportsMove) Tool(Icons.Rounded.DriveFileRenameOutline, "重新命名") { dialogs.show(Menu.Rename, entries) }
                         else if (entries.none { it.directory }) Tool(Icons.Rounded.Share, "分享") { vm.sendFiles(entries, true) }
-                        Tool(Icons.Rounded.DeleteOutline, "刪除", true) { dialogs.show(Menu.Delete, entries) }
+                        if (archive == null) Tool(Icons.Rounded.DeleteOutline, "刪除", true) { dialogs.show(Menu.Delete, entries) }
                         Tool(Icons.Rounded.MoreHoriz, "更多") { dialogs.show(Menu.Actions, entries) }
                     }
                     pending != null -> {
                         IconAction(Icons.Rounded.Close, "取消貼上", action = vm::cancelPaste)
                         Text((if (pending.move) "移動" else "複製") + " ${pending.entries.size} 項",
                             Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                        IconAction(Icons.Rounded.CreateNewFolder, "新增資料夾") { dialogs.show(Menu.Folder) }
-                        Button(onClick = { vm.paste() }, enabled = vm.pane.error == null,
+                        if (archive == null) IconAction(Icons.Rounded.CreateNewFolder, "新增資料夾") { dialogs.show(Menu.Folder) }
+                        else IconAction(Icons.Rounded.Dns, "切換目的地") { dialogs.show(Menu.Places) }
+                        Button(onClick = { vm.paste() }, enabled = vm.pane.error == null && archive == null,
                             modifier = Modifier.padding(vertical = 6.dp, horizontal = 6.dp)) { Text("貼到這裡") }
                     }
                     else -> {
@@ -261,7 +263,11 @@ enum class Menu {
                         Tool(Icons.Rounded.StarOutline, "書籤") { dialogs.show(Menu.Bookmarks) }
                         Tool(Icons.Rounded.History, "歷程") { dialogs.show(Menu.History) }
                         Tool(Icons.Rounded.Refresh, "重新整理") { vm.refresh() }
-                        FilledIconButton({ dialogs.show(Menu.Add) }, Modifier.padding(horizontal = 10.dp).size(52.dp),
+                        if (archive != null) {
+                            if (!archive.base.readOnly) Tool(Icons.Rounded.Unarchive, "全部解壓") {
+                                dialogs.show(Menu.Unzip, listOf(archive.archive))
+                            } else Tool(Icons.Rounded.Close, "離開 ZIP") { vm.navigate(archive.archive.at.parent!!) }
+                        } else FilledIconButton({ dialogs.show(Menu.Add) }, Modifier.padding(horizontal = 10.dp).size(52.dp),
                             shape = RoundedCornerShape(17.dp)) { Icon(Icons.Rounded.Add, "新增", Modifier.size(28.dp)) }
                     }
                 }

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
     var confirmExit by remember { mutableStateOf(false) }
     var saveAs by remember { mutableStateOf(false) }
     val changed = draft.text != draft.original
+    val readOnly = vm.store.sources.firstOrNull { it.id == draft.file.source }?.readOnly != false
     val exit = { if (changed) confirmExit = true else vm.draft = null }
     BackHandler(onBack = exit)
     Scaffold(
@@ -35,10 +36,11 @@ import androidx.compose.ui.unit.sp
                 IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "關閉編輯器", action = exit)
                 Column(Modifier.weight(1f)) {
                     Text(draft.file.name, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(if (changed) "UTF-8  ·  尚未儲存" else "UTF-8", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    Text(if (readOnly) "UTF-8  ·  唯讀預覽" else if (changed) "UTF-8  ·  尚未儲存" else "UTF-8",
+                        fontSize = 12.sp, color = colors.onSurfaceVariant)
                 }
-                IconAction(Icons.Rounded.SaveAs, "另存新檔") { saveAs = true }
-                Button({ vm.save() }, enabled = changed && vm.store.sources.any {
+                if (!readOnly) IconAction(Icons.Rounded.SaveAs, "另存新檔") { saveAs = true }
+                if (!readOnly) Button({ vm.save() }, enabled = changed && vm.store.sources.any {
                     it.id == draft.file.source && it.supportsReplace
                 }) { Text("儲存") }
             }
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.sp
             HorizontalDivider(color = colors.outlineVariant)
             BasicTextField(
                 value = draft.text,
+                readOnly = readOnly,
                 onValueChange = { if (it.length <= 1024 * 1024) draft.text = it else vm.notify("文字過長") },
                 textStyle = LocalTextStyle.current.copy(
                     fontFamily = FontFamily.Monospace, color = colors.onSurface, fontSize = 16.sp, lineHeight = 24.sp

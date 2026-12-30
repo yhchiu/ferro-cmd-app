@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
@@ -79,7 +80,12 @@ import dev.ferro.commander.core.*
     val ctx = LocalContext.current
     val usePane = { vm.activate(index) }
     val share = vm.samba[p.folder.source]
+    val archive = vm.archive(p.folder)
     when {
+        p.error != null && archive != null -> EmptyState("無法讀取 ZIP", p.error!!, "離開 ZIP") {
+            usePane()
+            vm.navigate(archive.archive.at.parent!!)
+        }
         p.error != null && share != null -> EmptyState("無法讀取 Samba 資料夾", p.error!!, "重新連線") {
             usePane()
             vm.showLogin(share, p.folder)
@@ -96,6 +102,11 @@ import dev.ferro.commander.core.*
         p.items.isEmpty() && !p.loading && !vm.hasAccess && p.folder == Location(PRIVATE) ->
             EmptyState("管理裝置上的檔案", "允許管理所有檔案，即可瀏覽手機和 SD 卡。\n也可直接在私人空間新增或匯入檔案。",
                 "允許檔案存取") { ctx.requestAccess() }
+        p.items.isEmpty() && !p.loading && archive != null ->
+            EmptyState("資料夾是空的", "這個 ZIP 資料夾沒有可顯示的項目。", "上一層") {
+                usePane()
+                vm.navigate(vm.parent(p.folder)!!)
+            }
         p.items.isEmpty() && !p.loading ->
             EmptyState("資料夾是空的", "在這裡建立資料夾，或從其他位置加入檔案。", "新增項目") {
                 usePane()
@@ -114,8 +125,9 @@ import dev.ferro.commander.core.*
                             when {
                                 vm.selection.isNotEmpty() -> vm.toggle(item.at)
                                 item.directory -> vm.navigate(item.at)
-                                item.extension == "zip" -> dialogs.show(Menu.Unzip, listOf(item))
-                                item.isText && (share == null || item.size <= TEXT_LIMIT) -> vm.edit(item.at)
+                                ArchiveStorage.supports(item) -> vm.browse(item)
+                                archive != null && item.isPreviewImage && item.size <= IMAGE_LIMIT -> vm.preview(item)
+                                item.isText && (archive == null && share == null || item.size <= TEXT_LIMIT) -> vm.edit(item.at)
                                 else -> vm.sendFiles(listOf(item), false)
                             }
                         }, select = { usePane(); vm.toggle(item.at) },
@@ -134,7 +146,8 @@ import dev.ferro.commander.core.*
 @Composable private fun LocationBar(vm: CommanderModel, p: Pane, activate: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp).heightIn(min = 54.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (p.folder.root) {
+        val archive = vm.archive(p.folder)
+        if (p.folder.root && archive == null) {
             val capacity = p.capacity
             Spacer(Modifier.width(14.dp))
             val profile = vm.samba[p.folder.source]
@@ -153,13 +166,15 @@ import dev.ferro.commander.core.*
         } else {
             IconAction(Icons.Rounded.ArrowUpward, "上一層", colors.primary) {
                 activate()
-                vm.navigate(p.folder.parent!!)
+                vm.navigate(vm.parent(p.folder)!!)
             }
             val scroll = rememberScrollState()
             LaunchedEffect(p.folder, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
             Row(Modifier.weight(1f).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
                 val path = generateSequence(p.folder) { it.parent }.toList().reversed()
                 path.forEach { at ->
+                    if (at.root && archive != null) Icon(Icons.Rounded.FolderZip, null,
+                        Modifier.size(20.dp), tint = colors.primary)
                     if (!at.root) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
                         Modifier.size(17.dp), tint = colors.onSurfaceVariant)
                     Text(if (at.root) vm.label(at) else at.name, Modifier.clickable { activate(); vm.navigate(at) }
@@ -170,7 +185,12 @@ import dev.ferro.commander.core.*
             }
         }
         val saved = p.folder in vm.bookmarks
-        IconAction(if (saved) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+        if (archive != null) {
+            Surface(shape = RoundedCornerShape(8.dp), color = colors.primaryContainer) {
+                Text("ZIP 唯讀", Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                    color = colors.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            }
+        } else IconAction(if (saved) Icons.Rounded.Star else Icons.Rounded.StarOutline,
             if (saved) "移除書籤" else "加入書籤", if (saved) colors.primary else colors.onSurfaceVariant) {
             activate()
             vm.bookmark(p.folder)

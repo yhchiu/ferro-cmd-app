@@ -41,6 +41,10 @@ import dev.ferro.commander.core.*
 @Composable fun FileDialogs(vm: CommanderModel, dialogs: Dialogs) {
     val ctx = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
+    vm.picture?.let { image ->
+        ImagePreview(image) { vm.picture = null }
+        return
+    }
     vm.login?.let { login ->
         key(login) { SmbDialog(vm, login) }
         return
@@ -142,6 +146,7 @@ import dev.ferro.commander.core.*
                         }
                     }
                     Menu.Actions -> {
+                        val readOnly = entries.any { vm.store[it.at].readOnly }
                         if (entries.isNotEmpty() && entries.all { vm.store[it.at].supportsMove }) {
                             Choice(Icons.Rounded.DriveFileRenameOutline, "批次重新命名") {
                                 close()
@@ -149,15 +154,21 @@ import dev.ferro.commander.core.*
                             }
                         }
                         Choice(Icons.Rounded.ContentCopy, "複製到另一個窗格") { close(); vm.prepare(entries, false) }
-                        Choice(Icons.AutoMirrored.Rounded.DriveFileMove, "移動到另一個窗格") { close(); vm.prepare(entries, true) }
-                        Choice(Icons.Rounded.FolderZip, "壓縮成 ZIP") { dialogs.show(Menu.Zip, entries) }
+                        if (!readOnly) {
+                            Choice(Icons.AutoMirrored.Rounded.DriveFileMove, "移動到另一個窗格") { close(); vm.prepare(entries, true) }
+                            Choice(Icons.Rounded.FolderZip, "壓縮成 ZIP") { dialogs.show(Menu.Zip, entries) }
+                        }
                         Choice(Icons.AutoMirrored.Rounded.List, "產生清單") { dialogs.show(Menu.ExportList, entries) }
                         if (one != null) {
                             if (!one.directory) {
-                                if (one.extension == "zip") Choice(Icons.Rounded.Unarchive, "解壓縮") {
+                                if (ArchiveStorage.supports(one)) Choice(Icons.Rounded.FolderZip, "瀏覽壓縮檔") {
+                                    close()
+                                    vm.browse(one)
+                                }
+                                if (!readOnly && one.extension == "zip") Choice(Icons.Rounded.Unarchive, "解壓縮") {
                                     dialogs.show(Menu.Unzip, entries)
                                 }
-                                Choice(Icons.Rounded.EditNote, "編輯文字") { close(); vm.edit(one.at) }
+                                Choice(Icons.Rounded.EditNote, if (readOnly) "預覽文字" else "編輯文字") { close(); vm.edit(one.at) }
                                 Choice(Icons.AutoMirrored.Rounded.OpenInNew, "使用其他應用程式開啟") {
                                     close()
                                     vm.sendFiles(entries, false)
@@ -172,7 +183,7 @@ import dev.ferro.commander.core.*
                             }
                             if (vm.store[one.at].supportsMove) Choice(Icons.Rounded.DriveFileRenameOutline,
                                 "重新命名") { dialogs.show(Menu.Rename, entries) }
-                            if (one.directory) Choice(Icons.Rounded.StarOutline,
+                            if (one.directory && !readOnly) Choice(Icons.Rounded.StarOutline,
                                 if (one.at in vm.bookmarks) "移除書籤" else "加入書籤") { close(); vm.bookmark(one.at) }
                             Choice(Icons.Rounded.Info, "詳細資訊") { dialogs.show(Menu.Properties, entries) }
                         }
@@ -180,7 +191,7 @@ import dev.ferro.commander.core.*
                             close()
                             vm.sendFiles(entries, true)
                         }
-                        Choice(Icons.Rounded.DeleteOutline, "刪除", danger = true) { dialogs.show(Menu.Delete, entries) }
+                        if (!readOnly) Choice(Icons.Rounded.DeleteOutline, "刪除", danger = true) { dialogs.show(Menu.Delete, entries) }
                     }
                     Menu.Places -> {
                         vm.store.sources.filterIsInstance<LocalStorage>().forEach { source ->

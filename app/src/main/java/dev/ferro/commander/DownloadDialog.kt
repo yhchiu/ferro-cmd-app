@@ -52,6 +52,7 @@ import dev.ferro.commander.core.*
     val (files, space, answer) = request
     val allowed = space.sufficient
     val share = files.share
+    val extracting = request.extractionTarget != null
     val dismiss = { answer.complete(DownloadAction.Cancel); Unit }
     AlertDialog(
         onDismissRequest = dismiss,
@@ -61,6 +62,7 @@ import dev.ferro.commander.core.*
         },
         title = { Text(when {
             !allowed -> "本機空間不足"
+            extracting -> "確認解壓縮"
             request.streamable -> "選擇開啟方式"
             share -> "下載後分享？"
             else -> "下載後開啟？"
@@ -71,9 +73,11 @@ import dev.ferro.commander.core.*
                     style = MaterialTheme.typography.titleMedium)
                 Surface(color = colors.surfaceContainer, shape = RoundedCornerShape(14.dp)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SpaceRow(if (files.entries.size == 1) "檔案大小" else "下載總大小", space.required)
-                        HorizontalDivider(color = colors.outlineVariant)
-                        SpaceRow("本機剩餘空間", space.available, alert = !allowed)
+                        SpaceRow(if (extracting) "解壓後大小" else if (files.entries.size == 1) "檔案大小" else "下載總大小", space.required)
+                        if (space.available != Long.MAX_VALUE) {
+                            HorizontalDivider(color = colors.outlineVariant)
+                            SpaceRow("本機剩餘空間", space.available, alert = !allowed)
+                        }
                     }
                 }
                 if (request.streamable) {
@@ -82,7 +86,8 @@ import dev.ferro.commander.core.*
                         Text("串流開啟")
                     }
                 }
-                if (allowed && !request.streamable) {
+                if (extracting) Text("目的資料夾  ·  ${request.extractionTarget}")
+                if (allowed && !request.streamable && !extracting) {
                     Text(if (share) "會先將完整檔案下載到本機快取，再分享唯讀副本。"
                         else "會先將完整檔案下載到本機快取，再用其他應用程式開啟。")
                     Text(if (warningMb == 0) "已設定每次下載前詢問" else "下載警告門檻為 $warningMb MB",
@@ -97,7 +102,7 @@ import dev.ferro.commander.core.*
         },
         confirmButton = {
             Button({ answer.complete(DownloadAction.Download) }, enabled = allowed) {
-                Text(if (share) "下載後分享" else "下載後開啟")
+                Text(if (extracting) "解壓縮" else if (share) "下載後分享" else "下載後開啟")
             }
         },
         dismissButton = { TextButton(dismiss) { Text("取消") } },

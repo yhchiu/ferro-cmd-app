@@ -35,6 +35,7 @@ data class DownloadRequest(
     val space: DownloadSpace,
     val answer: CompletableDeferred<DownloadAction>,
     val streamable: Boolean = false,
+    val extractionTarget: String? = null,
 )
 data class Work(val title: String, val current: String = "", val bytes: Long = 0)
 data class ConflictRequest(val conflict: Conflict, val answer: CompletableDeferred<Decision>)
@@ -61,9 +62,11 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         prefs.edit { putInt("warningMb", value) }
     }
 
-    private suspend fun askDownload(files: ExternalFiles, space: DownloadSpace, streamable: Boolean): DownloadAction =
+    private suspend fun askDownload(
+        files: ExternalFiles, space: DownloadSpace, streamable: Boolean, target: String? = null,
+    ): DownloadAction =
         withContext(Dispatchers.Main.immediate) {
-            val request = DownloadRequest(files, space, CompletableDeferred(), streamable)
+            val request = DownloadRequest(files, space, CompletableDeferred(), streamable, target)
             downloadRequest = request
             try {
                 request.answer.await()
@@ -104,6 +107,50 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         private set
     val samba = SmbProfiles(app.getSharedPreferences("samba", 0))
     private val sessions get() = store.sources.filterIsInstance<SmbStorage>()
+    private val archives get() = store.sources.filterIsInstance<ArchiveStorage>()
+    fun archive(at: Location) = archives.find { it.id == at.source }
+    fun parent(at: Location) = at.parent ?: archive(at)?.archive?.at?.parent
+
+    fun browse(item: Entry) {
+        val target = pane
+        var mounted: ArchiveStorage? = null
+        operate("讀取 ZIP 索引", announce = false, success = {
+            val source = checkNotNull(mounted)
+            store = FileStore(store.sources + source)
+            navigate(source.root, target)
+        }) { files, progress ->
+            mounted = files.mountArchive(item) { progress(item.at, 0) }
+        }
+    }
+
+    // Keep a layer only while a pane, child mount or pending copy still needs it.
+    private fun pruneArchives() {
+        val used = panes.mapTo(mutableSetOf()) { it.folder.source }
+        clipboard?.entries?.forEach { used.add(it.at.source) }
+        val unused = archives.asReversed().filter { layer ->
+            if (layer.id in used) {
+                used.add(layer.base.id)
+                false
+            } else true
+        }
+        removeArchives(unused)
+    }
+
+    private fun removeArchives(layers: List<ArchiveStorage>) {
+        if (layers.isEmpty()) return
+        val ids = layers.map { it.id }.toSet()
+        if (clipboard?.entries?.any { it.at.source in ids } == true) clipboard = null
+        panes.forEach { it.history.removeAll { at -> at.source in ids } }
+        store = FileStore(store.sources.filterNot { it.id in ids })
+    }
+
+    private fun detachArchives(id: String) {
+        val layers = archives.filter { it.dependsOn(id) }
+        panes.forEachIndexed { index, p ->
+            if (layers.any { it.id == p.folder.source }) navigate(defaultFolder(index), p)
+        }
+        removeArchives(layers)
+    }
     var login by mutableStateOf<SmbLogin?>(null)
         private set
 
@@ -120,6 +167,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         val request = login ?: return
         request.connect(viewModelScope, samba.saved, password, settings) { server ->
             val old = sessions.find { it.id == server.id }
+            if (old != null) detachArchives(old.id)
             store = FileStore(store.sources.filterNot { it.id == server.id } + server)
             samba.update(server.id, server.profile)
             login = null
@@ -132,6 +180,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     fun disconnect(id: String, forget: Boolean = false) {
         val server = sessions.find { it.id == id }
         if (server != null) {
+            detachArchives(id)
             if (clipboard?.entries?.any { it.at.source == id } == true) clipboard = null
             panes.forEachIndexed { index, p ->
                 if (p.folder.source == id) navigate(defaultFolder(index), p)
@@ -212,7 +261,10 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     fun resume() {
         val previouslyGranted = hasAccess
-        store = FileStore(app.mountedStorage() + sessions)
+        val volumes = app.mountedStorage()
+        store.sources.filterIsInstance<LocalStorage>().filter { old -> volumes.none { it.id == old.id } }
+            .forEach { detachArchives(it.id) }
+        store = FileStore(volumes + sessions + archives)
         panes.forEachIndexed { id, p ->
             val unavailable = store.sources.none { it.id == p.folder.source }
             if (unavailable || (!previouslyGranted && hasAccess && p.folder.source == PRIVATE)) {
@@ -268,7 +320,8 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         p.capacity = null
         if (p === pane) selection = emptySet()
         p.items = emptyList()
-        prefs.edit { putString("pane${panes.indexOf(p)}", at.encode()) }
+        if (archive(at) == null) prefs.edit { putString("pane${panes.indexOf(p)}", at.encode()) }
+        pruneArchives()
         load(p)
     }
 
@@ -345,13 +398,19 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         val origin = clipboard?.origin ?: return
         clipboard = null
         activate(origin)
+        pruneArchives()
     }
 
     fun paste() {
         val pending = clipboard ?: return
         val target = pane.folder
         val title = if (pending.move) "移動" else "複製"
-        operate(title, announce = false, success = { clipboard = null }, cancelled = ::cancelPaste) { files, progress ->
+        operate(title, announce = false, success = { clipboard = null; pruneArchives() }, cancelled = ::cancelPaste) { files, progress ->
+            val source = files[pending.entries.first().at] as? ArchiveStorage
+            if (source != null) {
+                val size = source.extractionSize(pending.entries.map { it.at })
+                checkExtraction(files, target, pending.entries, size)
+            }
             val batch = TransferBatch(files, ::ask, progress)
             batch.transfer(pending.entries.map { it.at }, target, pending.move)
             report(title, batch)
@@ -401,6 +460,14 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     var draft by mutableStateOf<Draft?>(null)
+    var picture by mutableStateOf<Picture?>(null)
+
+    fun preview(item: Entry) {
+        var result: Picture? = null
+        operate("預覽圖片", announce = false, success = { picture = result }) { files, _ ->
+            result = Picture(item, files[item.at].decodePicture(item, 1600))
+        }
+    }
     val renameLibrary = RenameLibrary(app.getSharedPreferences("batchRename", 0))
     var batch by mutableStateOf<RenameSession?>(null)
 
@@ -466,10 +533,22 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private suspend fun checkExtraction(files: FileStore, folder: Location, items: List<Entry>, size: Long) {
+        val volume = files[folder]
+        if (volume.readOnly) throw StorageError("請選擇可寫入的目的資料夾")
+        val local = (volume as? LocalStorage)?.resolve(folder)
+        checkDownload(listOf(items.first().copy(size = size)), warningMb,
+            { local?.usableSpace ?: Long.MAX_VALUE }) { space ->
+            askDownload(ExternalFiles(items, false), space, false, display(folder))
+        }
+    }
+
     fun unzip(item: Entry, name: String) {
-        val folder = pane.folder
+        val folder = item.at.parent ?: return
         operate("解壓縮") { files, progress ->
-            files.extract(item.at, folder.child(name), progress)
+            val source = files.mountArchive(item) { progress(item.at, 0) }
+            checkExtraction(files, folder, listOf(item), source.extractionSize(listOf(source.root)))
+            files.extract(source, folder.child(name), progress)
         }
     }
 
