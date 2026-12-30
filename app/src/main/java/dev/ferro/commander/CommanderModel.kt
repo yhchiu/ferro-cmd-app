@@ -104,7 +104,9 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    var store by mutableStateOf(FileStore(app.mountedStorage()))
+    private val journal = RecoveryJournal(java.io.File(app.noBackupFilesDir, "operations"))
+    private fun snapshot(sources: List<Storage>) = FileStore(sources, journal)
+    var store by mutableStateOf(snapshot(app.mountedStorage()))
         private set
     val remotes = RemoteProfiles(app.getSharedPreferences("samba", 0))
     private val sessions get() = store.sources.filterIsInstance<RemoteStorage>()
@@ -117,7 +119,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         var mounted: ArchiveStorage? = null
         operate("讀取 ZIP 索引", announce = false, success = {
             val source = checkNotNull(mounted)
-            store = FileStore(store.sources + source)
+            store = snapshot(store.sources + source)
             navigate(source.root, target)
         }) { files, progress ->
             mounted = files.mountArchive(item) { progress(item.at, 0) }
@@ -142,7 +144,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         val ids = layers.map { it.id }.toSet()
         if (clipboard?.entries?.any { it.at.source in ids } == true) clipboard = null
         panes.forEach { it.history.removeAll { at -> at.source in ids } }
-        store = FileStore(store.sources.filterNot { it.id in ids })
+        store = snapshot(store.sources.filterNot { it.id in ids })
     }
 
     private fun detachArchives(id: String) {
@@ -169,7 +171,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         request.connect(viewModelScope, remotes.saved, password, settings) { server ->
             val old = sessions.find { it.id == server.id }
             if (old != null) detachArchives(old.id)
-            store = FileStore(store.sources.filterNot { it.id == server.id } + server)
+            store = snapshot(store.sources.filterNot { it.id == server.id } + server)
             remotes.update(server.id, server.profile)
             login = null
             old?.let { StreamFiles.revoke(it); it.closeAsync() }
@@ -186,7 +188,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
             panes.forEachIndexed { index, p ->
                 if (p.folder.source == id) navigate(defaultFolder(index), p)
             }
-            store = FileStore(store.sources - server)
+            store = snapshot(store.sources - server)
             StreamFiles.revoke(server)
             server.closeAsync()
         }
@@ -265,7 +267,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         val volumes = app.mountedStorage()
         store.sources.filterIsInstance<LocalStorage>().filter { old -> volumes.none { it.id == old.id } }
             .forEach { detachArchives(it.id) }
-        store = FileStore(volumes + sessions + archives)
+        store = snapshot(volumes + sessions + archives)
         panes.forEachIndexed { id, p ->
             val unavailable = store.sources.none { it.id == p.folder.source }
             if (unavailable || (!previouslyGranted && hasAccess && p.folder.source == PRIVATE)) {
@@ -555,7 +557,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         if (volume.readOnly) throw StorageError("請選擇可寫入的目的資料夾")
         val local = (volume as? LocalStorage)?.resolve(folder)
         checkDownload(listOf(items.first().copy(size = size)), warningMb,
-            { local?.usableSpace ?: Long.MAX_VALUE }) { space ->
+            { local?.let { writableBytes(it.usableSpace) } ?: Long.MAX_VALUE }) { space ->
             askDownload(ExternalFiles(items, false), space, false, display(folder))
         }
     }
@@ -567,6 +569,21 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
             checkExtraction(files, folder, listOf(item), source.extractionSize(listOf(source.root)))
             files.extract(source, folder.child(name), progress)
         }
+    }
+
+    var recovery by mutableStateOf<List<PendingFile>>(emptyList())
+
+    fun inspectRecovery() {
+        var pending = emptyList<PendingFile>()
+        operate("檢查中斷作業", announce = false, success = {
+            recovery = pending
+            if (pending.isEmpty()) notify("已連線的位置沒有待處理的暫存檔")
+        }) { files, _ -> pending = journal.pending(files) }
+    }
+
+    fun recover(item: PendingFile) {
+        recovery = recovery.drop(1)
+        operate("處理中斷作業") { files, _ -> journal.recover(files, item) }
     }
 
     fun cancel() = operation?.cancel()
@@ -615,6 +632,8 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 fun describe(e: Exception) = when (e) {
     is StorageError -> e.message ?: "操作失敗"
     is SecurityException -> "權限不足，請確認儲存空間存取設定"
-    is IOException -> "讀寫失敗，請確認權限、檔名及可用空間"
+    is IOException -> if (generateSequence<Throwable>(e) { it.cause }.any {
+        it.message?.contains("ENOSPC") == true || it.message?.contains("No space left") == true
+    }) "本機空間不足，已停止寫入" else "讀寫失敗，請確認權限、檔名及可用空間"
     else -> "無法完成操作，請重試"
 }

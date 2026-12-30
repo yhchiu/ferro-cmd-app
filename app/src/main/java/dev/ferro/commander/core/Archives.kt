@@ -62,6 +62,6 @@ fun FileStore.extract(
 fun FileStore.extract(source: ArchiveStorage, destination: Location, progress: Progress) {
     if (source.list(source.root).isEmpty()) throw StorageError("ZIP 檔案沒有內容")
     source.extractionSize(listOf(source.root))
-    val files = if (source in sources) this else FileStore(sources + source)
+    val files = if (source in sources) this else FileStore(sources + source, journal)
     files.transferNew(source.root, destination, move = false, progress)
 }

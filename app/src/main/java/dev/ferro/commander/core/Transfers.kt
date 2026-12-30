@@ -1,6 +1,5 @@
 package dev.ferro.commander.core
 
-import java.util.UUID
 import java.util.concurrent.CancellationException
 
 data class Conflict(val incoming: Entry, val existing: Entry, val canReplace: Boolean)
@@ -23,6 +22,7 @@ class TransferBatch(
     private val resolve: ResolveConflict,
     private val progress: Progress = { _, _ -> },
 ) {
+    private val merged = ListingBudget()
     private var policy: Decision? = null
     private var sources = emptyList<Location>()
     var skipped = 0
@@ -31,6 +31,7 @@ class TransferBatch(
     suspend fun transfer(items: List<Location>, folder: Location, move: Boolean) {
         files.validateTransfer(items, folder, move)
         if (items.any { files.contains(it, folder) }) throw StorageError("目的地不可位於來源資料夾內")
+        files.preflight(items, folder, move, progress)
         sources = items
         for (item in items) {
             val source = files[item].stat(item) ?: throw StorageError("來源已不存在")
@@ -81,7 +82,8 @@ class TransferBatch(
         }
     }
 
-    private suspend fun send(source: Entry, destination: Location, move: Boolean, merge: Boolean = true) {
+    private suspend fun send(source: Entry, destination: Location, move: Boolean, merge: Boolean = true, depth: Int = 1) {
+        if (depth > MAX_DEPTH) throw StorageError("資料夾層級過深")
         val target = choose(source, destination, merge) ?: return
         val from = files[source.at]
         if (from.stat(source.at) != source) throw StorageError("來源已變更，已停止傳輸")
@@ -89,7 +91,14 @@ class TransferBatch(
             target.existing == null -> files.transferNew(source.at, target.at, move, progress)
             source.directory -> {
                 val before = skipped
-                for (child in from.list(source.at)) send(child, target.at.child(child.name), move)
+                val children = buildList {
+                    from.scan(source.at) {
+                        progress(it.at, 0)
+                        merged.charge(it.at)
+                        add(it)
+                    }
+                }
+                for (child in children) send(child, target.at.child(child.name), move, depth = depth + 1)
                 // Only remove an empty source folder. Skipped and newly added children must survive.
                 if (move && before == skipped) {
                     progress(source.at, 0)
@@ -113,6 +122,7 @@ class TransferBatch(
     /** The writer must create an exclusive new file and clean up on write failure. */
     suspend fun write(source: Entry, destination: Location, writer: (Location) -> Unit) {
         val target = choose(source, destination, merge = false) ?: return
+        files[target.at].requireSpace(source.size.coerceAtLeast(0))
         if (target.existing == null) writer(target.at) else replace(target.existing, writer)
     }
 
@@ -121,28 +131,20 @@ class TransferBatch(
         val volume = files[destination]
         if (volume.stat(destination) == null) return writer(destination)
         sources = inputs
-        val temp = destination.parent!!.child(".ferro-${UUID.randomUUID()}.tmp")
-        writer(temp)
-        try {
+        files.withOutput(destination) { temp ->
+            writer(temp)
             val meta = volume.stat(temp) ?: throw StorageError("找不到暫存檔")
             val source = meta.copy(at = Location("generated").child(destination.name))
             val target = choose(source, destination, merge = false) ?: return
             if (target.existing != null) commit(temp, target.existing)
             else files.transferNew(temp, target.at, move = true, progress)
-        } finally {
-            runCatching { if (volume.stat(temp) != null) volume.delete(temp) }
         }
     }
 
     private fun replace(existing: Entry, writer: (Location) -> Unit) {
-        val volume = files[existing.at]
-        val temp = existing.at.parent!!.child(".ferro-${UUID.randomUUID()}.tmp")
-        try {
+        files.withOutput(existing.at) { temp ->
             writer(temp)
             commit(temp, existing)
-        } catch (e: Exception) {
-            runCatching { volume.delete(temp) }
-            throw e
         }
     }
 

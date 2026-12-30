@@ -1,6 +1,5 @@
 package dev.ferro.commander.core
 
-import java.util.UUID
 
 data class RenameRow(val source: Entry, val target: Location, val error: String? = null) {
     val changed get() = target != source.at
@@ -63,6 +62,7 @@ fun FileStore.batchRename(rows: List<RenameRow>, progress: Progress = { _, _ -> 
     checked.firstOrNull { it.error != null }?.let { throw StorageError("${it.source.name}：${it.error}") }
     val changes = checked.filter { it.changed }
     if (changes.isEmpty()) throw StorageError("沒有需要重新命名的項目")
+    val tracked = mutableListOf<Location>()
     val reverse = mutableListOf<() -> Unit>()
     val created = mutableListOf<Location>()
     fun move(from: Location, to: Location) {
@@ -79,7 +79,8 @@ fun FileStore.batchRename(rows: List<RenameRow>, progress: Progress = { _, _ -> 
             val from = row.source.at
             progress(from, 0)
             if (get(from).stat(from) != row.source) throw StorageError("來源已變更")
-            val temp = from.parent!!.child(".ferro-${UUID.randomUUID()}.tmp")
+            val temp = (journal?.begin(from, row.source) ?: pendingFile(from, row.source)).temp
+            tracked.add(temp)
             move(from, temp)
             temp
         }
@@ -106,6 +107,10 @@ fun FileStore.batchRename(rows: List<RenameRow>, progress: Progress = { _, _ -> 
         }
         if (!complete) throw StorageError("無法完整復原，請顯示隱藏檔案並檢查 .ferro 暫存檔")
         throw e
+    } finally {
+        if (journal != null) for (temp in tracked) runCatching {
+            if (get(temp).stat(temp) == null) journal?.forget(temp)
+        }
     }
 }
 

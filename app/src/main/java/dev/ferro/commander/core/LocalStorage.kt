@@ -11,6 +11,7 @@ class LocalStorage(
     override val id: String,
     override val label: String,
     private val base: File,
+    internal val freeBytes: () -> Long = { base.usableSpace },
 ) : Storage {
     override val supportsMove = true
     override val supportsReplace = true
@@ -69,9 +70,13 @@ class LocalStorage(
         }
     }
 
-    override fun create(file: Location) = Files.newOutputStream(writable(file).toPath(), CREATE_NEW)
+    override fun create(file: Location): java.io.OutputStream {
+        requireSpace(0)
+        return CheckedOutput(Files.newOutputStream(writable(file).toPath(), CREATE_NEW), this)
+    }
 
     override fun mkdir(folder: Location) {
+        requireSpace(0)
         Files.createDirectory(writable(folder).toPath())
     }
 

@@ -222,13 +222,18 @@ class FtpStorage private constructor(
         return path
     }
 
+    private fun FTPClient.uploadFailure(): Nothing = throw StorageError(when (replyCode) {
+        FTPReply.INSUFFICIENT_STORAGE, FTPReply.STORAGE_ALLOCATION_EXCEEDED -> "FTP 空間或配額不足"
+        else -> "FTP 無法完成上傳，請確認路徑與權限"
+    })
+
     @Synchronized override fun create(file: Location): OutputStream = Protocol.FTP.io {
         vacant(file)
         val temp = file.parent!!.child(".ferro-" + UUID.randomUUID() + ".tmp")
         val path = vacant(temp)
         val client = login()
         val output = try {
-            client.storeFileStream(path) ?: throw StorageError("FTP 無法建立檔案")
+            client.storeFileStream(path) ?: client.uploadFailure()
         } catch (e: Exception) {
             release(client)
             throw e
@@ -242,7 +247,7 @@ class FtpStorage private constructor(
                 try {
                     Protocol.FTP.io {
                         output.close()
-                        client.completePendingCommand().verify()
+                        if (!client.completePendingCommand()) client.uploadFailure()
                         move(temp, file)
                         finished = true
                         release(client)

@@ -3,7 +3,6 @@ package dev.ferro.commander.core
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
-import java.util.UUID
 
 const val TEXT_LIMIT = 1024 * 1024
 private val textTypes = setOf(
@@ -45,13 +44,10 @@ fun FileStore.saveText(file: Location, original: String, content: String) {
     checkSize(bytes.size.toLong())
     val volume = get(file)
     if (!volume.supportsReplace) throw StorageError("此位置不支援安全覆寫")
-    val temp = file.parent!!.child(".ferro-${UUID.randomUUID()}.tmp")
-    writeNew(temp) { it.write(bytes) }
-    try {
+    volume.requireSpace(bytes.size.toLong())
+    withOutput(file) { temp ->
+        writeNew(temp, bytes.size.toLong()) { it.write(bytes) }
         if (readText(file) != original) throw StorageError("原檔已被修改，請另存新檔")
         volume.replace(temp, file)
-    } catch (e: Exception) {
-        runCatching { volume.delete(temp) }
-        throw e
     }
 }

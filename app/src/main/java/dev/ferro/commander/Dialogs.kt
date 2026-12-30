@@ -69,6 +69,19 @@ import dev.ferro.commander.core.*
             }, confirmButton = { TextButton(vm::cancel) { Text("取消") } })
     }
 
+    if (vm.work == null) vm.recovery.firstOrNull()?.let { item ->
+        val restore = item.original != null
+        val dismiss = { vm.recovery = emptyList<PendingFile>() }
+        AlertDialog(onDismissRequest = dismiss,
+            title = { Text(if (restore) "復原改名中的原件" else "刪除未完成的輸出？") },
+            text = { Text("暫存檔　${vm.display(item.temp)}\n原定路徑　${vm.display(item.target)}\n請先確認檔案，刪除後無法復原。") },
+            confirmButton = { TextButton({ vm.recover(item) }) { Text(if (restore) "復原" else "刪除") } },
+            dismissButton = {
+                TextButton({ vm.recovery = vm.recovery.drop(1) }) { Text("略過") }
+                TextButton(dismiss) { Text("關閉") }
+            })
+        return
+    }
     val menu = dialogs.menu ?: return
     val entries = dialogs.entries
     val one = entries.singleOrNull()
@@ -236,6 +249,7 @@ import dev.ferro.commander.core.*
                     }
                     Menu.Options -> {
                         val options = vm.pane.options
+                        Choice(Icons.Rounded.Restore, "檢查中斷作業") { close(); vm.inspectRecovery() }
                         if (vm.renameLibrary.canUndo) Choice(Icons.AutoMirrored.Rounded.Undo, "復原批次重新命名") {
                             dialogs.show(Menu.UndoBatch)
                         }

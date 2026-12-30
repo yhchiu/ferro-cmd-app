@@ -129,17 +129,8 @@ class SmbStorage private constructor(
         }
     }
 
-    // Closing an SMBJ stream alone leaves the server handle open.
-    override fun read(file: Location): InputStream = smb {
-        val handle = disk.openFile(profile.path(file), setOf(AccessMask.GENERIC_READ),
-            null, SMB2ShareAccess.ALL, FILE_OPEN, null)
-        object : InputStream() {
-            private val input = handle.inputStream
-            override fun read() = smb { input.read() }
-            override fun read(b: ByteArray, off: Int, len: Int) = smb { input.read(b, off, len) }
-            override fun close() = smb { handle.use { input.close() } }
-        }
-    }
+    // Use the same bounded handle for sequential reads, without speculative reads past EOF.
+    override fun read(file: Location): InputStream = openReader(file)
 
     override fun create(file: Location): OutputStream = smb {
         val handle = disk.openFile(profile.path(file), setOf(AccessMask.GENERIC_WRITE),

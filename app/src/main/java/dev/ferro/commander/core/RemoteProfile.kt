@@ -20,6 +20,11 @@ internal inline fun <T> Protocol.io(block: () -> T): T = try {
     throw e
 } catch (e: java.util.concurrent.CancellationException) {
     throw e
+} catch (e: net.schmizz.sshj.sftp.SFTPException) {
+    val code = e.statusCode
+    if (code == net.schmizz.sshj.sftp.Response.StatusCode.NO_SPACE_ON_FILESYSTEM ||
+        code == net.schmizz.sshj.sftp.Response.StatusCode.QUOTA_EXCEEDED) throw StorageError("SFTP 空間或配額不足")
+    throw StorageError("$title 操作失敗，請檢查連線、路徑與權限")
 } catch (_: java.net.SocketTimeoutException) {
     throw StorageError("$title 連線逾時")
 } catch (_: Exception) {

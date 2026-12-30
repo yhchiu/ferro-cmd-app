@@ -12,7 +12,7 @@ internal interface StagedUpload {
 }
 
 /** One snapshot of all mounted sources for the duration of an operation. */
-class FileStore(val sources: List<Storage>) {
+class FileStore(val sources: List<Storage>, internal val journal: RecoveryJournal? = null) {
     private val byId = sources.associateBy { it.id }
     init {
         require(sources.isNotEmpty() && byId.size == sources.size)
@@ -102,8 +102,16 @@ class FileStore(val sources: List<Storage>) {
         writeNew(at) { input.transfer(it) { bytes -> progress(at, bytes) } }
     }
 
-    internal fun writeNew(at: Location, write: (OutputStream) -> Unit) {
+    internal fun writeNew(at: Location, expected: Long = 0, write: (OutputStream) -> Unit) {
         val storage = get(at)
+        storage.requireSpace(expected)
+        if (storage is LocalStorage) {
+            withOutput(at) { temp ->
+                storage.create(temp).buffered().use(write)
+                storage.move(temp, at)
+            }
+            return
+        }
         val stream = storage.create(at)
         if (stream is StagedUpload) {
             try {
@@ -145,6 +153,22 @@ class FileStore(val sources: List<Storage>) {
         }
     }
 
+    internal fun preflight(items: List<Location>, folder: Location, move: Boolean, progress: Progress) {
+        val target = get(folder)
+        if (target !is LocalStorage || items.size < 2) return
+        var total = 0L
+        for (item in items) {
+            if (move && item.source == folder.source) continue
+            // A collision may be skipped. Check its actual requirement after the choice.
+            if (target.stat(folder.child(item.name)) != null) continue
+            val entry = get(item).stat(item) ?: throw StorageError("來源已不存在")
+            val bytes = downloadSize(tree(entry, progress))
+            if (bytes > Long.MAX_VALUE - total) throw StorageError("檔案總量過大")
+            total += bytes
+        }
+        target.requireSpace(total)
+    }
+
     /** Non-interactive callers require the entire set of target names to be free. */
     fun transfer(items: List<Location>, folder: Location, move: Boolean, progress: Progress = { _, _ -> }) {
         validateTransfer(items, folder, move)
@@ -153,6 +177,7 @@ class FileStore(val sources: List<Storage>) {
             folder.child(item.name).also { requireNew(it) }
         }
         if (targets.distinct().size != targets.size) throw StorageError("選取的項目中有重複名稱")
+        preflight(items, folder, move, progress)
         items.forEachIndexed { index, item -> transferNew(item, targets[index], move, progress) }
     }
 
@@ -187,23 +212,54 @@ class FileStore(val sources: List<Storage>) {
 
     private data class Copied(val source: Entry, val target: Location)
 
-    private fun copy(source: Entry, out: Location, copied: MutableList<Copied>, progress: Progress) {
-        progress(source.at, 0)
-        if (source.directory) {
-            get(out).mkdir(out)
-            copied.add(Copied(source, out))
-            for (child in get(source.at).list(source.at)) copy(child, out.child(child.name), copied, progress)
-        } else {
-            get(source.at).read(source.at).use { input ->
-                writeNew(out) { output ->
-                    val count = input.transfer(output) { progress(source.at, it) }
-                    if (count != source.size) throw StorageError("來源大小已變更")
-                }
-                copied.add(Copied(source, out))
+    /** Finish the bounded walk before any changes. Parents precede their children. */
+    internal fun tree(root: Entry, progress: Progress): List<Entry> {
+        val pending = ArrayDeque<Pair<Entry, Int>>()
+        val entries = mutableListOf<Entry>()
+        val budget = ListingBudget()
+        budget.charge(root.at)
+        pending.add(root to 1)
+        while (pending.isNotEmpty()) {
+            val (item, depth) = pending.removeFirst()
+            progress(item.at, 0)
+            entries.add(item)
+            if (item.directory) get(item.at).scan(item.at, { progress(item.at, 0) }) {
+                progress(it.at, 0)
+                if (depth >= MAX_DEPTH) throw StorageError("資料夾層級過深")
+                budget.charge(it.at)
+                pending.add(it to depth + 1)
             }
-            if (get(out).stat(out)?.size != source.size) throw StorageError("寫入的檔案大小不符")
         }
-        if (source.modified > 0) get(out).setModified(out, source.modified)
+        return entries
+    }
+
+    private fun copy(source: Entry, out: Location, copied: MutableList<Copied>, progress: Progress) {
+        val entries = tree(source, progress)
+        val volume = get(out)
+        if (volume is LocalStorage) volume.requireSpace(downloadSize(entries))
+        val budget = ListingBudget()
+        for (item in entries) {
+            val relative = item.at.path.removePrefix(source.at.path).removePrefix("/")
+            val target = if (relative.isEmpty()) out else out.copy(path = out.path + "/" + relative)
+            budget.charge(target)
+            progress(item.at, 0)
+            if (item.directory) {
+                volume.mkdir(target)
+                copied.add(Copied(item, target))
+            } else {
+                get(item.at).read(item.at).use { input ->
+                    writeNew(target, item.size) { output ->
+                        val count = input.transfer(output) { progress(item.at, it) }
+                        if (count != item.size) throw StorageError("來源大小已變更")
+                    }
+                    copied.add(Copied(item, target))
+                }
+                if (volume.stat(target)?.size != item.size) throw StorageError("寫入的檔案大小不符")
+            }
+        }
+        for ((item, target) in copied.asReversed()) {
+            if (item.modified > 0) volume.setModified(target, item.modified)
+        }
     }
 
     fun delete(items: List<Location>, progress: Progress = { _, _ -> }) {
@@ -213,10 +269,11 @@ class FileStore(val sources: List<Storage>) {
 
     internal fun remove(item: Location, progress: Progress) {
         progress(item, 0)
-        if (get(item).stat(item)?.directory == true) {
-            for (child in get(item).list(item)) remove(child.at, progress)
+        val root = get(item).stat(item) ?: throw StorageError("找不到檔案")
+        for (entry in tree(root, progress).asReversed()) {
+            progress(entry.at, 0)
+            get(entry.at).delete(entry.at)
         }
-        get(item).delete(item)
     }
 }
 
