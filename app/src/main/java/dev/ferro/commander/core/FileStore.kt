@@ -33,7 +33,15 @@ class FileStore(val sources: List<Storage>) {
                 checkpoint()
                 if (!options.hidden && entry.name.startsWith('.')) continue
                 if (query.isNotEmpty() && entry.directory) queue.add(entry.at)
-                if (entry.name.contains(query, ignoreCase = true)) result.add(entry)
+                if (entry.name.contains(query, ignoreCase = true)) {
+                    result.add(entry)
+                } else if (options.contents && entry.isText && entry.size <= TEXT_LIMIT) {
+                    try {
+                        if (readText(entry.at).contains(query, ignoreCase = true)) result.add(entry)
+                    } catch (_: java.io.IOException) {
+                        // Keep searching when one file is unreadable or not UTF-8.
+                    }
+                }
             }
         }
         return options.sort(result)

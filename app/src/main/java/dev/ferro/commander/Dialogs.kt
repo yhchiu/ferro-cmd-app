@@ -58,6 +58,8 @@ import dev.ferro.commander.core.*
     val close = { dialogs.menu = null }
     val go = { at: Location -> close(); vm.navigate(at) }
     val title = when (menu) {
+        Menu.Zip -> "壓縮成 ZIP"
+        Menu.Unzip -> "解壓縮至新資料夾"
         Menu.Places -> "儲存位置"
         Menu.History -> "瀏覽歷程"
         Menu.Bookmarks -> "書籤"
@@ -72,6 +74,14 @@ import dev.ferro.commander.core.*
         Menu.Actions -> one?.name ?: "已選取 ${entries.size} 項"
     }
     when (menu) {
+        Menu.Zip -> NameDialog(title, (one?.name ?: "Archive") + ".zip", close) {
+            close()
+            vm.zip(entries, it)
+        }
+        Menu.Unzip -> if (one != null) NameDialog(title, one.name.dropLast(4).ifBlank { "Archive" }, close) {
+            close()
+            vm.unzip(one, it)
+        }
         Menu.Folder, Menu.File, Menu.Rename -> NameDialog(title, one?.name ?: "", close) { value ->
             close()
             if (one != null) vm.rename(one, value) else vm.create(value, menu == Menu.Folder)
@@ -110,7 +120,18 @@ import dev.ferro.commander.core.*
                     Menu.Actions -> {
                         Choice(Icons.Rounded.ContentCopy, "複製到另一個窗格") { close(); vm.prepare(entries, false) }
                         Choice(Icons.AutoMirrored.Rounded.DriveFileMove, "移動到另一個窗格") { close(); vm.prepare(entries, true) }
+                        Choice(Icons.Rounded.FolderZip, "壓縮成 ZIP") { dialogs.show(Menu.Zip, entries) }
                         if (one != null) {
+                            if (!one.directory) {
+                                if (one.extension == "zip") Choice(Icons.Rounded.Unarchive, "解壓縮") {
+                                    dialogs.show(Menu.Unzip, entries)
+                                }
+                                Choice(Icons.Rounded.EditNote, "編輯文字") { close(); vm.edit(one.at) }
+                                Choice(Icons.AutoMirrored.Rounded.OpenInNew, "使用其他應用程式開啟") {
+                                    close()
+                                    ctx.sendFiles(entries, false)
+                                }
+                            }
                             if (vm.store[one.at].supportsMove) Choice(Icons.Rounded.DriveFileRenameOutline,
                                 "重新命名") { dialogs.show(Menu.Rename, entries) }
                             if (one.directory) Choice(Icons.Rounded.StarOutline,

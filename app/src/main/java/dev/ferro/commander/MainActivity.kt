@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Menu { Places, Bookmarks, History, Add, Folder, File, Rename, Delete, Actions, Properties, Options, Sort }
+enum class Menu { Places, Bookmarks, History, Add, Folder, File, Rename, Delete, Actions, Properties, Options, Sort, Zip, Unzip }
 
 @Stable class Dialogs {
     var menu by mutableStateOf<Menu?>(null)
@@ -66,6 +66,12 @@ enum class Menu { Places, Bookmarks, History, Add, Folder, File, Rename, Delete,
     LaunchedEffect(vm) {
         vm.notices.collect { messages.showSnackbar(it, duration = SnackbarDuration.Short) }
     }
+    val draft = vm.draft
+    if (draft != null) {
+        TextEditor(vm, draft, messages)
+        FileDialogs(vm, dialogs)
+        return
+    }
     BackHandler(vm.selection.isNotEmpty() || pane.search || !pane.folder.root || vm.clipboard != null) {
         when {
             vm.selection.isNotEmpty() -> vm.selection = emptySet()
@@ -77,7 +83,21 @@ enum class Menu { Places, Bookmarks, History, Add, Folder, File, Rename, Delete,
     Scaffold(
         containerColor = colors.surface,
         snackbarHost = { SnackbarHost(messages) },
-        topBar = { Column(Modifier.statusBarsPadding()) { TopBar(vm, dialogs) } },
+        topBar = {
+            Column(Modifier.statusBarsPadding()) {
+                TopBar(vm, dialogs)
+                if (pane.search) {
+                    Row(Modifier.fillMaxWidth().clickable {
+                        vm.update(pane.options.copy(contents = !pane.options.contents))
+                    }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = pane.options.contents, onCheckedChange = {
+                            vm.update(pane.options.copy(contents = it))
+                        })
+                        Text("同時搜尋文字內容（UTF-8，1 MB 以內）", fontSize = 13.sp)
+                    }
+                }
+            }
+        },
         bottomBar = { BottomBar(vm, dialogs) },
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {

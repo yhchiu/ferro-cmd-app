@@ -76,6 +76,8 @@ import dev.ferro.commander.core.*
                                 when {
                                     vm.selection.isNotEmpty() -> vm.toggle(item.at)
                                     item.directory -> vm.navigate(item.at)
+                                    item.extension == "zip" -> dialogs.show(Menu.Unzip, listOf(item))
+                                    item.isText -> vm.edit(item.at)
                                     else -> ctx.sendFiles(listOf(item), false)
                                 }
                             }, select = { usePane(); vm.toggle(item.at) },

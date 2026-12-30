@@ -70,6 +70,7 @@ data class Listing(
     val descending: Boolean = false,
     val hidden: Boolean = false,
     val query: String = "",
+    val contents: Boolean = false,
 ) {
     fun sort(entries: List<Entry>): List<Entry> {
         val byName = compareBy<Entry, String>(String.CASE_INSENSITIVE_ORDER) { it.name }

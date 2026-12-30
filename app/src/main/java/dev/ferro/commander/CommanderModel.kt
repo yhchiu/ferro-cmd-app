@@ -28,6 +28,10 @@ class Pane(start: Location, options: Listing) {
 data class Clipboard(val entries: List<Entry>, val move: Boolean)
 data class Work(val title: String, val current: String = "", val bytes: Long = 0)
 
+class Draft(val file: Location, val original: String) {
+    var text by mutableStateOf(original)
+}
+
 class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("browser", 0)
     private val messages = Channel<String>(Channel.BUFFERED)
@@ -100,7 +104,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
             if (p.history.size > 40) p.history.removeAt(p.history.lastIndex)
         }
         p.search = false
-        p.options = p.options.copy(query = "")
+        p.options = p.options.copy(query = "", contents = false)
         p.folder = at
         if (p === pane) selection = emptySet()
         p.items = emptyList()
@@ -207,10 +211,48 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    var draft by mutableStateOf<Draft?>(null)
+
+    fun edit(file: Location) {
+        var text = ""
+        operate("開啟文字檔", announce = false, success = { draft = Draft(file, text) }) { files, _ ->
+            text = files.readText(file)
+        }
+    }
+
+    fun save(name: String? = null) {
+        val doc = draft ?: return
+        val content = doc.text
+        operate("儲存", success = { draft = null }) { files, progress ->
+            if (name == null) files.saveText(doc.file, doc.original, content)
+            else {
+                val bytes = content.toByteArray()
+                if (bytes.size > TEXT_LIMIT) throw StorageError("文字編輯器支援 1 MB 以內的檔案")
+                files.importFile(doc.file.parent!!.child(name), bytes.inputStream(), progress)
+            }
+        }
+    }
+
+    fun zip(items: List<Entry>, name: String) {
+        val folder = pane.folder
+        val filename = if (name.endsWith(".zip", true)) name else "$name.zip"
+        operate("壓縮") { files, progress ->
+            files.compress(items.map { it.at }, folder.child(filename), progress)
+        }
+    }
+
+    fun unzip(item: Entry, name: String) {
+        val folder = pane.folder
+        operate("解壓縮") { files, progress ->
+            files.extract(item.at, folder.child(name), progress)
+        }
+    }
+
     fun cancel() = operation?.cancel()
 
     private fun operate(
         title: String,
+        announce: Boolean = true,
         success: () -> Unit = {},
         action: (FileStore, Progress) -> Unit,
     ) {
@@ -234,7 +276,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                 }
                 selection = emptySet()
                 success()
-                notify("已完成$title")
+                if (announce) notify("已完成$title")
             } catch (_: CancellationException) {
                 notify("已取消，已完成的項目會保留")
             } catch (e: Exception) {

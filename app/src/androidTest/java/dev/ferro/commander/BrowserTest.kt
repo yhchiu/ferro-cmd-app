@@ -56,4 +56,39 @@ class BrowserTest {
             output.delete()
         }
     }
+
+    @Test fun editAndArchiveText() {
+        val root = File(ui.activity.filesDir, PRIVATE)
+        val input = File(root, "draft.txt")
+        val archive = File(root, "draft.txt.zip")
+        val output = File(root, "expanded")
+        assertFalse(input.exists() || archive.exists() || output.exists())
+        try {
+            icon("新增").performClick()
+            text("新增檔案").performClick()
+            ui.onNode(hasSetTextAction()).performTextInput("draft.txt")
+            text("確定").performClick()
+            waitFor("draft.txt")
+            text("draft.txt").performClick()
+            waitFor("儲存")
+            icon("文字內容").performTextInput("Ferro")
+            text("儲存").performClick()
+            ui.waitUntil(10_000) { input.readText() == "Ferro" }
+            waitFor("draft.txt")
+            icon("draft.txt 的操作").performClick()
+            text("壓縮成 ZIP").performClick()
+            text("確定").performClick()
+            waitFor("draft.txt.zip")
+            text("draft.txt.zip").performClick()
+            ui.onNode(hasSetTextAction()).performTextReplacement("expanded")
+            text("確定").performClick()
+            waitFor("expanded")
+            assertEquals("Ferro", File(output, "draft.txt").readText())
+        } finally {
+            input.delete()
+            archive.delete()
+            File(output, "draft.txt").delete()
+            output.delete()
+        }
+    }
 }
