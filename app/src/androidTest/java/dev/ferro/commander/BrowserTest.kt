@@ -17,6 +17,36 @@ class BrowserTest {
         ui.waitUntil(10_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun exportListUsesOtherPaneAndPreservesVisibleOrder() {
+        val root = File(ui.activity.filesDir, PRIVATE)
+        val input = listOf(File(root, "b.txt"), File(root, "a.txt"))
+        val folder = File(root, "lists")
+        val output = File(folder, "清單.txt")
+        assertFalse(folder.exists() || input.any { it.exists() })
+        try {
+            input.forEach { it.writeText("test") }
+            folder.mkdir()
+            text("重新整理").performClick()
+            text("B").performClick()
+            waitFor(folder.name)
+            text(folder.name).performClick()
+            text("A").performClick()
+            input.forEach { icon("選取 ${it.name}").performClick() }
+            text("更多").performClick()
+            text("產生清單").performClick()
+            text("產生").performClick()
+            ui.waitUntil(10_000) { output.exists() && output.length() > 0 }
+            assertEquals("a.txt\nb.txt\n", output.readText())
+            text("B").performClick()
+            waitFor(output.name)
+            icon("上一層").performClick()
+        } finally {
+            input.forEach { it.delete() }
+            output.delete()
+            folder.delete()
+        }
+    }
+
     @Test fun conflictShowsBothSizesAndCanRenameOrOverwrite() {
         val root = File(ui.activity.filesDir, PRIVATE)
         val input = File(root, "conflict.txt")

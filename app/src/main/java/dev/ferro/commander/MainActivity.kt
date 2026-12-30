@@ -49,7 +49,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Menu { Places, Bookmarks, History, Add, Folder, File, Rename, Delete, Actions, Properties, Options, Sort, Zip, Unzip, Select }
+enum class Menu {
+    Places, Bookmarks, History, Add, Folder, File, Rename, Delete,
+    Actions, Properties, Options, Sort, Zip, Unzip, Select, ExportList,
+}
 
 @Stable class Dialogs {
     var menu by mutableStateOf<Menu?>(null)

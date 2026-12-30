@@ -76,11 +76,13 @@ import dev.ferro.commander.core.*
         Menu.Delete -> "永久刪除"
         Menu.Sort -> "排序方式"
         Menu.Select -> "進階選取"
+        Menu.ExportList -> "產生清單"
         Menu.Properties -> "詳細資訊"
         Menu.Actions -> one?.name ?: "已選取 ${entries.size} 項"
     }
     when (menu) {
         Menu.Select -> SelectionDialog(vm, close)
+        Menu.ExportList -> FileListDialog(vm, entries, close)
         Menu.Zip -> NameDialog(title, (one?.name ?: "Archive") + ".zip", close) {
             close()
             vm.zip(entries, it)
@@ -128,6 +130,7 @@ import dev.ferro.commander.core.*
                         Choice(Icons.Rounded.ContentCopy, "複製到另一個窗格") { close(); vm.prepare(entries, false) }
                         Choice(Icons.AutoMirrored.Rounded.DriveFileMove, "移動到另一個窗格") { close(); vm.prepare(entries, true) }
                         Choice(Icons.Rounded.FolderZip, "壓縮成 ZIP") { dialogs.show(Menu.Zip, entries) }
+                        Choice(Icons.AutoMirrored.Rounded.List, "產生清單") { dialogs.show(Menu.ExportList, entries) }
                         if (one != null) {
                             if (!one.directory) {
                                 if (one.extension == "zip") Choice(Icons.Rounded.Unarchive, "解壓縮") {

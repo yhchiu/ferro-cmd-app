@@ -304,6 +304,14 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun exportList(items: List<Entry>, target: Location, format: ListFormat) {
+        operate("產生清單", announce = false) { files, progress ->
+            val batch = TransferBatch(files, ::ask, progress)
+            batch.generate(target, items.map { it.at }) { files.writeFileList(items, it, format, progress) }
+            report("產生清單", batch)
+        }
+    }
+
     fun zip(items: List<Entry>, name: String) {
         val folder = pane.folder
         val filename = if (name.endsWith(".zip", true)) name else "$name.zip"
