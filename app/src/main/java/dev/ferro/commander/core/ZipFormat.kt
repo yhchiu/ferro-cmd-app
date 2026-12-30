@@ -69,6 +69,7 @@ internal object ZipFormat : ArchiveFormat {
         if (dir.count > MAX_ENTRIES || dir.length > INDEX_LIMIT) throw StorageError("ZIP 索引過大或項目過多")
         valid(dir.offset <= dir.end - dir.length)
         val data = reader.bytesAt(dir.offset, dir.length.toInt())
+        val names = ListingBudget()
         var i = 0
         val result = List(dir.count.toInt()) {
             checkpoint()
@@ -92,6 +93,7 @@ internal object ZipFormat : ArchiveFormat {
             } catch (_: java.nio.charset.CharacterCodingException) {
                 throw StorageError("ZIP 檔名需要 UTF-8 編碼")
             }
+            names.charge(name.length)
             if (size == UINT_MAX || packed == UINT_MAX || offset == UINT_MAX) {
                 var pos = extra
                 while (pos + 4 <= stop && data.u16(pos) != 1) pos += 4 + data.u16(pos + 2)

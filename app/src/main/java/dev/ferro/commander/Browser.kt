@@ -36,6 +36,7 @@ import dev.ferro.commander.core.*
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             SelectionButtons(vm, dialogs, index, toolbar = true)
+            if (p.loading) IconAction(Icons.Rounded.Stop, "停止讀取") { vm.stopLoading(p) }
             val count = p.items.size
             Text(if (p.options.query.isBlank()) "$count 個項目" else "$count 個結果",
                 Modifier.weight(1f), fontSize = 14.sp, color = colors.onSurfaceVariant,
@@ -53,6 +54,7 @@ import dev.ferro.commander.core.*
             IconAction(if (vm.grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
                 if (vm.grid) "清單檢視" else "格狀檢視", colors.onSurfaceVariant) { vm.toggleGrid() }
         }
+        p.warning?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = colors.error) }
         if (p.loading && !p.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         PullToRefreshBox(
             isRefreshing = p.refreshing,

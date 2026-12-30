@@ -99,22 +99,22 @@ class NfsStorage private constructor(
         }
     }
 
-    override fun list(folder: Location) = Protocol.NFS.io {
+    override fun scan(folder: Location, visit: (Entry) -> Unit) = Protocol.NFS.io {
         val handle = directory(folder)
         try {
-            entries(folder, handle, plus = true)
+            entries(folder, handle, visit, plus = true)
         } catch (e: NfsFailure) {
             if (e.code != 10004) throw e // NFS3ERR_NOTSUPP
-            entries(folder, handle, plus = false)
+            entries(folder, handle, visit, plus = false)
         }
     }
 
-    private fun entries(folder: Location, handle: ByteArray, plus: Boolean): List<Entry> {
-        val result = mutableListOf<Entry>()
+    private fun entries(folder: Location, handle: ByteArray, visit: (Entry) -> Unit, plus: Boolean) {
         val seen = mutableSetOf<Long>()
         var cookie = 0L
         var verifier = 0L
         do {
+            if (seen.size >= 10_000) throw ListingLimit()
             check(seen.add(cookie))
             val reply = call(if (plus) 17 else 16) {
                 opaque(handle)
@@ -133,10 +133,9 @@ class NfsStorage private constructor(
                 if (plus && reply.flag()) reply.opaque(64)
                 if (name == "." || name == "..") continue
                 val child = folder.child(name)
-                result.add((attrs ?: lookup(handle, name).attr).entry(child))
+                visit((attrs ?: lookup(handle, name).attr).entry(child))
             }
         } while (!reply.flag())
-        return result
     }
 
     override fun read(file: Location) = openReader(file)

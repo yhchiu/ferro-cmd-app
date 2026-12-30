@@ -60,7 +60,12 @@ interface Storage {
 
     fun stat(path: Location): Entry?
     fun sameItem(a: Location, b: Location): Boolean = a.source == b.source && a.path.equals(b.path, ignoreCase)
-    fun list(folder: Location): List<Entry>
+    /** The visitor may abort enumeration. Never use a UI result as a complete directory. */
+    fun scan(folder: Location, visit: (Entry) -> Unit)
+    fun list(folder: Location): List<Entry> {
+        val budget = ListingBudget()
+        return buildList { scan(folder) { budget.charge(it.at); add(it) } }
+    }
     fun read(file: Location): InputStream
     fun create(file: Location): OutputStream
     fun mkdir(folder: Location)

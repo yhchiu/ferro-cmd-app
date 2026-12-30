@@ -40,6 +40,7 @@ class ArchiveStorage private constructor(
 
     init {
         val seen = hashSetOf<Location>()
+        val budget = ListingBudget()
         for (member in records) {
             if (member.path.length > 1024 || ':' in member.path || '\\' in member.path ||
                 member.path.count { it == '/' } >= MAX_DEPTH || member.size < 0) {
@@ -57,9 +58,11 @@ class ArchiveStorage private constructor(
                     if (!existing.directory) throw StorageError("壓縮檔路徑與檔案衝突")
                     break
                 }
+                budget.charge(folder)
                 entries[folder] = Entry(folder, true)
                 parent = folder.parent
             }
+            if (at !in entries) budget.charge(at)
             entries[at] = Entry(at, member.directory, member.size, member.modified)
             if (!member.directory) members[at] = member
             if (entries.size - 1 > MAX_ENTRIES) throw StorageError("壓縮檔項目過多")
@@ -95,6 +98,8 @@ class ArchiveStorage private constructor(
         (base.id == at.source && base.sameItem(archive.at, at)) || (base as? ArchiveStorage)?.backedBy(at) == true
 
     override fun stat(path: Location) = entries[path]
+    override fun scan(folder: Location, visit: (Entry) -> Unit) = list(folder).forEach(visit)
+
     override fun list(folder: Location): List<Entry> {
         if (entries[folder]?.directory != true) throw StorageError("找不到壓縮檔內的資料夾")
         return children[folder].orEmpty()

@@ -96,13 +96,17 @@ class SmbStorage private constructor(
         }
     }
 
-    override fun list(folder: Location): List<Entry> = smb {
-        disk.list(profile.path(folder, allowRoot = true)).mapNotNull { info ->
-            if (info.fileName == "." || info.fileName == "..") return@mapNotNull null
-            val at = folder.child(info.fileName)
-            profile.path(at)
-            entry(at, info.fileAttributes, info.endOfFile, info.lastWriteTime)
-        }
+    override fun scan(folder: Location, visit: (Entry) -> Unit) = smb {
+        val rights = setOf(AccessMask.FILE_LIST_DIRECTORY, AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_READ_EA)
+        disk.openDirectory(profile.path(folder, allowRoot = true), rights, null, SMB2ShareAccess.ALL, FILE_OPEN, null)
+            .use { directory ->
+                for (info in directory) {
+                    if (info.fileName == "." || info.fileName == "..") continue
+                    val at = folder.child(info.fileName)
+                    profile.path(at)
+                    visit(entry(at, info.fileAttributes, info.endOfFile, info.lastWriteTime))
+                }
+            }
     }
 
     override fun canSeek(file: Location) = file.source == id && !file.root

@@ -41,11 +41,12 @@ class LocalStorage(
     override fun sameItem(a: Location, b: Location) =
         a == b || Files.isSameFile(resolve(a).toPath(), resolve(b).toPath())
 
-    override fun list(folder: Location): List<Entry> {
-        val files = resolve(folder).listFiles() ?: throw StorageError("無法讀取資料夾，請確認權限")
-        return files.map { file ->
-            if (Files.isSymbolicLink(file.toPath())) throw StorageError("此資料夾含有不支援的符號連結")
-            entry(folder.child(file.name), file)
+    override fun scan(folder: Location, visit: (Entry) -> Unit) {
+        Files.newDirectoryStream(resolve(folder).toPath()).use { files ->
+            for (path in files) {
+                if (Files.isSymbolicLink(path)) throw StorageError("此資料夾含有不支援的符號連結")
+                visit(entry(folder.child(path.fileName.toString()), path.toFile()))
+            }
         }
     }
 

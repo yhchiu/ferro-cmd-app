@@ -21,6 +21,7 @@ class Pane(start: Location, options: Listing) {
     var items by mutableStateOf(emptyList<Entry>())
     var loading by mutableStateOf(true)
     var refreshing by mutableStateOf(false)
+    var warning by mutableStateOf<String?>(null)
     var error by mutableStateOf<String?>(null)
     var capacity by mutableStateOf<Pair<Long, Long>?>(null)
     var search by mutableStateOf(false)
@@ -273,6 +274,15 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun stopLoading(p: Pane) {
+        p.job?.cancel()
+        p.loading = false
+        p.refreshing = false
+        p.warning = "已停止讀取"
+        p.items = emptyList()
+        if (p === pane) selection = emptySet()
+    }
+
     fun refresh() = panes.forEach { load(it) }
 
     fun pullToRefresh(p: Pane) {
@@ -363,12 +373,19 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         p.job = viewModelScope.launch {
             p.loading = true
             p.error = null
+            p.warning = null
             try {
                 if (debounce) delay(300)
-                val (items, capacity) = withContext(Dispatchers.IO) {
+                val (result, capacity) = withContext(Dispatchers.IO) {
                     val base = (files[folder] as? LocalStorage)?.resolve(folder)
                     val capacity = if (folder.root && base != null) base.usableSpace to base.totalSpace else null
-                    files.list(folder, options) { ensureActive() } to capacity
+                    files.browse(folder, options) { ensureActive() } to capacity
+                }
+                val items = result.entries
+                p.warning = when {
+                    result.limited -> "項目或路徑超過上限，只顯示部分結果。請縮小搜尋範圍"
+                    result.skipped > 0 -> "因容量限制或無法讀取，略過 ${result.skipped} 項"
+                    else -> null
                 }
                 p.items = items
                 p.capacity = capacity

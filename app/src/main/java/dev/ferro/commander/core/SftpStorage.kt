@@ -1,5 +1,6 @@
 package dev.ferro.commander.core
 
+import com.hierynomus.sshj.sftp.RemoteResourceSelector
 import net.schmizz.sshj.DefaultConfig
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.common.Buffer
@@ -110,10 +111,13 @@ class SftpStorage private constructor(
 
     override fun stat(path: Location) = Protocol.SFTP.io { attributes(path)?.entry(path) }
 
-    override fun list(folder: Location) = Protocol.SFTP.io {
+    override fun scan(folder: Location, visit: (Entry) -> Unit) = Protocol.SFTP.io {
         check(stat(folder)?.directory == true)
-        sftp.ls(profile.absolute(folder)).filter { it.name != "." && it.name != ".." }
-            .map { it.attributes.entry(folder.child(it.name)) }
+        sftp.ls(profile.absolute(folder), RemoteResourceSelector {
+            visit(it.attributes.entry(folder.child(it.name)))
+            RemoteResourceSelector.Result.CONTINUE
+        })
+        Unit
     }
 
     override fun read(file: Location) = openReader(file)

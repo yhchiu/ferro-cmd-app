@@ -4,6 +4,9 @@ import org.apache.commons.net.ftp.FTP
 import org.apache.commons.net.ftp.FTPClient
 import org.apache.commons.net.ftp.FTPFile
 import org.apache.commons.net.ftp.FTPReply
+import org.apache.commons.net.ftp.parser.DefaultFTPFileEntryParserFactory
+import org.apache.commons.net.ftp.parser.MLSxEntryParser
+import java.io.BufferedReader
 import java.io.InputStream
 import java.io.OutputStream
 import java.time.Duration
@@ -13,6 +16,37 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
+/** FTPListParseEngine normally buffers the complete response before parsing any entry. */
+private class ListingClient : FTPClient() {
+    fun scan(path: String, machine: Boolean, visit: (FTPFile) -> Unit) {
+        val parser = if (machine) MLSxEntryParser.getInstance()
+            else DefaultFTPFileEntryParserFactory().createFileEntryParser(systemType)
+        val socket = if (machine) _openDataConnection_("MLSD", path) else {
+            if (!changeWorkingDirectory(path)) throw StorageError("FTP 無法進入資料夾")
+            _openDataConnection_("LIST", "-a") ?: _openDataConnection_("LIST", null)
+        } ?: throw StorageError("FTP 無法列出資料夾")
+        socket.use {
+            val reader = object : BufferedReader(it.getInputStream().reader(Charsets.UTF_8)) {
+                override fun readLine(): String? = buildString {
+                    while (true) {
+                        val ch = read()
+                        if (ch < 0 && isEmpty()) return null
+                        if (ch < 0 || ch == 10) break
+                        if (length >= 16384) throw StorageError("FTP 目錄記錄過長")
+                        if (ch != 13) append(ch.toChar())
+                    }
+                }
+            }
+            while (true) {
+                val line = parser.readNextEntry(reader) ?: break
+                val entry = parser.parseFTPEntry(line) ?: continue
+                if (entry.name != "." && entry.name != "..") visit(entry)
+            }
+        }
+        if (!completePendingCommand()) throw StorageError("FTP 目錄讀取未完成")
+    }
+}
+
 /** One serialized metadata connection. Each in-flight RETR or STOR needs its own control socket. */
 class FtpStorage private constructor(
     override val profile: RemoteProfile,
@@ -20,7 +54,7 @@ class FtpStorage private constructor(
 ) : RemoteStorage {
     private val sessions = ConcurrentHashMap.newKeySet<FTPClient>()
     @Volatile private var closed = false
-    private lateinit var control: FTPClient
+    private lateinit var control: ListingClient
     private var restart = false
     private var machineListing = false
     override val supportsMove = true
@@ -50,8 +84,8 @@ class FtpStorage private constructor(
         }
     }
 
-    private fun login(): FTPClient {
-        val client = FTPClient()
+    private fun login(): ListingClient {
+        val client = ListingClient()
         sessions.add(client)
         try {
             check(!closed)
@@ -88,22 +122,6 @@ class FtpStorage private constructor(
         sessions.forEach { release(it) }
     }
 
-    private fun directory(at: Location): List<FTPFile> {
-        val path = profile.absolute(at)
-        val entries = if (machineListing) control.mlistDir(path) else {
-            // Some LIST servers interpret "-a /path" as one literal filename.
-            control.changeWorkingDirectory(path).verify()
-            control.setListHiddenFiles(true)
-            val all = control.listFiles()
-            if (FTPReply.isPositiveCompletion(control.replyCode)) all else {
-                control.setListHiddenFiles(false)
-                control.listFiles()
-            }
-        }
-        FTPReply.isPositiveCompletion(control.replyCode).verify()
-        return entries.filter { it.name != "." && it.name != ".." }
-    }
-
     private fun FTPFile.entry(at: Location) = Entry(at, isDirectory, if (isFile) size else 0, timestamp?.timeInMillis ?: 0)
 
     // Verify each component using the parent listing. Never traverse a reported link.
@@ -112,16 +130,24 @@ class FtpStorage private constructor(
         var entry = Entry(root, true)
         if (!path.root) for (name in path.path.split('/')) {
             check(entry.directory)
-            val child = directory(entry.at).firstOrNull { it.name == name } ?: return@io null
+            var found: FTPFile? = null
+            control.scan(profile.absolute(entry.at), machineListing) { if (it.name == name) found = it }
+            val child = found ?: return@io null
             if (!child.isDirectory && !child.isFile) throw StorageError("不支援符號連結或特殊檔案")
             entry = child.entry(entry.at.child(name))
         }
         entry
     }
 
-    @Synchronized override fun list(folder: Location) = Protocol.FTP.io {
+    override fun scan(folder: Location, visit: (Entry) -> Unit) = Protocol.FTP.io {
         check(stat(folder)?.directory == true)
-        directory(folder).map { it.entry(folder.child(it.name)) }
+        // Cancellation may leave a pending completion reply. Keep the metadata socket independent.
+        val client = login()
+        try {
+            client.scan(profile.absolute(folder), machineListing) { visit(it.entry(folder.child(it.name))) }
+        } finally {
+            release(client)
+        }
     }
 
     override fun read(file: Location) = reader(file)

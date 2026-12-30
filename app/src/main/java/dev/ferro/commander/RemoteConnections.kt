@@ -54,7 +54,7 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
                         pending = it
                         ensureActive()
                         // Check browsing rights before persisting the profile or changing panes.
-                        it.list(it.root)
+                        it.checkAccess()
                     }
                 }
                 mount(storage)

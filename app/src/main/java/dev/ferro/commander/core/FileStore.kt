@@ -24,38 +24,57 @@ class FileStore(val sources: List<Storage>) {
         parent.source == candidate.source && parent.contains(candidate, get(parent).ignoreCase)
 
     fun list(folder: Location, options: Listing, checkpoint: () -> Unit = {}): List<Entry> {
+        val result = browse(folder, options, checkpoint)
+        if (result.limited) throw ListingLimit()
+        return result.entries
+    }
+
+    fun browse(folder: Location, options: Listing, checkpoint: () -> Unit = {}): BrowseResult {
         val queue = ArrayDeque<Location>()
         queue.add(folder)
+        val budget = ListingBudget()
         val result = mutableListOf<Entry>()
         val query = options.query.trim()
         var contentBudget = if (get(folder) is ArchiveStorage) 16L * TEXT_LIMIT else Long.MAX_VALUE
+        var limited = false
+        var skipped = 0
         while (queue.isNotEmpty()) {
             checkpoint()
             val dir = queue.removeFirst()
-            val entries = try {
-                get(dir).list(dir)
+            try {
+                get(dir).scan(dir) { entry ->
+                    checkpoint()
+                    if (!options.hidden && entry.name.startsWith('.')) return@scan
+                    val recurse = query.isNotEmpty() && entry.directory
+                    val matches = entry.name.contains(query, ignoreCase = true) ||
+                        (options.contents && entry.isText && run {
+                            if (entry.size !in 0..TEXT_LIMIT.toLong() || entry.size > contentBudget) {
+                                skipped++
+                                false
+                            } else {
+                                contentBudget -= entry.size
+                                try {
+                                    readText(entry.at).contains(query, ignoreCase = true)
+                                } catch (_: java.io.IOException) {
+                                    skipped++
+                                    false
+                                }
+                            }
+                        })
+                    if (matches || recurse) budget.charge(entry.at)
+                    if (recurse) queue.add(entry.at)
+                    if (matches) result.add(entry)
+                }
+            } catch (_: ListingLimit) {
+                limited = true
+                break
             } catch (e: java.io.IOException) {
                 if (dir == folder) throw e
-                continue // Skip inaccessible subdirectories during recursive searches.
-            }
-            for (entry in entries) {
-                checkpoint()
-                if (!options.hidden && entry.name.startsWith('.')) continue
-                if (query.isNotEmpty() && entry.directory) queue.add(entry.at)
-                if (entry.name.contains(query, ignoreCase = true)) {
-                    result.add(entry)
-                } else if (options.contents && entry.isText && entry.size <= TEXT_LIMIT) {
-                    contentBudget -= entry.size
-                    if (contentBudget < 0) throw StorageError("ZIP 文字搜尋超過 16 MB，請縮小搜尋範圍")
-                    try {
-                        if (readText(entry.at).contains(query, ignoreCase = true)) result.add(entry)
-                    } catch (_: java.io.IOException) {
-                        // Keep searching when one file is unreadable or not UTF-8.
-                    }
-                }
+                skipped++
             }
         }
-        return options.sort(result)
+        checkpoint()
+        return BrowseResult(options.sort(result), limited, skipped)
     }
 
     internal fun requireNew(at: Location) {
