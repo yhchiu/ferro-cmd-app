@@ -6,7 +6,7 @@ import java.util.ArrayDeque
 
 typealias Progress = (Location, Long) -> Unit
 
-/** One snapshot of all mounted sources. No filesystem handles are held between requests. */
+/** One snapshot of all mounted sources for the duration of an operation. */
 class FileStore(val sources: List<Storage>) {
     private val byId = sources.associateBy { it.id }
     init {
@@ -14,6 +14,9 @@ class FileStore(val sources: List<Storage>) {
     }
 
     operator fun get(at: Location): Storage = byId[at.source] ?: throw StorageError("此位置已離線")
+
+    internal fun contains(parent: Location, candidate: Location) =
+        parent.source == candidate.source && parent.contains(candidate, get(parent).ignoreCase)
 
     fun list(folder: Location, options: Listing, checkpoint: () -> Unit = {}): List<Entry> {
         val queue = ArrayDeque<Location>()
@@ -95,7 +98,7 @@ class FileStore(val sources: List<Storage>) {
     fun transfer(items: List<Location>, folder: Location, move: Boolean, progress: Progress = { _, _ -> }) {
         validateSelection(items)
         val targets = items.map { item ->
-            if (item.contains(folder)) throw StorageError("目的地不可位於來源資料夾內")
+            if (contains(item, folder)) throw StorageError("目的地不可位於來源資料夾內")
             folder.child(item.name).also { requireNew(it) }
         }
         if (targets.distinct().size != targets.size) throw StorageError("選取的項目中有重複名稱")

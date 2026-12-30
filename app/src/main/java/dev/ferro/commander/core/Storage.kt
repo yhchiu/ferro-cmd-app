@@ -20,8 +20,8 @@ data class Location(val source: String, val path: String = "") {
         return copy(path = if (root) name else "$path/$name")
     }
 
-    fun contains(other: Location) = source == other.source &&
-        (root || other == this || other.path.startsWith("$path/"))
+    fun contains(other: Location, ignoreCase: Boolean = false) = source == other.source &&
+        (root || other.path.equals(path, ignoreCase) || other.path.startsWith("$path/", ignoreCase))
 }
 
 private fun validateName(name: String) {
@@ -51,9 +51,10 @@ interface Storage {
     val root get() = Location(id)
     val supportsMove: Boolean get() = false
     val supportsReplace: Boolean get() = false
+    val ignoreCase: Boolean get() = false
 
     fun stat(path: Location): Entry?
-    fun sameItem(a: Location, b: Location): Boolean = a == b
+    fun sameItem(a: Location, b: Location): Boolean = a.source == b.source && a.path.equals(b.path, ignoreCase)
     fun list(folder: Location): List<Entry>
     fun read(file: Location): InputStream
     fun create(file: Location): OutputStream

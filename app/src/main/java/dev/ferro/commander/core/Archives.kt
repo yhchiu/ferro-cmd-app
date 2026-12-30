@@ -19,7 +19,7 @@ private class BorrowedStream(val stream: OutputStream) : FilterOutputStream(stre
 fun FileStore.compress(items: List<Location>, destination: Location, progress: Progress = { _, _ -> }) {
     validateSelection(items)
     requireNew(destination)
-    if (items.any { it.contains(destination) }) throw StorageError("不能在來源資料夾內建立壓縮檔")
+    if (items.any { contains(it, destination) }) throw StorageError("不能在來源資料夾內建立壓縮檔")
     if (items.map { it.name }.distinct().size != items.size) throw StorageError("選取的項目中有重複名稱")
     writeNew(destination) { out ->
         ZipOutputStream(BorrowedStream(out)).use { zip ->
