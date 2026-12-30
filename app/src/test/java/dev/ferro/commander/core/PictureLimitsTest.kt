@@ -36,6 +36,13 @@ class PictureLimitsTest {
         assertNull(photoFields(date + small + small))
     }
 
+    @Test fun invalidDateDoesNotHideOrientation() {
+        val header = "Exif\u0000\u0000II*\u0000".toByteArray() + byteArrayOf(8, 0, 0, 0, 2, 0)
+        val orientation = byteArrayOf(0x12, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0)
+        val date = byteArrayOf(0x32, 1, 2, 0, 20, 0, 0, 0, 99, 0, 0, 0)
+        assertEquals(PhotoFields(null, 6), photoFields(header + orientation + date))
+    }
+
     @Test fun jpegStopsBeforeScanAndAcceptsOnlyCompleteExif() {
         val payload = "Exif\u0000\u0000II*\u0000".toByteArray() + ByteArray(4)
         val jpg = byteArrayOf(-1, -40, -1, -31, 0, 16) + payload

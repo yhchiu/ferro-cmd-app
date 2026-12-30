@@ -101,7 +101,7 @@ internal fun photoFields(segment: ByteArray): PhotoFields? {
     }
     var date: String? = null
     var original: String? = null
-    var orientation = 1
+    var orientation: Int? = null
     var exif = 0
     fun short(i: Int) = tiff.getShort(i).toInt() and 65535
     fun directory(offset: Int, primary: Boolean): Boolean {
@@ -118,7 +118,7 @@ internal fun photoFields(segment: ByteArray): PhotoFields? {
                 0x0112 -> if (primary && type == 3 && n == 1) orientation = short(pos + 8)
                 0x8769 -> if (primary && type == 4 && n == 1) exif = value
                 0x0132, 0x9003 -> {
-                    if (type != 2 || n !in 19..20 || value !in 8..tiff.limit() - n) return false
+                    if (type != 2 || n !in 19..20 || value !in 8..tiff.limit() - n) continue
                     val text = String(segment, 6 + value, 19, Charsets.US_ASCII)
                     if (tag == 0x9003) original = text else date = text
                 }
@@ -127,6 +127,7 @@ internal fun photoFields(segment: ByteArray): PhotoFields? {
         return true
     }
     if (!directory(tiff.getInt(4), true)) return null
-    if (exif != 0 && !directory(exif, false)) return null
-    return PhotoFields(original ?: date, orientation)
+    if (exif != 0) directory(exif, false)
+    if (original == null && date == null && orientation == null) return null
+    return PhotoFields(original ?: date, orientation ?: 1)
 }

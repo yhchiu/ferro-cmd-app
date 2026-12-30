@@ -1,6 +1,6 @@
 package dev.ferro.commander
 
-import android.graphics.Bitmap
+import android.graphics.*
 import androidx.exifinterface.media.ExifInterface
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ferro.commander.core.*
@@ -26,6 +26,8 @@ class PictureTest {
             val photo = disk.root.child("test.jpg")
             val file = disk.resolve(photo)
             val pixels = Bitmap.createBitmap(2048, 1024, Bitmap.Config.ARGB_8888)
+            pixels.eraseColor(Color.BLUE)
+            Canvas(pixels).drawRect(0f, 0f, 1024f, 512f, Paint().apply { color = Color.RED })
             file.outputStream().use { assertTrue(pixels.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
             pixels.recycle()
             ExifInterface(file).apply {
@@ -45,6 +47,8 @@ class PictureTest {
                     val bitmap = source.decodePicture(item, edge)
                     assertTrue(bitmap.width < bitmap.height && bitmap.height <= edge)
                     assertTrue(bitmap.allocationByteCount <= BITMAP_LIMIT)
+                    assertTrue(Color.red(bitmap.getPixel(bitmap.width * 3 / 4, bitmap.height / 4)) > 200)
+                    assertTrue(Color.blue(bitmap.getPixel(bitmap.width / 4, bitmap.height / 4)) > 200)
                     bitmap.recycle()
                 }
             }
