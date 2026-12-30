@@ -26,6 +26,16 @@ class PictureLimitsTest {
         assertEquals(METADATA_LIMIT, endless.count)
     }
 
+    @Test fun forgedTiffCountsAndPointersAreRejectedWithoutAllocatingTheField() {
+        val header = "Exif\u0000\u0000II*\u0000".toByteArray() + byteArrayOf(8, 0, 0, 0)
+        val date = header + byteArrayOf(1, 0, 0x32, 1, 2, 0)
+        val large = byteArrayOf(-1, -1, -1, 0x7f)
+        val small = byteArrayOf(20, 0, 0, 0)
+        assertNull(photoFields(date + large + small))
+        assertNull(photoFields(date + small + large))
+        assertNull(photoFields(date + small + small))
+    }
+
     @Test fun jpegStopsBeforeScanAndAcceptsOnlyCompleteExif() {
         val payload = "Exif\u0000\u0000II*\u0000".toByteArray() + ByteArray(4)
         val jpg = byteArrayOf(-1, -40, -1, -31, 0, 16) + payload

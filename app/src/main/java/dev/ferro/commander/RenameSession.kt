@@ -3,7 +3,8 @@ package dev.ferro.commander
 import android.content.SharedPreferences
 import androidx.compose.runtime.*
 import androidx.core.content.edit
-import androidx.exifinterface.media.ExifInterface
+import android.media.MediaDataSource
+import android.media.MediaMetadataRetriever
 import dev.ferro.commander.core.*
 import kotlinx.coroutines.*
 import org.json.JSONArray
@@ -80,18 +81,36 @@ class RenameSession(initial: List<Entry>) {
     }
 }
 
-internal fun java.io.InputStream.boundedExif(size: Long): ExifInterface? {
-    val segment = exifSegment(size) ?: return null
-    return ExifInterface(segment.inputStream(), ExifInterface.STREAM_TYPE_EXIF_DATA_ONLY)
+/** The platform resolves the HEIF item location within the same bounded prefix. */
+private fun containerExif(data: ByteArray, length: Int): IntRange? {
+    return MediaMetadataRetriever().use { reader ->
+        reader.setDataSource(object : MediaDataSource() {
+            override fun close() {}
+            override fun getSize() = length.toLong()
+            override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
+                if (position !in 0 until length.toLong()) return -1
+                val n = minOf(size, length - position.toInt())
+                data.copyInto(buffer, offset, position.toInt(), position.toInt() + n)
+                return n
+            }
+        })
+        val start = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_EXIF_OFFSET)?.toIntOrNull()
+            ?: return null
+        val n = reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_EXIF_LENGTH)?.toIntOrNull()
+            ?: return null
+        if (start !in 0 until length || n !in 8..length - start) return null
+        start until start + n
+    }
 }
+
+internal fun java.io.InputStream.boundedExif(size: Long): PhotoFields? =
+    exifSegment(size, ::containerExif)?.let(::photoFields)
 
 private fun FileStore.readExifDate(item: Entry): Long? {
     if (item.directory) return null
     return runCatching {
         get(item.at).read(item.at).use {
-            val exif = it.boundedExif(item.size) ?: return null
-            val text = exif.getAttribute(ExifInterface.TAG_DATETIME_ORIGINAL)
-                ?: exif.getAttribute(ExifInterface.TAG_DATETIME) ?: return null
+            val text = it.boundedExif(item.size)?.date ?: return null
             LocalDateTime.parse(text, DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss"))
                 .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         }

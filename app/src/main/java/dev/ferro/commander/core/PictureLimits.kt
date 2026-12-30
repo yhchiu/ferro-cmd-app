@@ -22,8 +22,11 @@ internal fun sampleSize(width: Int, height: Int, edge: Int, maxPixels: Long = 10
     }
 }
 
-/** Give ExifInterface only a bounded TIFF payload, never an untrusted container stream. */
-internal fun InputStream.exifSegment(size: Long): ByteArray? {
+/** Locate the TIFF payload without trusting container lengths. */
+internal fun InputStream.exifSegment(
+    size: Long,
+    container: (ByteArray, Int) -> IntRange? = { _, _ -> null },
+): ByteArray? {
     if (size < 8) return null
     val data = ByteArray(minOf(size, METADATA_LIMIT.toLong()).toInt())
     var length = 0
@@ -58,6 +61,11 @@ internal fun InputStream.exifSegment(size: Long): ByteArray? {
         }
         return null
     }
+    if (matches(4, "ftyp".toByteArray())) {
+        val range = container(data, length) ?: return null
+        if (range.first < 0 || range.last >= length || range.isEmpty()) return null
+        return payload(range.first, range.last - range.first + 1)
+    }
     val webp = matches(0, "RIFF".toByteArray()) && matches(8, "WEBP".toByteArray())
     if (!webp && buffer.getInt(0) != 0x89504e47.toInt()) return payload(0, length)
     if (webp) buffer.order(ByteOrder.LITTLE_ENDIAN)
@@ -70,4 +78,55 @@ internal fun InputStream.exifSegment(size: Long): ByteArray? {
         i += 8 + n + if (webp) n % 2 else 4
     }
     return null
+}
+
+internal data class PhotoFields(val date: String?, val orientation: Int) {
+    val isFlipped get() = orientation in setOf(2, 4, 5, 7)
+    val rotationDegrees get() = when (orientation) {
+        3, 4 -> 180
+        6, 7 -> 90
+        5, 8 -> 270
+        else -> 0
+    }
+}
+
+/** Only IFD0 and its EXIF subdirectory are needed. Never allocate from a declared count. */
+internal fun photoFields(segment: ByteArray): PhotoFields? {
+    if (segment.size < 14 || segment.size > METADATA_LIMIT + 6) return null
+    val tiff = ByteBuffer.wrap(segment, 6, segment.size - 6).slice()
+    when (tiff.getInt(0)) {
+        0x49492a00 -> tiff.order(ByteOrder.LITTLE_ENDIAN)
+        0x4d4d002a -> tiff.order(ByteOrder.BIG_ENDIAN)
+        else -> return null
+    }
+    var date: String? = null
+    var original: String? = null
+    var orientation = 1
+    var exif = 0
+    fun short(i: Int) = tiff.getShort(i).toInt() and 65535
+    fun directory(offset: Int, primary: Boolean): Boolean {
+        if (offset !in 8..tiff.limit() - 2) return false
+        val count = short(offset)
+        if (count > (tiff.limit() - offset - 2) / 12) return false
+        for (index in 0 until count) {
+            val pos = offset + 2 + index * 12
+            val tag = short(pos)
+            val type = short(pos + 2)
+            val n = tiff.getInt(pos + 4)
+            val value = tiff.getInt(pos + 8)
+            when (tag) {
+                0x0112 -> if (primary && type == 3 && n == 1) orientation = short(pos + 8)
+                0x8769 -> if (primary && type == 4 && n == 1) exif = value
+                0x0132, 0x9003 -> {
+                    if (type != 2 || n !in 19..20 || value !in 8..tiff.limit() - n) return false
+                    val text = String(segment, 6 + value, 19, Charsets.US_ASCII)
+                    if (tag == 0x9003) original = text else date = text
+                }
+            }
+        }
+        return true
+    }
+    if (!directory(tiff.getInt(4), true)) return null
+    if (exif != 0 && !directory(exif, false)) return null
+    return PhotoFields(original ?: date, orientation)
 }
