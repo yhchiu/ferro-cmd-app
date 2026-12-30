@@ -9,7 +9,7 @@ data class DownloadSpace(val required: Long, val available: Long) {
     val sufficient get() = available > 0 && required <= available
 }
 
-enum class DownloadAction { Download, Refresh, Cancel }
+enum class DownloadAction { Download, Stream, Refresh, Cancel }
 
 fun downloadSize(items: List<Entry>): Long = items.fold(0L) { total, item ->
     if (item.size < 0 || item.size > Long.MAX_VALUE - total) throw StorageError("無法確認下載大小")
@@ -21,16 +21,23 @@ suspend fun checkDownload(
     items: List<Entry>,
     warningMb: Int,
     freeSpace: () -> Long,
+    streamable: Boolean = false,
+    offerChoice: Boolean = false,
     prompt: suspend (DownloadSpace) -> DownloadAction,
-) {
+): DownloadAction {
     val size = downloadSize(items)
     val warn = warningMb == 0 || size > warningMb * MB
+    if (streamable && !warn && !offerChoice) return DownloadAction.Stream
     var confirmed = false
     while (true) {
         val space = DownloadSpace(size, freeSpace())
-        if (space.sufficient && (!warn || confirmed)) return
+        if (space.sufficient && ((!warn && !offerChoice) || confirmed)) return DownloadAction.Download
         when (prompt(space)) {
             DownloadAction.Cancel -> throw CancellationException()
+            DownloadAction.Stream -> {
+                if (!streamable) throw StorageError("無法串流此項目")
+                return DownloadAction.Stream
+            }
             DownloadAction.Refresh -> confirmed = false
             DownloadAction.Download -> {
                 if (!space.sufficient) throw StorageError("本機空間不足，無法下載")

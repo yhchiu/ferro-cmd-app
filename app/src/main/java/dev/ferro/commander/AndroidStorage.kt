@@ -44,7 +44,7 @@ fun Context.requestAccess() {
     }.onFailure { Toast.makeText(this, "請在系統設定中允許管理所有檔案", Toast.LENGTH_LONG).show() }
 }
 
-private fun mime(name: String): String =
+internal fun mime(name: String): String =
     MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.').lowercase())
         ?: "application/octet-stream"
 
@@ -120,16 +120,19 @@ class SharedFiles : ContentProvider() {
         return source.resolve(Location(source.id, parts.last())).takeIf(File::isFile) ?: throw FileNotFoundException()
     }
 
-    override fun getType(uri: Uri) = mime(resolve(uri).name)
+    override fun getType(uri: Uri) = mime(StreamFiles.find(uri)?.entry?.name ?: resolve(uri).name)
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         if (mode != "r") throw FileNotFoundException()
+        StreamFiles.find(uri)?.let { return StreamFiles.open(context!!, it) }
         return ParcelFileDescriptor.open(resolve(uri), ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
                        selectionArgs: Array<out String>?, sortOrder: String?): MatrixCursor {
-        val file = resolve(uri)
-        val values = mapOf(OpenableColumns.DISPLAY_NAME to file.name, OpenableColumns.SIZE to file.length())
+        val remote = StreamFiles.find(uri)?.entry
+        val (name, size) = if (remote != null) remote.name to remote.size
+            else resolve(uri).let { it.name to it.length() }
+        val values = mapOf(OpenableColumns.DISPLAY_NAME to name, OpenableColumns.SIZE to size)
         val columns = projection?.filter { it in values } ?: values.keys.toList()
         return MatrixCursor(columns.toTypedArray()).apply { addRow(columns.map { values[it] }) }
     }

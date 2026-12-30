@@ -162,6 +162,13 @@ import dev.ferro.commander.core.*
                                     close()
                                     vm.sendFiles(entries, false)
                                 }
+                                val source = vm.store[one.at]
+                                if (source !is LocalStorage && source.canSeek(one.at)) {
+                                    Choice(Icons.Rounded.CloudDownload, "下載後開啟") {
+                                        close()
+                                        vm.sendFiles(entries, false, forceCopy = true)
+                                    }
+                                }
                             }
                             if (vm.store[one.at].supportsMove) Choice(Icons.Rounded.DriveFileRenameOutline,
                                 "重新命名") { dialogs.show(Menu.Rename, entries) }

@@ -34,6 +34,7 @@ data class DownloadRequest(
     val files: ExternalFiles,
     val space: DownloadSpace,
     val answer: CompletableDeferred<DownloadAction>,
+    val streamable: Boolean = false,
 )
 data class Work(val title: String, val current: String = "", val bytes: Long = 0)
 data class ConflictRequest(val conflict: Conflict, val answer: CompletableDeferred<Decision>)
@@ -60,9 +61,9 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         prefs.edit { putInt("warningMb", value) }
     }
 
-    private suspend fun askDownload(files: ExternalFiles, space: DownloadSpace): DownloadAction =
+    private suspend fun askDownload(files: ExternalFiles, space: DownloadSpace, streamable: Boolean): DownloadAction =
         withContext(Dispatchers.Main.immediate) {
-            val request = DownloadRequest(files, space, CompletableDeferred())
+            val request = DownloadRequest(files, space, CompletableDeferred(), streamable)
             downloadRequest = request
             try {
                 request.answer.await()
@@ -75,7 +76,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { app.expireExports() }
     }
 
-    fun sendFiles(items: List<Entry>, share: Boolean) {
+    fun sendFiles(items: List<Entry>, share: Boolean, forceCopy: Boolean = false) {
         if (items.isEmpty() || items.any { it.directory }) return
         if (items.all { store[it.at] is LocalStorage }) {
             external.trySend(ExternalFiles(items, share))
@@ -83,14 +84,19 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
         var copies = emptyList<Entry>()
         val warning = warningMb
-        operate("下載檔案", announce = false, success = {
+        val one = items.singleOrNull()
+        val streamable = !share && !forceCopy && one != null && store[one.at].canSeek(one.at)
+        val media = streamable && mime(one!!.name).substringBefore('/') in setOf("audio", "video")
+        operate(if (streamable) "開啟檔案" else "下載檔案", announce = false, success = {
             external.trySend(ExternalFiles(copies, share))
         }) { files, progress ->
             app.expireExports()
-            checkDownload(items, warning, { app.cacheDir.usableSpace }) { space ->
-                askDownload(ExternalFiles(items, share), space)
+            val action = checkDownload(items, warning, { app.cacheDir.usableSpace }, streamable, media) { space ->
+                askDownload(ExternalFiles(items, share), space, streamable)
             }
-            copies = app.stageExports(files, items, progress)
+            copies = if (action == DownloadAction.Stream && one != null) {
+                listOf(StreamFiles.issue(files[one.at], one))
+            } else app.stageExports(files, items, progress)
         }
     }
 
@@ -117,7 +123,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
             store = FileStore(store.sources.filterNot { it.id == server.id } + server)
             samba.update(server.id, server.profile)
             login = null
-            old?.closeAsync()
+            old?.let { StreamFiles.revoke(it); it.closeAsync() }
             navigate(request.destination ?: server.root)
             panes.filter { it !== pane && it.folder.source == server.id }.forEach { load(it) }
         }
@@ -131,6 +137,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                 if (p.folder.source == id) navigate(defaultFolder(index), p)
             }
             store = FileStore(store.sources - server)
+            StreamFiles.revoke(server)
             server.closeAsync()
         }
         if (forget) {
@@ -145,6 +152,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        store.sources.forEach { StreamFiles.revoke(it) }
         sessions.forEach { it.closeAsync() }
     }
 

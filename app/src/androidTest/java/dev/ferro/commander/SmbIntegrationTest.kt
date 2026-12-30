@@ -1,6 +1,7 @@
 package dev.ferro.commander
 
 import androidx.test.platform.app.InstrumentationRegistry
+import android.system.Os
 import dev.ferro.commander.core.*
 import java.io.File
 import java.util.UUID
@@ -86,6 +87,19 @@ class SmbIntegrationTest {
                 files.transfer(listOf(source), root, true)
                 assertNull(local.stat(source))
                 assertEquals(bytes.size.toLong(), server.stat(remote)!!.size)
+                val stream = app.readUri(StreamFiles.issue(server, server.stat(remote)!!))
+                app.contentResolver.openFileDescriptor(stream, "r")!!.use { descriptor ->
+                    assertEquals(bytes.size.toLong(), descriptor.statSize)
+                    val chunk = ByteArray(8192)
+                    for (offset in listOf(1_500_003L, 123L)) {
+                        assertEquals(chunk.size, Os.pread(descriptor.fileDescriptor, chunk, 0, chunk.size, offset))
+                        assertArrayEquals(bytes.copyOfRange(offset.toInt(), offset.toInt() + chunk.size), chunk)
+                    }
+                }
+                StreamFiles.revoke(server)
+                assertThrows(java.io.FileNotFoundException::class.java) {
+                    app.contentResolver.openFileDescriptor(stream, "r")?.close()
+                }
                 server.openReader(remote).use { reader ->
                     assertEquals(bytes.size.toLong(), reader.size)
                     reader.seek(reader.size - 5)

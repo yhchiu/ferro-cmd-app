@@ -61,6 +61,7 @@ import dev.ferro.commander.core.*
         },
         title = { Text(when {
             !allowed -> "本機空間不足"
+            request.streamable -> "選擇開啟方式"
             share -> "下載後分享？"
             else -> "下載後開啟？"
         }) },
@@ -75,12 +76,18 @@ import dev.ferro.commander.core.*
                         SpaceRow("本機剩餘空間", space.available, alert = !allowed)
                     }
                 }
-                if (allowed) {
+                if (request.streamable) {
+                    Text("串流會按需讀取，請保持連線。若其他應用程式無法讀取，可改用下載後開啟。")
+                    Button({ answer.complete(DownloadAction.Stream) }, Modifier.fillMaxWidth()) {
+                        Text("串流開啟")
+                    }
+                }
+                if (allowed && !request.streamable) {
                     Text(if (share) "會先將完整檔案下載到本機快取，再分享唯讀副本。"
                         else "會先將完整檔案下載到本機快取，再用其他應用程式開啟。")
                     Text(if (warningMb == 0) "已設定每次下載前詢問" else "下載警告門檻為 $warningMb MB",
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                } else {
+                } else if (!allowed) {
                     Text("請先釋放本機儲存空間，再重新檢查。", color = colors.error)
                     OutlinedButton({ answer.complete(DownloadAction.Refresh) }, Modifier.fillMaxWidth()) {
                         Text("重新檢查")

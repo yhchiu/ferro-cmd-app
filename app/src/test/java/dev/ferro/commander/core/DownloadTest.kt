@@ -9,6 +9,20 @@ class DownloadTest {
     private val mb = 1024L * 1024L
     private fun item(size: Long) = Entry(Location("test", "movie"), false, size)
 
+    @Test fun seekableFilesCanStreamWithoutSpaceForAFullCopy() = runBlocking {
+        val files = listOf(item(11 * mb))
+        assertEquals(DownloadAction.Stream, checkDownload(files, 100, { 0 }, streamable = true) {
+            error("Small seekable files stream directly")
+        })
+        assertEquals(DownloadAction.Stream, checkDownload(files, 1, { 0 }, streamable = true) {
+            assertFalse(it.sufficient)
+            DownloadAction.Stream
+        })
+        assertEquals(DownloadAction.Download, checkDownload(files, 100, { 12 * mb }, true, true) {
+            DownloadAction.Download
+        })
+    }
+
     @Test fun defaultOnlyPromptsAboveOneHundredMegabytes() = runBlocking {
         assertEquals(100, DEFAULT_WARNING_MB)
         val limit = 100 * mb
