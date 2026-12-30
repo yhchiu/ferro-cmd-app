@@ -93,6 +93,29 @@ class ArchiveStorageTest {
         assertThrows(StorageError::class.java) { archive.read(archive.root.child("large")) }
     }
 
+    @Test fun verifyReadsEveryRecordChecksCrcAndCancelsWithoutExtracting() {
+        val archive = mount(zip("folder/" to byteArrayOf(), "folder/empty" to byteArrayOf(),
+            "a" to ByteArray(160000), "b" to byteArrayOf(7)))
+        var bytes = 0L
+        val names = mutableSetOf<String>()
+        archive.verify { at, count -> bytes += count; names.add(at.name) }
+        assertEquals(setOf("folder", "empty", "a", "b"), names)
+        assertEquals(160001L, bytes)
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            archive.verify { _, n -> if (n > 0) throw java.util.concurrent.CancellationException() }
+        }
+        for (stored in listOf(true, false)) {
+            val data = zip("item" to byteArrayOf(5), stored = stored)
+            val index = (0..data.size - 4).first { data[it] == 80.toByte() && data[it + 1] == 75.toByte() &&
+                data[it + 2] == 1.toByte() && data[it + 3] == 2.toByte() }
+            data[index + 16] = (data[index + 16].toInt() xor 1).toByte()
+            val damaged = mount(data)
+            val error = assertThrows(StorageError::class.java) { damaged.verify { _, _ -> } }
+            assertTrue(error.message!!.contains("CRC"))
+        }
+        assertEquals(listOf(file), disk.list(disk.root).map { it.at })
+    }
+
     @Test fun storedCrcAndTruncationErrorsRollBackCopies() {
         val data = zip("item" to byteArrayOf(1, 2, 3), stored = true)
         data[34] = 9

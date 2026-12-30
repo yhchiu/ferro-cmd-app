@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.*
 import android.os.storage.StorageManager
+import android.widget.Toast
 import android.system.ErrnoException
 import android.system.OsConstants
 import dev.ferro.commander.core.*
@@ -16,7 +17,7 @@ internal object StreamFiles {
     private const val PREFIX = "stream-"
     private val grants = linkedMapOf<String, Grant>()
     private val main = Handler(Looper.getMainLooper())
-    private var descriptors = 0
+    private val descriptors = mutableListOf<Grant>()
 
     class Grant(val source: Storage, val entry: Entry) {
         @Volatile var revoked = false
@@ -41,37 +42,40 @@ internal object StreamFiles {
     }
 
     @Synchronized fun revoke(source: Storage) {
-        grants.values.removeAll { grant ->
-            val matches = grant.source === source || (grant.source as? ArchiveStorage)?.dependsOn(source.id) == true
-            if (matches) grant.revoked = true
-            matches
+        // Open descriptors can outlive the short-lived URI or its place in the grant table.
+        for (grant in descriptors + grants.values) {
+            if (grant.source === source || (grant.source as? ArchiveStorage)?.dependsOn(source.id) == true) {
+                grant.revoked = true
+            }
         }
+        grants.values.removeAll { it.revoked }
     }
 
     fun open(context: Context, grant: Grant): ParcelFileDescriptor {
         synchronized(this) {
-            if (descriptors >= 16 || grant.revoked) throw FileNotFoundException()
-            descriptors++
+            if (descriptors.size >= 16 || grant.revoked) throw FileNotFoundException()
+            descriptors.add(grant)
         }
         val worker = HandlerThread("FerroStream")
         try {
             worker.start()
             return context.getSystemService(StorageManager::class.java).openProxyFileDescriptor(
-                ParcelFileDescriptor.MODE_READ_ONLY, Callback(grant, worker), Handler(worker.looper))
+                ParcelFileDescriptor.MODE_READ_ONLY, Callback(context.applicationContext, grant, worker), Handler(worker.looper))
         } catch (e: Exception) {
-            finished(worker)
+            finished(worker, grant)
             throw FileNotFoundException("無法建立檔案串流")
         }
     }
 
-    @Synchronized private fun finished(worker: HandlerThread) {
-        descriptors--
+    @Synchronized private fun finished(worker: HandlerThread, grant: Grant) {
+        descriptors.remove(grant)
         worker.quitSafely()
     }
 
-    private class Callback(private val grant: Grant, private val worker: HandlerThread) :
+    private class Callback(private val app: Context, private val grant: Grant, private val worker: HandlerThread) :
         ProxyFileDescriptorCallback() {
         private var handle: RangeReader? = null
+        private var reported = false
         override fun onGetSize() = grant.entry.size
 
         override fun onRead(offset: Long, size: Int, data: ByteArray): Int {
@@ -91,14 +95,20 @@ internal object StreamFiles {
                     if (n <= 0) throw FileNotFoundException()
                     total += n
                 }
+                if (grant.revoked) throw FileNotFoundException()
                 return total
             } catch (_: Exception) {
+                if (!reported) {
+                    reported = true
+                    val reason = if (grant.revoked) "串流授權已撤銷" else "檔案串流中斷，請檢查連線與來源後重新開啟"
+                    main.post { Toast.makeText(app, reason, Toast.LENGTH_LONG).show() }
+                }
                 throw ErrnoException("read", OsConstants.EIO)
             }
         }
 
         override fun onRelease() {
-            try { runCatching { handle?.close() } } finally { finished(worker) }
+            try { runCatching { handle?.close() } } finally { finished(worker, grant) }
         }
     }
 }

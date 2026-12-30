@@ -577,6 +577,12 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun verifyZip(item: Entry) {
+        operate("ZIP 完整性驗證") { files, progress ->
+            files.mountArchive(item) { progress(item.at, 0) }.verify(progress)
+        }
+    }
+
     fun unzip(item: Entry, name: String) {
         val folder = item.at.parent ?: return
         operate("解壓縮") { files, progress ->

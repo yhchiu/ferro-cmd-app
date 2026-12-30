@@ -196,6 +196,11 @@ import dev.ferro.commander.core.*
                                     close()
                                     vm.browse(one)
                                 }
+                                if (ArchiveStorage.supports(one)) Choice(Icons.Rounded.Check, "驗證 ZIP 完整性",
+                                    "逐項檢查 CRC，會讀取整包內容，上限 2 GiB") {
+                                    close()
+                                    vm.verifyZip(one)
+                                }
                                 if (!readOnly && one.extension == "zip") Choice(Icons.Rounded.Unarchive, "解壓縮") {
                                     dialogs.show(Menu.Unzip, entries)
                                 }
@@ -277,6 +282,12 @@ import dev.ferro.commander.core.*
                     }
                     Menu.Options -> {
                         val options = vm.pane.options
+                        vm.archive(vm.pane.folder)?.let { archive ->
+                            Choice(Icons.Rounded.Check, "驗證 ZIP 完整性", "逐項檢查 CRC，會讀取整包內容，上限 2 GiB") {
+                                close()
+                                vm.verifyZip(archive.archive)
+                            }
+                        }
                         Choice(Icons.Rounded.Restore, "檢查中斷作業") { close(); vm.inspectRecovery() }
                         if (vm.renameLibrary.canUndo) Choice(Icons.AutoMirrored.Rounded.Undo, "復原批次重新命名") {
                             dialogs.show(Menu.UndoBatch)

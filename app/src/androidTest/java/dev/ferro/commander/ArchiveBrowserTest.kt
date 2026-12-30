@@ -74,6 +74,40 @@ class ArchiveBrowserTest {
         }
     }
 
+    private fun inspectLargeLog() {
+        await("events.log")
+        text("events.log").performClick()
+        await("位元組 0 至 16384（不含） / 5368709120")
+        text("檔尾").performClick()
+        ui.waitUntil(20_000) {
+            ui.onAllNodesWithText("END-OF-LOG", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        text("上一頁").performClick()
+        await("位元組 5368676352 至 5368692736（不含） / 5368709120")
+        repeat(2) {
+            text("切換十六進位").assertIsEnabled().performClick()
+            await("切換文字")
+            text("切換文字").assertIsEnabled().performClick()
+            await("切換十六進位")
+        }
+        icon("關閉分頁檢視").performClick()
+    }
+
+    @Test fun browseSparseLog() {
+        val file = File(File(ui.activity.filesDir, PRIVATE), "events.log")
+        assertTrue(file.createNewFile())
+        try {
+            java.io.RandomAccessFile(file, "rw").use {
+                it.seek((5L shl 30) - 11)
+                it.writeBytes("END-OF-LOG\n")
+            }
+            text("重新整理").performClick()
+            inspectLargeLog()
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun browseRemoteZipPreviewImageAndCancelBulkExtraction() {
         val port = InstrumentationRegistry.getArguments().getString("zipPort")
         assumeTrue(port != null)
@@ -84,6 +118,12 @@ class ArchiveBrowserTest {
         ui.onNodeWithTag("smbShare").performTextReplacement("Public")
         ui.onNodeWithTag("smbGuest").performClick()
         text("連線").performClick()
+        if (InstrumentationRegistry.getArguments().getString("largeZipPort") == port) {
+            await("Big.zip")
+            text("Big.zip").performClick()
+            inspectLargeLog()
+            icon("上一層").performClick()
+        }
         await("Library.zip")
         text("Library.zip").performClick()
         await("Samples")

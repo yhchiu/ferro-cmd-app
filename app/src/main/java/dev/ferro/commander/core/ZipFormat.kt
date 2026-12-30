@@ -182,7 +182,8 @@ private class ZipMember(
                 if (len == 0) return 0
                 val n = source.read(b, off, minOf(len.toLong(), size - count + 1).toInt())
                 if (n < 0) {
-                    valid(count == size && checksum.value == crc)
+                    valid(count == size)
+                    if (checksum.value != crc) throw StorageError("ZIP 項目 CRC 不符，內容可能已損壞")
                     if (inflater != null) valid(inflater.finished() && inflater.bytesRead == packed)
                 } else {
                     count += n

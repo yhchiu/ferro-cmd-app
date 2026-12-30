@@ -37,7 +37,7 @@ class ArchiveStorage private constructor(
     val base: Storage,
     val archive: Entry,
     val depth: Int,
-    records: List<ArchiveMember>,
+    private val records: List<ArchiveMember>,
 ) : Storage {
     override val id = "archive-" + UUID.randomUUID()
     override val label = archive.name
@@ -124,8 +124,27 @@ class ArchiveStorage private constructor(
         return bytes
     }
 
-    private fun <T> open(at: Location, read: (ArchiveMember, RangeReader) -> T): T {
-        val member = members[at] ?: throw StorageError("找不到壓縮檔項目")
+    /** Read every explicit record to EOF, including empty files and directory records. */
+    fun verify(progress: Progress) {
+        extractionSize(listOf(root))
+        val buffer = ByteArray(64 * 1024)
+        for (record in records) {
+            val at = Location(id, record.path)
+            progress(at, 0)
+            open(record) { member, reader -> member.open(reader) }.use { input ->
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    progress(at, count.toLong())
+                }
+            }
+        }
+    }
+
+    private fun <T> open(at: Location, read: (ArchiveMember, RangeReader) -> T): T =
+        open(members[at] ?: throw StorageError("找不到壓縮檔項目"), read)
+
+    private fun <T> open(member: ArchiveMember, read: (ArchiveMember, RangeReader) -> T): T {
         if (base.stat(archive.at) != archive) throw StorageError("壓縮檔已變更，請重新開啟")
         val reader = base.openReader(archive.at)
         try {

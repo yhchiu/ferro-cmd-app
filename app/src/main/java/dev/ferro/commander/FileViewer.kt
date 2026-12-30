@@ -22,7 +22,7 @@ import kotlinx.coroutines.*
 
 @Composable internal fun FileViewer(vm: CommanderModel, item: Entry) {
     val scope = rememberCoroutineScope()
-    val rows = rememberLazyListState()
+    var atBottom by rememberSaveable { mutableStateOf(false) }
     var anchor by rememberSaveable { mutableLongStateOf(0L) }
     var hex by rememberSaveable { mutableStateOf(!item.isText) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -38,7 +38,8 @@ import kotlinx.coroutines.*
         if (task != null) return
         val files = vm.store
         message = ""
-        task = scope.launch {
+        // Register before starting. A fast local read can finish before launch returns.
+        val job = scope.launch(Dispatchers.Main.immediate, start = CoroutineStart.LAZY) {
             try {
                 val result = withContext(Dispatchers.IO) {
                     files[item.at].view(item) { reader ->
@@ -60,11 +61,7 @@ import kotlinx.coroutines.*
                     anchor = result.anchor
                     lastHit = search
                     if (search != null) message = "找到於位元組 $anchor"
-                    rows.scrollToItem(0)
-                    if (tail && result.lines.isNotEmpty()) {
-                        withFrameNanos { }
-                        rows.scrollToItem(result.lines.lastIndex, 100000)
-                    }
+                    atBottom = tail
                 }
             } catch (_: CancellationException) {
                 message = "已取消讀取"
@@ -74,9 +71,11 @@ import kotlinx.coroutines.*
                 task = null
             }
         }
+        task = job
+        job.start()
     }
 
-    LaunchedEffect(item) { load(anchor) }
+    LaunchedEffect(item) { load(anchor, tail = atBottom) }
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "關閉分頁檢視", action = close)
@@ -105,11 +104,19 @@ import kotlinx.coroutines.*
             TextButton({ load(tailOffset(item.size, hex), tail = true) }, enabled = idle) { Text("檔尾") }
         }
         HorizontalDivider()
-        val scroll = rememberScrollState()
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = rows) {
-            if (current != null) items(current.lines.size) { index ->
-                Text(current.lines[index], if (hex) Modifier.horizontalScroll(scroll) else Modifier.fillMaxWidth(),
-                    fontFamily = FontFamily.Monospace, fontSize = 13.sp, softWrap = !hex)
+        // Start at the requested row during layout. Avoid forcing a synchronous remeasure
+        // from the coroutine that has just replaced the page contents.
+        if (current != null) key(anchor, hex, atBottom) {
+            val scroll = rememberScrollState()
+            val rows = rememberLazyListState(
+                initialFirstVisibleItemIndex = if (atBottom) current.lines.lastIndex.coerceAtLeast(0) else 0,
+                initialFirstVisibleItemScrollOffset = if (atBottom) 100000 else 0,
+            )
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = rows) {
+                items(current.lines.size) { index ->
+                    Text(current.lines[index], if (hex) Modifier.horizontalScroll(scroll) else Modifier.fillMaxWidth(),
+                        fontFamily = FontFamily.Monospace, fontSize = 13.sp, softWrap = !hex)
+                }
             }
         }
     }
