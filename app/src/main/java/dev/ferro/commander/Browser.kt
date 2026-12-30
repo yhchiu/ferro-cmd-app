@@ -1,0 +1,193 @@
+package dev.ferro.commander
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.*
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.ferro.commander.core.*
+
+@Composable fun Browser(vm: CommanderModel, index: Int, dialogs: Dialogs) {
+    val p = vm.panes[index]
+    val ctx = LocalContext.current
+    val usePane = { vm.activate(index) }
+    Column(Modifier.fillMaxSize()) {
+        LocationBar(vm, p, usePane)
+        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
+        Row(Modifier.fillMaxWidth().padding(start = 19.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            val count = p.items.size
+            Text(if (p.options.query.isBlank()) "$count 個項目" else "$count 個結果",
+                Modifier.weight(1f), fontSize = 14.sp, color = colors.onSurfaceVariant)
+            Row(Modifier.clickable { usePane(); dialogs.show(Menu.Sort) }.heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(p.options.order.label, fontSize = 14.sp, color = colors.primary, fontWeight = FontWeight.Medium)
+                Icon(if (p.options.descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
+                    "排序", Modifier.padding(start = 3.dp).size(17.dp), tint = colors.primary)
+            }
+            IconAction(if (vm.grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                if (vm.grid) "清單檢視" else "格狀檢視", colors.onSurfaceVariant) { vm.toggleGrid() }
+        }
+        if (p.loading) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        when {
+            p.error != null -> EmptyState(p.error!!, "此位置可能已移除或受到系統保護。", "回到儲存空間") {
+                usePane()
+                vm.navigate(vm.store.sources.find { it.id == p.folder.source }?.root ?: Location(PRIVATE))
+            }
+            p.items.isEmpty() && !p.loading && p.options.query.isNotBlank() ->
+                EmptyState("沒有符合的項目", "請嘗試其他檔名或關鍵字。", "清除搜尋") {
+                    usePane()
+                    vm.update(p.options.copy(query = ""))
+                }
+            p.items.isEmpty() && !p.loading && !vm.hasAccess && p.folder.root ->
+                EmptyState("管理裝置上的檔案", "允許管理所有檔案，即可瀏覽手機和 SD 卡。\n也可直接在私人空間新增或匯入檔案。",
+                    "允許檔案存取") { ctx.requestAccess() }
+            p.items.isEmpty() && !p.loading ->
+                EmptyState("資料夾是空的", "在這裡建立資料夾，或從其他位置加入檔案。", "新增項目") {
+                    usePane()
+                    dialogs.show(Menu.Add)
+                }
+            else -> {
+                val state = rememberLazyGridState()
+                LaunchedEffect(p.folder, p.options, vm.grid) { state.scrollToItem(0) }
+                LazyVerticalGrid(
+                    columns = if (vm.grid) GridCells.Adaptive(106.dp) else GridCells.Fixed(1),
+                    state = state, contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
+                    items(p.items, key = { it.at.path }) { item ->
+                        FileCell(vm, item, item.at in vm.selection && index == vm.active,
+                            if (p.options.query.isNotBlank()) vm.display(item.at.parent!!) else null,
+                            tap = {
+                                usePane()
+                                when {
+                                    vm.selection.isNotEmpty() -> vm.toggle(item.at)
+                                    item.directory -> vm.navigate(item.at)
+                                    else -> ctx.sendFiles(listOf(item), false)
+                                }
+                            }, select = { usePane(); vm.toggle(item.at) },
+                            menu = { usePane(); dialogs.show(Menu.Actions, listOf(item)) })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun LocationBar(vm: CommanderModel, p: Pane, activate: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp).heightIn(min = 54.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        if (p.folder.root) {
+            val capacity = p.capacity
+            Spacer(Modifier.width(14.dp))
+            if (capacity != null && capacity.second > 0) {
+                CircularProgressIndicator(
+                    progress = { 1f - capacity.first.toFloat() / capacity.second },
+                    modifier = Modifier.size(20.dp), strokeWidth = 3.dp, trackColor = colors.outlineVariant
+                )
+                Text("可用 ${bytes(capacity.first)}  /  ${bytes(capacity.second)}", Modifier.weight(1f).padding(start = 10.dp),
+                    color = colors.onSurfaceVariant, fontSize = 13.sp)
+            } else Spacer(Modifier.weight(1f))
+        } else {
+            IconAction(Icons.Rounded.ArrowUpward, "上一層", colors.primary) {
+                activate()
+                vm.navigate(p.folder.parent!!)
+            }
+            val scroll = rememberScrollState()
+            LaunchedEffect(p.folder, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
+            Row(Modifier.weight(1f).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
+                val path = generateSequence(p.folder) { it.parent }.toList().reversed()
+                path.forEach { at ->
+                    if (!at.root) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
+                        Modifier.size(17.dp), tint = colors.onSurfaceVariant)
+                    Text(if (at.root) vm.label(at) else at.name, Modifier.clickable { activate(); vm.navigate(at) }
+                        .padding(horizontal = 4.dp, vertical = 12.dp),
+                        fontSize = 14.sp, color = if (at == p.folder) colors.onSurface else colors.primary,
+                        fontWeight = if (at == p.folder) FontWeight.Bold else FontWeight.Normal)
+                }
+            }
+        }
+        val saved = p.folder in vm.bookmarks
+        IconAction(if (saved) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+            if (saved) "移除書籤" else "加入書籤", if (saved) colors.primary else colors.onSurfaceVariant) {
+            activate()
+            vm.bookmark(p.folder)
+            vm.notify(if (saved) "已移除書籤" else "已加入書籤")
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable private fun FileCell(
+    vm: CommanderModel, item: Entry, selected: Boolean, location: String?,
+    tap: () -> Unit, select: () -> Unit, menu: () -> Unit,
+) {
+    val modifier = Modifier.fillMaxWidth()
+        .background(if (selected) colors.primaryContainer else colors.surface)
+        .combinedClickable(onClick = tap, onLongClick = select)
+    if (vm.grid) {
+        Box(modifier) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                EntryIcon(vm, item, 58.dp, selected)
+                Spacer(Modifier.height(9.dp))
+                Text(item.name, textAlign = TextAlign.Center, fontSize = 14.sp, lineHeight = 18.sp,
+                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton(menu, Modifier.align(Alignment.TopEnd).size(33.dp)) {
+                Icon(Icons.Rounded.MoreVert, "${item.name} 的操作", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+            }
+        }
+    } else {
+        Column(modifier) {
+            Row(Modifier.heightIn(min = 72.dp).padding(start = 12.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(50.dp).clip(CircleShape)
+                    .semantics { contentDescription = "選取 ${item.name}" }
+                    .clickable(onClick = select), Alignment.Center) {
+                    EntryIcon(vm, item, 40.dp, selected)
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 9.dp)) {
+                    Text(item.name, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(3.dp))
+                    val details = if (item.directory) dateText(item.modified) else "${bytes(item.size)}  ·  ${dateText(item.modified)}"
+                    Text(location ?: details, fontSize = 13.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                IconAction(Icons.Rounded.MoreVert, "${item.name} 的操作", colors.onSurfaceVariant, menu)
+            }
+            HorizontalDivider(Modifier.padding(start = 74.dp, end = 16.dp), color = colors.outlineVariant, thickness = .5.dp)
+        }
+    }
+}
+
+@Composable private fun EmptyState(title: String, text: String, action: String, click: () -> Unit) {
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp), Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(128.dp).background(colors.primaryContainer.copy(alpha = .55f), CircleShape),
+                Alignment.Center) { FolderArt(88.dp, papers = true) }
+            Spacer(Modifier.height(24.dp))
+            Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text(text, fontSize = 14.sp, color = colors.onSurfaceVariant, lineHeight = 23.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(22.dp))
+            Button(click, Modifier.heightIn(min = 48.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
+                Text(action, fontSize = 15.sp)
+            }
+        }
+    }
+}

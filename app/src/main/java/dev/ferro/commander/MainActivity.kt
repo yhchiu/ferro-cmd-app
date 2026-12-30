@@ -1,0 +1,213 @@
+package dev.ferro.commander
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.ferro.commander.core.Entry
+
+class MainActivity : ComponentActivity() {
+    private val model by viewModels<CommanderModel>()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Night else Day) {
+                Commander(model)
+            }
+        }
+    }
+    override fun onResume() {
+        super.onResume()
+        model.resume()
+    }
+}
+
+enum class Menu { Places, Bookmarks, History, Add, Folder, File, Rename, Delete, Actions, Properties, Options, Sort }
+
+@Stable class Dialogs {
+    var menu by mutableStateOf<Menu?>(null)
+    var entries by mutableStateOf(emptyList<Entry>())
+    fun show(which: Menu, items: List<Entry> = emptyList()) {
+        entries = items
+        menu = which
+    }
+}
+
+@Composable fun Commander(vm: CommanderModel) {
+    val dialogs = remember { Dialogs() }
+    val messages = remember { SnackbarHostState() }
+    val pane = vm.pane
+    LaunchedEffect(vm) {
+        vm.notices.collect { messages.showSnackbar(it, duration = SnackbarDuration.Short) }
+    }
+    BackHandler(vm.selection.isNotEmpty() || pane.search || !pane.folder.root || vm.clipboard != null) {
+        when {
+            vm.selection.isNotEmpty() -> vm.selection = emptySet()
+            pane.search -> vm.navigate(pane.folder)
+            !pane.folder.root -> vm.navigate(pane.folder.parent!!)
+            else -> vm.clipboard = null
+        }
+    }
+    Scaffold(
+        containerColor = colors.surface,
+        snackbarHost = { SnackbarHost(messages) },
+        topBar = { Column(Modifier.statusBarsPadding()) { TopBar(vm, dialogs) } },
+        bottomBar = { BottomBar(vm, dialogs) },
+    ) { padding ->
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            val wide = maxWidth >= 680.dp
+            Column {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    vm.panes.forEachIndexed { index, p ->
+                        val selected = index == vm.active
+                        val fg = if (selected) colors.onPrimary else colors.onSurfaceVariant
+                        Surface(
+                            onClick = { if (selected) dialogs.show(Menu.Places) else vm.activate(index) },
+                            modifier = Modifier.weight(1f),
+                            color = if (selected) colors.primary else colors.surfaceContainer,
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Surface(shape = RoundedCornerShape(7.dp), color = fg.copy(alpha = .14f)) {
+                                    Box(Modifier.size(27.dp), Alignment.Center) {
+                                        Text(if (index == 0) "A" else "B", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = fg)
+                                    }
+                                }
+                                Text(if (p.folder.root) vm.label(p.folder) else p.folder.name,
+                                    Modifier.weight(1f).padding(horizontal = 8.dp), fontSize = 15.sp,
+                                    color = fg, fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (selected) Icon(Icons.Rounded.KeyboardArrowDown, "切換位置", Modifier.size(18.dp), tint = fg)
+                            }
+                        }
+                    }
+                }
+                if (wide) {
+                    Row {
+                        vm.panes.forEachIndexed { index, _ ->
+                            if (index > 0) VerticalDivider(color = colors.outlineVariant)
+                            Box(Modifier.weight(1f)) { Browser(vm, index, dialogs) }
+                        }
+                    }
+                } else key(vm.active) { Browser(vm, vm.active, dialogs) }
+            }
+        }
+    }
+    FileDialogs(vm, dialogs)
+}
+
+@Composable private fun TopBar(vm: CommanderModel, dialogs: Dialogs) {
+    val p = vm.pane
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        when {
+            vm.selection.isNotEmpty() -> {
+                IconAction(Icons.Rounded.Close, "取消選取") { vm.selection = emptySet() }
+                Text("已選取 ${vm.selection.size} 項", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                IconAction(Icons.Rounded.SelectAll, "全選") {
+                    vm.selection = if (vm.selection.size == p.items.size) emptySet() else p.items.map { it.at }.toSet()
+                }
+                IconAction(Icons.Rounded.MoreVert, "選取操作") { dialogs.show(Menu.Actions, vm.selected) }
+            }
+            p.search -> {
+                val focus = remember { FocusRequester() }
+                val keyboard = LocalFocusManager.current
+                LaunchedEffect(p) { focus.requestFocus() }
+                IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "關閉搜尋") { vm.navigate(p.folder) }
+                TextField(p.options.query, { vm.update(p.options.copy(query = it), debounce = true) },
+                    Modifier.weight(1f).focusRequester(focus), singleLine = true,
+                    placeholder = { Text("搜尋此處及子資料夾") },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { keyboard.clearFocus() }),
+                    colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent))
+                IconAction(Icons.Rounded.Clear, "清除搜尋") { vm.update(p.options.copy(query = "")) }
+            }
+            else -> {
+                Spacer(Modifier.width(11.dp))
+                Image(painterResource(R.drawable.ic_launcher), null, Modifier.size(34.dp))
+                Text("Ferro Commander", Modifier.weight(1f).padding(start = 10.dp), fontSize = 21.sp, letterSpacing = (-.65).sp,
+                    fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconAction(Icons.Rounded.Search, "搜尋") { p.search = true }
+                IconAction(Icons.Rounded.MoreVert, "更多選項") { dialogs.show(Menu.Options) }
+            }
+        }
+    }
+}
+
+@Composable private fun RowScope.Tool(icon: ImageVector, label: String, danger: Boolean = false, click: () -> Unit) {
+    val fg = if (danger) colors.error else colors.onSurface
+    Column(
+        Modifier.weight(1f).clickable(onClick = click).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(icon, null, Modifier.size(23.dp), tint = fg)
+        Text(label, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Composable private fun BottomBar(vm: CommanderModel, dialogs: Dialogs) {
+    val pending = vm.clipboard
+    val context = LocalContext.current
+    Surface(color = colors.surfaceContainerLow) {
+        Column(Modifier.navigationBarsPadding()) {
+            HorizontalDivider(color = colors.outlineVariant)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    vm.selection.isNotEmpty() -> {
+                        val entries = vm.selected
+                        Tool(Icons.Rounded.ContentCopy, "複製") { vm.prepare(entries, false) }
+                        Tool(Icons.AutoMirrored.Rounded.DriveFileMove, "移動") { vm.prepare(entries, true) }
+                        if (entries.size == 1 && vm.store[entries.first().at].supportsMove) Tool(Icons.Rounded.DriveFileRenameOutline, "重新命名") { dialogs.show(Menu.Rename, entries) }
+                        else if (entries.none { it.directory }) Tool(Icons.Rounded.Share, "分享") { context.sendFiles(entries, true) }
+                        Tool(Icons.Rounded.DeleteOutline, "刪除", true) { dialogs.show(Menu.Delete, entries) }
+                        Tool(Icons.Rounded.MoreHoriz, "更多") { dialogs.show(Menu.Actions, entries) }
+                    }
+                    pending != null -> {
+                        IconAction(Icons.Rounded.Close, "取消貼上") { vm.clipboard = null }
+                        Text((if (pending.move) "移動" else "複製") + " ${pending.entries.size} 項",
+                            Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                        IconAction(Icons.Rounded.CreateNewFolder, "新增資料夾") { dialogs.show(Menu.Folder) }
+                        Button(onClick = { vm.paste() }, enabled = vm.pane.error == null,
+                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 6.dp)) { Text("貼到這裡") }
+                    }
+                    else -> {
+                        Tool(Icons.Rounded.Dns, "位置") { dialogs.show(Menu.Places) }
+                        Tool(Icons.Rounded.StarOutline, "書籤") { dialogs.show(Menu.Bookmarks) }
+                        Tool(Icons.Rounded.History, "歷程") { dialogs.show(Menu.History) }
+                        Tool(Icons.Rounded.Refresh, "重新整理") { vm.refresh() }
+                        FilledIconButton({ dialogs.show(Menu.Add) }, Modifier.padding(horizontal = 10.dp).size(52.dp),
+                            shape = RoundedCornerShape(17.dp)) { Icon(Icons.Rounded.Add, "新增", Modifier.size(28.dp)) }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,59 @@
+package dev.ferro.commander
+
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+class BrowserTest {
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+
+    private fun text(label: String) = ui.onNodeWithText(label)
+    private fun icon(label: String) = ui.onNodeWithContentDescription(label)
+    private fun waitFor(label: String) {
+        ui.waitUntil(10_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun createSelectCopyAcrossPanesAndConfirmDelete() {
+        val root = File(ui.activity.filesDir, PRIVATE)
+        val output = File(root, "out")
+        val input = File(root, "note.txt")
+        assertFalse(input.exists())
+        assertFalse(output.exists())
+        try {
+            icon("新增").performClick()
+            text("新增資料夾").performClick()
+            ui.onNode(hasSetTextAction()).performTextInput("out")
+            text("確定").performClick()
+            waitFor("out")
+            icon("新增").performClick()
+            text("新增檔案").performClick()
+            ui.onNode(hasSetTextAction()).performTextInput("note.txt")
+            text("確定").performClick()
+            waitFor("note.txt")
+            icon("選取 note.txt").performClick()
+            text("複製").performClick()
+            waitFor("out")
+            text("out").performClick()
+            icon("上一層").assertExists()
+            text("貼到這裡").performClick()
+            waitFor("note.txt")
+            assertTrue(File(output, "note.txt").isFile)
+            icon("選取 note.txt").performClick()
+            text("刪除").performClick()
+            text("取消").performClick()
+            assertTrue(File(output, "note.txt").isFile)
+            text("刪除").performClick()
+            ui.onNode(hasText("永久刪除") and hasClickAction()).performClick()
+            ui.waitUntil(5000) { !File(output, "note.txt").exists() }
+            assertTrue(input.isFile)
+            icon("上一層").performClick()
+        } finally {
+            input.delete()
+            File(output, "note.txt").delete()
+            output.delete()
+        }
+    }
+}

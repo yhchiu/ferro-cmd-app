@@ -1,0 +1,213 @@
+package dev.ferro.commander
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.*
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.ferro.commander.core.*
+
+@Composable private fun Choice(
+    icon: ImageVector, title: String, detail: String? = null, danger: Boolean = false, onClick: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 55.dp)
+        .padding(horizontal = 24.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = if (danger) colors.error else colors.primary)
+        Column(Modifier.weight(1f).padding(start = 18.dp)) {
+            Text(title, color = if (danger) colors.error else colors.onSurface, fontSize = 16.sp)
+            if (detail != null) Text(detail, color = colors.onSurfaceVariant, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable fun FileDialogs(vm: CommanderModel, dialogs: Dialogs) {
+    val ctx = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
+    vm.work?.let { job ->
+        AlertDialog(onDismissRequest = {}, title = { Text("正在${job.title}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    Text(job.current, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (job.bytes > 0) Text(bytes(job.bytes))
+                }
+            }, confirmButton = { TextButton(vm::cancel) { Text("取消") } })
+    }
+
+    val menu = dialogs.menu ?: return
+    val entries = dialogs.entries
+    val one = entries.singleOrNull()
+    val close = { dialogs.menu = null }
+    val go = { at: Location -> close(); vm.navigate(at) }
+    val title = when (menu) {
+        Menu.Places -> "儲存位置"
+        Menu.History -> "瀏覽歷程"
+        Menu.Bookmarks -> "書籤"
+        Menu.Options -> "更多選項"
+        Menu.Add -> "新增項目"
+        Menu.Folder -> "新增資料夾"
+        Menu.File -> "新增檔案"
+        Menu.Rename -> "重新命名"
+        Menu.Delete -> "永久刪除"
+        Menu.Sort -> "排序方式"
+        Menu.Properties -> "詳細資訊"
+        Menu.Actions -> one?.name ?: "已選取 ${entries.size} 項"
+    }
+    when (menu) {
+        Menu.Folder, Menu.File, Menu.Rename -> NameDialog(title, one?.name ?: "", close) { value ->
+            close()
+            if (one != null) vm.rename(one, value) else vm.create(value, menu == Menu.Folder)
+        }
+        Menu.Delete -> AlertDialog(onDismissRequest = close, title = { Text(title) },
+            text = {
+                val name = one?.let { "「${it.name}」" } ?: "這 ${entries.size} 個項目"
+                Text("確定刪除$name？資料夾內的所有檔案也會一併刪除，這項操作無法復原。")
+            },
+            confirmButton = { TextButton({ close(); vm.delete(entries) }) { Text("永久刪除", color = colors.error) } },
+            dismissButton = { TextButton(close) { Text("取消") } })
+        Menu.Properties -> if (one != null) AlertDialog(onDismissRequest = close, title = { Text(title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EntryIcon(vm, one, 48.dp)
+                    Text(one.name, fontWeight = FontWeight.Bold)
+                    Text(vm.display(one.at))
+                    Text(if (one.directory) "資料夾" else "${bytes(one.size)}  ·  ${one.size} 位元組")
+                    Text("修改時間  ${dateText(one.modified)}")
+                }
+            }, confirmButton = { TextButton(close) { Text("關閉") } })
+        else -> ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = colors.surface) {
+            Text(title, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp), maxLines = 2,
+                overflow = TextOverflow.Ellipsis, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
+                when (menu) {
+                    Menu.Add -> {
+                        Choice(Icons.Rounded.CreateNewFolder, "新增資料夾") { dialogs.show(Menu.Folder) }
+                        Choice(Icons.AutoMirrored.Rounded.NoteAdd, "新增檔案") { dialogs.show(Menu.File) }
+                        Choice(Icons.Rounded.FileDownload, "匯入檔案", "從系統檔案選擇器複製到目前位置") {
+                            close()
+                            picker.launch(arrayOf("*/*"))
+                        }
+                    }
+                    Menu.Actions -> {
+                        Choice(Icons.Rounded.ContentCopy, "複製到另一個窗格") { close(); vm.prepare(entries, false) }
+                        Choice(Icons.AutoMirrored.Rounded.DriveFileMove, "移動到另一個窗格") { close(); vm.prepare(entries, true) }
+                        if (one != null) {
+                            if (vm.store[one.at].supportsMove) Choice(Icons.Rounded.DriveFileRenameOutline,
+                                "重新命名") { dialogs.show(Menu.Rename, entries) }
+                            if (one.directory) Choice(Icons.Rounded.StarOutline,
+                                if (one.at in vm.bookmarks) "移除書籤" else "加入書籤") { close(); vm.bookmark(one.at) }
+                            Choice(Icons.Rounded.Info, "詳細資訊") { dialogs.show(Menu.Properties, entries) }
+                        }
+                        if (entries.none { it.directory }) Choice(Icons.Rounded.Share, "分享") {
+                            close()
+                            ctx.sendFiles(entries, true)
+                        }
+                        Choice(Icons.Rounded.DeleteOutline, "刪除", danger = true) { dialogs.show(Menu.Delete, entries) }
+                    }
+                    Menu.Places -> {
+                        vm.store.sources.forEach { source ->
+                            val icon = when (source.id) {
+                                PRIVATE -> Icons.Rounded.Lock
+                                INTERNAL -> Icons.Rounded.PhoneAndroid
+                                else -> Icons.Rounded.SdCard
+                            }
+                            val hint = if (source.id == PRIVATE) "移除應用程式時會一併刪除" else null
+                            Choice(icon, source.label, hint) { go(source.root) }
+                        }
+                        if (!vm.hasAccess) Choice(Icons.Rounded.PhoneAndroid, "允許檔案存取") { close(); ctx.requestAccess() }
+                        else {
+                            HorizontalDivider(color = colors.outlineVariant)
+                            listOf(
+                                Triple("Download", "下載", Icons.Rounded.Download),
+                                Triple("Documents", "文件", Icons.Rounded.Description),
+                                Triple("DCIM", "相機", Icons.Rounded.PhotoCamera),
+                                Triple("Pictures", "圖片", Icons.Rounded.Image),
+                                Triple("Music", "音樂", Icons.Rounded.MusicNote),
+                                Triple("Movies", "影片", Icons.Rounded.Movie),
+                            ).forEach { (dir, label, quick) ->
+                                Choice(quick, label) { go(Location(INTERNAL, dir)) }
+                            }
+                        }
+                    }
+                    Menu.Bookmarks, Menu.History -> {
+                        val bookmarks = menu == Menu.Bookmarks
+                        val paths = if (bookmarks) vm.bookmarks else vm.pane.history
+                        if (paths.isEmpty()) Text(if (bookmarks) "點選路徑旁的星號，即可加入書籤。" else "這個窗格尚無瀏覽歷程。",
+                            Modifier.padding(horizontal = 24.dp, vertical = 20.dp))
+                        paths.forEach { at ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    Choice(if (bookmarks) Icons.Rounded.Star else Icons.Rounded.History,
+                                        at.name.ifEmpty { vm.label(at) }, if (at.root) null else vm.display(at)) { go(at) }
+                                }
+                                if (bookmarks) IconAction(Icons.Rounded.Close, "移除書籤") { vm.bookmark(at) }
+                            }
+                        }
+                    }
+                    Menu.Options -> {
+                        val options = vm.pane.options
+                        Choice(Icons.Rounded.Visibility, if (options.hidden) "隱藏點開頭的檔案" else "顯示隱藏檔案") {
+                            close()
+                            vm.update(options.copy(hidden = !options.hidden))
+                        }
+                        Choice(Icons.Rounded.SelectAll, "全選") { close(); vm.selection = vm.pane.items.map { it.at }.toSet() }
+                        Choice(Icons.AutoMirrored.Rounded.CompareArrows, "在另一個窗格開啟目前位置") {
+                            close()
+                            vm.navigate(vm.pane.folder, vm.panes[1 - vm.active])
+                        }
+                        Choice(Icons.Rounded.AdminPanelSettings, "管理檔案存取權限") { close(); ctx.requestAccess() }
+                    }
+                    Menu.Sort -> {
+                        val options = vm.pane.options
+                        Order.entries.forEach { order ->
+                            Choice(if (options.order == order) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                order.label) { close(); vm.update(options.copy(order = order)) }
+                        }
+                        HorizontalDivider(color = colors.outlineVariant)
+                        Choice(Icons.Rounded.ArrowUpward, "遞增", if (!options.descending) "目前使用" else null) {
+                            close(); vm.update(options.copy(descending = false))
+                        }
+                        Choice(Icons.Rounded.ArrowDownward, "遞減", if (options.descending) "目前使用" else null) {
+                            close(); vm.update(options.copy(descending = true))
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+}
+
+@Composable fun NameDialog(title: String, initial: String, close: () -> Unit, confirm: (String) -> Unit) {
+    var name by rememberSaveable { mutableStateOf(initial) }
+    val focus = remember { FocusRequester() }
+    val valid = runCatching { Location("check").child(name) }.isSuccess
+    AlertDialog(onDismissRequest = close, title = { Text(title) },
+        text = {
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("名稱") },
+                singleLine = true, isError = name.isNotEmpty() && !valid,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (valid) confirm(name) }))
+        }, confirmButton = { TextButton({ confirm(name) }, enabled = valid) { Text("確定") } },
+        dismissButton = { TextButton(close) { Text("取消") } })
+}
