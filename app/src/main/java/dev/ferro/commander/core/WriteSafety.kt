@@ -14,25 +14,15 @@ internal fun Storage.requireSpace(bytes: Long) {
     }
 }
 
-/** Subtract bytes in flight between filesystem queries, including unknown-length output. */
+/** Callers buffer small writes. Recheck even short transfers before every flush. */
 internal class CheckedOutput(stream: OutputStream, private val disk: LocalStorage) : FilterOutputStream(stream) {
-    private var allowance = 0L
-    private fun checkWrite(n: Int) {
-        if (n > allowance) {
-            val available = writableBytes(disk.freeBytes())
-            if (n > available) throw StorageError("本機空間不足，已停止寫入")
-            allowance = minOf(available, 1024L * 1024)
-        }
-        allowance -= n
-    }
-
     override fun write(b: Int) {
-        checkWrite(1)
+        disk.requireSpace(1)
         out.write(b)
     }
 
     override fun write(b: ByteArray, off: Int, len: Int) {
-        checkWrite(len)
+        disk.requireSpace(len.toLong())
         out.write(b, off, len)
     }
 }

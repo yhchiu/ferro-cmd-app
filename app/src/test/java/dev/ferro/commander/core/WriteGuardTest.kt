@@ -35,13 +35,46 @@ class WriteGuardTest {
         free = LOCAL_RESERVE + 4L * 1024 * 1024
         var moved = 0L
         assertThrows(StorageError::class.java) {
-            files.importFile(out, ByteArrayInputStream(ByteArray(2 * 1024 * 1024))) { _, n ->
+            files.importFile(out, ByteArrayInputStream(ByteArray(128 * 1024))) { _, n ->
                 moved += n
                 if (moved > 65536) free = LOCAL_RESERVE
             }
         }
-        assertTrue(moved in 65537..1200000)
+        assertEquals(131072L, moved)
         assertTrue(dest.list(dest.root).isEmpty())
+    }
+
+    @Test fun importsCheckTheWholeBatchAndRejectTruncatedOrOverlongProviders() {
+        val batch = TransferBatch(files, { Decision.Replace })
+        val items = listOf("a", "b").map { Entry(Location("import", it), false, 60) }
+        assertThrows(StorageError::class.java) {
+            runBlocking { batch.importFiles(items, dest.root) { error("must not open") } }
+        }
+        val out = dest.root.child("a")
+        dest.resolve(out).writeText("original")
+        for (n in listOf(59, 61)) {
+            assertThrows(StorageError::class.java) {
+                runBlocking { batch.importFiles(items.take(1), dest.root) { ByteArray(n).inputStream() } }
+            }
+            assertEquals("original", dest.resolve(out).readText())
+            assertEquals(1, dest.list(dest.root).size)
+            assertTrue(journal.pending(files).isEmpty())
+        }
+        runBlocking { batch.importFiles(listOf(items.first().copy(size = -1)), dest.root) { "ok".byteInputStream() } }
+        assertEquals("ok", dest.resolve(out).readText())
+    }
+
+    @Test fun mergedMoveChecksAllChildrenBeforeMovingAny() {
+        val folder = source.root.child("merge")
+        val out = dest.root.child("merge")
+        source.mkdir(folder)
+        dest.mkdir(out)
+        for (name in listOf("a", "b")) source.resolve(folder.child(name)).writeBytes(ByteArray(60))
+        assertThrows(StorageError::class.java) {
+            runBlocking { TransferBatch(files, { Decision.Replace }).transfer(listOf(folder), dest.root, true) }
+        }
+        assertTrue(dest.list(out).isEmpty())
+        assertEquals(2, source.list(folder).size)
     }
 
     @Test fun recoveryNeverDeletesAnOriginalOrOverwritesAConflict() {

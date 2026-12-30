@@ -38,6 +38,19 @@ class ArchiveStorageTest {
         return ArchiveStorage.mount(disk, disk.stat(file)!!)
     }
 
+    @Test fun syntheticRootDoesNotReduceExtractionLimits() {
+        val entries = Array(MAX_ENTRIES) { "d$it/" to byteArrayOf() }
+        val archive = mount(zip(*entries))
+        val files = FileStore(listOf(disk, archive))
+        assertEquals(MAX_ENTRIES + 1, files.tree(archive.stat(archive.root)!!) { _, _ -> }.size)
+        val path = List(MAX_DEPTH) { "x" }.joinToString("/")
+        val deep = mount(zip(path to byteArrayOf(42)))
+        files.extract(deep, disk.root.child("out")) { _, _ -> }
+        assertTrue(temp.root.resolve("out/$path").exists())
+        assertThrows(StorageError::class.java) { mount(zip("$path/x" to byteArrayOf())) }
+        assertThrows(StorageError::class.java) { mount(zip(*entries, "oneMore/" to byteArrayOf())) }
+    }
+
     @Test fun implicitFoldersSearchAndSelectiveCopy() {
         val archive = mount(zip("資料/b.txt" to "text".toByteArray(), "empty/" to byteArrayOf(),
             "資料/a.txt" to "other".toByteArray()))

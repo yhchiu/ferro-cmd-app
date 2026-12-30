@@ -472,8 +472,10 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         val resolver = app.contentResolver
         operate("匯入", announce = false) { files, progress ->
             val batch = TransferBatch(files, ::ask, progress)
-            for (uri in uris) {
-                val source = resolver.query(uri, null, null, null, null)?.use { cursor ->
+            val budget = ListingBudget()
+            val items = uris.map { uri ->
+                progress(parent, 0)
+                resolver.query(uri, null, null, null, null)?.use { cursor ->
                     if (!cursor.moveToFirst()) return@use null
                     fun number(column: String) = cursor.getColumnIndex(column)
                         .takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getLong)
@@ -481,11 +483,10 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                         ?: return@use null
                     Entry(Location("import").child(name), false, number(OpenableColumns.SIZE) ?: -1L,
                         number(DocumentsContract.Document.COLUMN_LAST_MODIFIED) ?: 0L)
-                } ?: throw StorageError("無法取得檔名")
-                batch.write(source, parent.child(source.name)) { target ->
-                    val input = resolver.openInputStream(uri) ?: throw StorageError("無法讀取檔案")
-                    input.use { files.importFile(target, it, progress) }
-                }
+                }?.also { budget.charge(it.at) } ?: throw StorageError("無法取得檔名")
+            }
+            batch.importFiles(items, parent) { index ->
+                resolver.openInputStream(uris[index]) ?: throw StorageError("無法讀取檔案")
             }
             report("匯入", batch)
         }
@@ -538,7 +539,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                 val bytes = content.toByteArray()
                 if (bytes.size > TEXT_LIMIT) throw StorageError("文字編輯器支援 1 MB 以內的檔案")
                 batch.generate(doc.file.parent!!.child(name), listOf(doc.file)) { at ->
-                    files.importFile(at, bytes.inputStream(), progress)
+                    files.importFile(at, bytes.inputStream(), bytes.size.toLong(), progress)
                 }
             }
             saved = batch.skipped == 0

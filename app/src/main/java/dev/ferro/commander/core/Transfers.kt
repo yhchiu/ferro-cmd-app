@@ -119,6 +119,15 @@ class TransferBatch(
         }
     }
 
+    suspend fun importFiles(items: List<Entry>, folder: Location, open: (Int) -> java.io.InputStream) {
+        files[folder].requireSpace(downloadSize(items.filter { it.size >= 0 }))
+        items.forEachIndexed { index, source ->
+            write(source, folder.child(source.name)) { target ->
+                open(index).use { files.importFile(target, it, source.size, progress) }
+            }
+        }
+    }
+
     /** The writer must create an exclusive new file and clean up on write failure. */
     suspend fun write(source: Entry, destination: Location, writer: (Location) -> Unit) {
         val target = choose(source, destination, merge = false) ?: return

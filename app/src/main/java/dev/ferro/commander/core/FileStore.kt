@@ -97,9 +97,11 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
         get(at).move(at, target)
     }
 
-    fun importFile(at: Location, input: InputStream, progress: Progress = { _, _ -> }) {
+    fun importFile(at: Location, input: InputStream, expected: Long = -1, progress: Progress = { _, _ -> }) {
         requireNew(at)
-        writeNew(at) { input.transfer(it) { bytes -> progress(at, bytes) } }
+        writeNew(at, expected.coerceAtLeast(0)) { out ->
+            input.transferChecked(out, expected) { progress(at, it) }
+        }
     }
 
     internal fun writeNew(at: Location, expected: Long = 0, write: (OutputStream) -> Unit) {
@@ -108,6 +110,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
         if (storage is LocalStorage) {
             withOutput(at) { temp ->
                 storage.create(temp).buffered().use(write)
+                storage.requireSpace(0)
                 storage.move(temp, at)
             }
             return
@@ -155,12 +158,11 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
 
     internal fun preflight(items: List<Location>, folder: Location, move: Boolean, progress: Progress) {
         val target = get(folder)
-        if (target !is LocalStorage || items.size < 2) return
+        if (target !is LocalStorage) return
         var total = 0L
         for (item in items) {
             if (move && item.source == folder.source) continue
-            // A collision may be skipped. Check its actual requirement after the choice.
-            if (target.stat(folder.child(item.name)) != null) continue
+            // Budget the complete selection before publishing even the first merged child.
             val entry = get(item).stat(item) ?: throw StorageError("來源已不存在")
             val bytes = downloadSize(tree(entry, progress))
             if (bytes > Long.MAX_VALUE - total) throw StorageError("檔案總量過大")
@@ -217,8 +219,9 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
         val pending = ArrayDeque<Pair<Entry, Int>>()
         val entries = mutableListOf<Entry>()
         val budget = ListingBudget()
-        budget.charge(root.at)
-        pending.add(root to 1)
+        // The synthetic mount point is not an archive member.
+        if (!root.at.root) budget.charge(root.at)
+        pending.add(root to if (root.at.root) 0 else 1)
         while (pending.isNotEmpty()) {
             val (item, depth) = pending.removeFirst()
             progress(item.at, 0)
@@ -241,7 +244,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
         for (item in entries) {
             val relative = item.at.path.removePrefix(source.at.path).removePrefix("/")
             val target = if (relative.isEmpty()) out else out.copy(path = out.path + "/" + relative)
-            budget.charge(target)
+            if (!item.at.root) budget.charge(target)
             progress(item.at, 0)
             if (item.directory) {
                 volume.mkdir(target)
@@ -249,8 +252,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
             } else {
                 get(item.at).read(item.at).use { input ->
                     writeNew(target, item.size) { output ->
-                        val count = input.transfer(output) { progress(item.at, it) }
-                        if (count != item.size) throw StorageError("來源大小已變更")
+                        input.transferChecked(output, item.size) { progress(item.at, it) }
                     }
                     copied.add(Copied(item, target))
                 }
@@ -287,4 +289,16 @@ internal fun InputStream.transfer(output: OutputStream, onChunk: (Long) -> Unit)
         output.write(buffer, 0, count)
         total += count
     }
+}
+
+internal fun InputStream.transferChecked(output: OutputStream, expected: Long, onChunk: (Long) -> Unit) {
+    var remaining = expected
+    transfer(output) { count ->
+        if (expected >= 0) {
+            if (count > remaining) throw StorageError("來源大小已變更")
+            remaining -= count
+        }
+        onChunk(count)
+    }
+    if (remaining > 0) throw StorageError("來源未完整傳輸")
 }

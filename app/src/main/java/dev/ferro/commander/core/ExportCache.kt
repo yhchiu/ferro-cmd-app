@@ -67,11 +67,8 @@ internal class ExportCache(private val root: File, private val limit: Long = MAX
                 val parent = pending.child(index.toString())
                 cache.mkdir(parent)
                 val at = parent.child(entry.name)
-                var remaining = entry.size
                 source.read(entry.at).use { input ->
-                    targets.importFile(at, input) { _, count ->
-                        remaining -= count
-                        if (remaining < 0) throw StorageError("來源大小已變更，請重新選取")
+                    targets.importFile(at, input, entry.size) { _, count ->
                         progress(entry.at, count)
                     }
                 }
