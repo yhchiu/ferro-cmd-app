@@ -95,11 +95,6 @@ internal fun RangeReader.findBytes(from: Long, needle: ByteArray, checkpoint: (L
     return null
 }
 
-internal fun <T> Storage.view(item: Entry, block: (RangeReader) -> T): T {
-    if (!canSeek(item.at)) throw StorageError("無法定位，請先複製或解壓至一般資料夾")
-    if (stat(item.at) != item) throw StorageError("檔案已變更，請重新整理")
-    return openReader(item.at).use {
-        if (it.size != item.size) throw StorageError("檔案長度已變更")
-        block(it)
-    }
-}
+internal fun <T> Storage.view(
+    item: Entry, checkpoint: () -> Unit = {}, block: (RangeReader) -> T,
+): T = checkedRange(item, checkpoint).use(block)

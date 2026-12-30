@@ -72,6 +72,32 @@ class ArchiveStorageTest {
         assertThrows(StorageError::class.java) { archive.read(answer.at) }
     }
 
+    @Test fun nestedPageAndVerifyCanCancelBeforeOpeningTheBaseReader() {
+        val inner = zip("log" to byteArrayOf(42), stored = true)
+        disk.resolve(file).writeBytes(zip("inner.zip" to inner, stored = true))
+        var opened = 0
+        val counted = object : Storage by disk {
+            override fun openReader(file: Location): RangeReader {
+                opened++
+                return disk.openReader(file)
+            }
+        }
+        val outer = ArchiveStorage.mount(counted, counted.stat(file)!!)
+        val nested = ArchiveStorage.mount(outer, outer.list(outer.root).single())
+        val item = nested.list(nested.root).single()
+        var visits = 0
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            nested.view(item, { if (++visits == 3) throw java.util.concurrent.CancellationException() }) { fail() }
+        }
+        assertEquals(2, opened)
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            nested.verify { _, _ -> throw java.util.concurrent.CancellationException() }
+        }
+        assertEquals(2, opened)
+        nested.verify { _, _ -> }
+        assertEquals(3, opened)
+    }
+
     @Test fun storedMembersSupportNestedWindowsUpToDepthLimit() {
         var data = zip("data" to byteArrayOf(1, 2, 3), stored = true)
         repeat(3) { data = zip("next.zip" to data, stored = true) }
@@ -99,7 +125,7 @@ class ArchiveStorageTest {
         var bytes = 0L
         val names = mutableSetOf<String>()
         archive.verify { at, count -> bytes += count; names.add(at.name) }
-        assertEquals(setOf("folder", "empty", "a", "b"), names)
+        assertEquals(setOf(file.name, "folder", "empty", "a", "b"), names)
         assertEquals(160001L, bytes)
         assertThrows(java.util.concurrent.CancellationException::class.java) {
             archive.verify { _, n -> if (n > 0) throw java.util.concurrent.CancellationException() }

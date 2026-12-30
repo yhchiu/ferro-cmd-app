@@ -55,9 +55,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
                                 contentBudget -= entry.size
                                 try {
                                     val source = get(entry.at)
-                                    val text = if (source is FtpStorage) {
-                                        source.searchReader(entry.at, checkpoint).use { decodeText(it, entry.size) }
-                                    } else readText(entry.at)
+                                    val text = source.checkedInput(entry, checkpoint).use { decodeText(it, entry.size) }
                                     text.contains(query, ignoreCase = true)
                                 } catch (_: java.io.IOException) {
                                     skipped++
@@ -254,7 +252,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
                 volume.mkdir(target)
                 copied.add(item)
             } else {
-                get(item.at).read(item.at).use { input ->
+                get(item.at).checkedInput(item) { progress(item.at, 0) }.use { input ->
                     writeNew(target, item.size) { output ->
                         input.transferChecked(output, item.size) { progress(item.at, it) }
                     }

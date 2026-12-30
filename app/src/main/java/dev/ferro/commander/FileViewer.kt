@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -22,6 +23,7 @@ import kotlinx.coroutines.*
 
 @Composable internal fun FileViewer(vm: CommanderModel, item: Entry) {
     val scope = rememberCoroutineScope()
+    var generation by remember { mutableLongStateOf(0) }
     var atBottom by rememberSaveable { mutableStateOf(false) }
     var anchor by rememberSaveable { mutableLongStateOf(0L) }
     var hex by rememberSaveable { mutableStateOf(!item.isText) }
@@ -42,7 +44,7 @@ import kotlinx.coroutines.*
         val job = scope.launch(Dispatchers.Main.immediate, start = CoroutineStart.LAZY) {
             try {
                 val result = withContext(Dispatchers.IO) {
-                    files[item.at].view(item) { reader ->
+                    files[item.at].view(item, { ensureActive() }) { reader ->
                         val start = if (search == null) at else {
                             val from = if (lastHit == search && at < reader.size) at + 1 else at
                             reader.findBytes(from, queryBytes(search, asHex)) { ensureActive() }
@@ -62,6 +64,7 @@ import kotlinx.coroutines.*
                     lastHit = search
                     if (search != null) message = "找到於位元組 $anchor"
                     atBottom = tail
+                    generation++
                 }
             } catch (_: CancellationException) {
                 message = "已取消讀取"
@@ -106,13 +109,13 @@ import kotlinx.coroutines.*
         HorizontalDivider()
         // Start at the requested row during layout. Avoid forcing a synchronous remeasure
         // from the coroutine that has just replaced the page contents.
-        if (current != null) key(anchor, hex, atBottom) {
+        if (current != null) key(generation) {
             val scroll = rememberScrollState()
             val rows = rememberLazyListState(
                 initialFirstVisibleItemIndex = if (atBottom) current.lines.lastIndex.coerceAtLeast(0) else 0,
                 initialFirstVisibleItemScrollOffset = if (atBottom) 100000 else 0,
             )
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = rows) {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("fileRows"), state = rows) {
                 items(current.lines.size) { index ->
                     Text(current.lines[index], if (hex) Modifier.horizontalScroll(scroll) else Modifier.fillMaxWidth(),
                         fontFamily = FontFamily.Monospace, fontSize = 13.sp, softWrap = !hex)

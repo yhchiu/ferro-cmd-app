@@ -38,6 +38,7 @@ class ArchiveAndTextTest {
         val zip = store.mountArchive(disk.stat(archive)!!)
         assertEquals(size, zip.list(zip.root).single().size)
         assertThrows(StorageError::class.java) { zip.extractionSize(listOf(zip.root)) }
+        assertThrows(StorageError::class.java) { zip.verify { _, _ -> fail("unexpected data read") } }
     }
 
     @Test fun denseZerosCompressAndReadBackWithinSafetyLimits() {

@@ -49,7 +49,7 @@ fun FileStore.compress(items: List<Location>, destination: Location, progress: P
                 if (entry.modified > 0) info.time = entry.modified
                 zip.putNextEntry(info)
                 if (!entry.directory) {
-                    get(entry.at).read(entry.at).use { input ->
+                    get(entry.at).checkedInput(entry) { progress(entry.at, 0) }.use { input ->
                         input.transferChecked(zip, entry.size) { progress(entry.at, it) }
                     }
                 }

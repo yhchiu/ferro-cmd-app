@@ -64,6 +64,13 @@ abstract class RangeReader(val size: Long) : InputStream() {
         }
     }
 
+    /** A member decoder may close this cursor without closing the archive verification session. */
+    internal fun borrowed(): RangeReader = object : RangeReader(size) {
+        override fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int) =
+            this@RangeReader.readAt(offset, buffer, start, length)
+        override fun release() = Unit
+    }
+
     private fun checkRange(offset: Long, length: Long) {
         if (offset < 0 || length < 0 || offset > size - length) throw StorageError("讀取範圍超出檔案大小")
     }
@@ -74,4 +81,24 @@ abstract class RangeReader(val size: Long) : InputStream() {
             release()
         }
     }
+}
+
+/** Keep slow FTP parent scans cancellable even through nested archives. */
+internal fun Storage.checkedRange(item: Entry, checkpoint: () -> Unit): RangeReader {
+    checkpoint()
+    if (!canSeek(item.at)) throw StorageError("無法定位，請先複製或解壓至一般資料夾")
+    if (this is FtpStorage) return checkedReader(item, checkpoint)
+    if (stat(item.at) != item) throw StorageError("檔案已變更，請重新整理")
+    val reader = if (this is ArchiveStorage) openReader(item.at, checkpoint) else openReader(item.at)
+    if (reader.size != item.size) {
+        reader.close()
+        throw StorageError("檔案長度已變更")
+    }
+    return reader
+}
+
+internal fun Storage.checkedInput(item: Entry, checkpoint: () -> Unit): InputStream = when (this) {
+    is FtpStorage -> checkedReader(item, checkpoint)
+    is ArchiveStorage -> read(item.at, checkpoint)
+    else -> read(item.at)
 }

@@ -18,12 +18,21 @@ class LargeFileTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app = instrumentation.targetContext
 
-    private fun receive(source: Storage, item: Entry) {
+    private fun receive(source: Storage, item: Entry, interrupt: () -> Unit) {
+        val ready = CountDownLatch(1)
         val done = CountDownLatch(1)
+        var resume: Messenger? = null
         var status = 0
         var result = Bundle()
         val receiver = object : ResultReceiver(Handler(Looper.getMainLooper())) {
             override fun onReceiveResult(resultCode: Int, data: Bundle) {
+                if (resultCode == 2) {
+                    @Suppress("DEPRECATION")
+                    resume = data.getParcelable("resume")
+                    ready.countDown()
+                    return
+                }
+                ready.countDown()
                 result = data
                 status = resultCode
                 done.countDown()
@@ -35,6 +44,10 @@ class LargeFileTest {
             putExtra("reply", receiver)
             flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
         })
+        assertTrue("receiver did not open", ready.await(35, TimeUnit.SECONDS))
+        assertNotNull(resume)
+        interrupt()
+        resume!!.send(Message.obtain())
         assertTrue("receiver did not return", done.await(35, TimeUnit.SECONDS))
         assertEquals(1, status)
         assertNotEquals(android.os.Process.myUid(), result.getInt("uid"))
@@ -53,7 +66,7 @@ class LargeFileTest {
                 it.writeBytes("END-OF-LOG\n")
             }
             val item = disk.stat(file)!!
-            receive(disk, item)
+            receive(disk, item) { StreamFiles.revoke(disk) }
             val uri = app.readUri(StreamFiles.issue(disk, item))
             app.contentResolver.openFileDescriptor(uri, "r")!!.use {
                 assertEquals(1, Os.pread(it.fileDescriptor, ByteArray(1), 0, 1, 0))
@@ -86,17 +99,8 @@ class LargeFileTest {
                 assertTrue(tail.lines.any { it.endsWith("END-OF-LOG") })
                 assertEquals(tail.anchor, reader.page(tail.previous, false).next)
             }
-            receive(archive, item)
+            receive(archive, item) { remote.close() }
             assertEquals(before, app.exportCache.used())
-            val uri = app.readUri(StreamFiles.issue(archive, item))
-            app.contentResolver.openFileDescriptor(uri, "r")!!.use {
-                assertEquals(1, Os.pread(it.fileDescriptor, ByteArray(1), 0, 1, 0))
-                remote.close()
-                val error = assertThrows(ErrnoException::class.java) {
-                    Os.pread(it.fileDescriptor, ByteArray(1), 0, 1, item.size - 1)
-                }
-                assertEquals(OsConstants.EIO, error.errno)
-            }
         } finally {
             StreamFiles.revoke(remote)
             remote.close()

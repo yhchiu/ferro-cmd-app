@@ -82,6 +82,11 @@ class ArchiveBrowserTest {
         ui.waitUntil(20_000) {
             ui.onAllNodesWithText("END-OF-LOG", substring = true).fetchSemanticsNodes().isNotEmpty()
         }
+        ui.onNodeWithTag("fileRows").performScrollToIndex(0)
+        text("檔尾").performClick()
+        ui.waitUntil(20_000) {
+            ui.onAllNodesWithText("END-OF-LOG", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
         text("上一頁").performClick()
         await("位元組 5368676352 至 5368692736（不含） / 5368709120")
         repeat(2) {

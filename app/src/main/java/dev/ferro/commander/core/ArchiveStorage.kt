@@ -89,9 +89,7 @@ class ArchiveStorage private constructor(
                 if (base is RemoteStorage) throw StorageError("伺服器不支援定位讀取，請先將 ZIP 複製到本機")
                 throw StorageError("此項目無法直接定位，請先複製解壓至其他資料夾")
             }
-            if (base.stat(archive.at) != archive) throw StorageError("壓縮檔已變更，請重新整理")
-            val index = base.openReader(archive.at).use { reader ->
-                if (reader.size != archive.size) throw StorageError("壓縮檔已變更")
+            val index = base.checkedRange(archive, checkpoint).use { reader ->
                 format.index(reader, checkpoint)
             }
             return ArchiveStorage(base, archive, depth, index)
@@ -128,27 +126,25 @@ class ArchiveStorage private constructor(
     fun verify(progress: Progress) {
         extractionSize(listOf(root))
         val buffer = ByteArray(64 * 1024)
-        for (record in records) {
-            val at = Location(id, record.path)
-            progress(at, 0)
-            open(record) { member, reader -> member.open(reader) }.use { input ->
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    progress(at, count.toLong())
+        base.checkedRange(archive) { progress(archive.at, 0) }.use { reader ->
+            for (record in records) {
+                val at = Location(id, record.path)
+                progress(at, 0)
+                record.open(reader.borrowed()).use { input ->
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        progress(at, count.toLong())
+                    }
                 }
             }
         }
     }
 
-    private fun <T> open(at: Location, read: (ArchiveMember, RangeReader) -> T): T =
-        open(members[at] ?: throw StorageError("找不到壓縮檔項目"), read)
-
-    private fun <T> open(member: ArchiveMember, read: (ArchiveMember, RangeReader) -> T): T {
-        if (base.stat(archive.at) != archive) throw StorageError("壓縮檔已變更，請重新開啟")
-        val reader = base.openReader(archive.at)
+    private fun <T> open(at: Location, checkpoint: () -> Unit, read: (ArchiveMember, RangeReader) -> T): T {
+        val member = members[at] ?: throw StorageError("找不到壓縮檔項目")
+        val reader = base.checkedRange(archive, checkpoint)
         try {
-            if (reader.size != archive.size) throw StorageError("壓縮檔大小已變更")
             return read(member, reader)
         } catch (e: Throwable) {
             reader.close()
@@ -160,8 +156,12 @@ class ArchiveStorage private constructor(
         members[file]?.checkRead() ?: throw StorageError("找不到壓縮檔項目")
 
     override fun canSeek(file: Location) = members[file]?.seekable == true
-    override fun openReader(file: Location) = open(file) { member, reader -> member.openRange(reader) }
-    override fun read(file: Location) = open(file) { member, reader -> member.open(reader) }
+    override fun openReader(file: Location): RangeReader = openReader(file) {}
+    internal fun openReader(file: Location, checkpoint: () -> Unit) =
+        open(file, checkpoint) { member, reader -> member.openRange(reader) }
+    override fun read(file: Location): InputStream = read(file) {}
+    internal fun read(file: Location, checkpoint: () -> Unit) =
+        open(file, checkpoint) { member, reader -> member.open(reader) }
 
     private fun immutable(): Nothing = throw StorageError("壓縮檔內為唯讀，請複製到其他位置")
     override fun create(file: Location) = immutable()

@@ -67,7 +67,7 @@ internal class ExportCache(private val root: File, private val limit: Long = MAX
                 val parent = pending.child(index.toString())
                 cache.mkdir(parent)
                 val at = parent.child(entry.name)
-                source.read(entry.at).use { input ->
+                source.checkedInput(entry) { progress(entry.at, 0) }.use { input ->
                     targets.importFile(at, input, entry.size) { _, count ->
                         progress(entry.at, count)
                     }

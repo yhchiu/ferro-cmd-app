@@ -179,10 +179,13 @@ class FtpStorage private constructor(
         return reader(file)
     }
 
-    internal fun searchReader(file: Location, checkpoint: () -> Unit): RangeReader = Protocol.FTP.io {
+    internal fun checkedReader(item: Entry, checkpoint: () -> Unit): RangeReader = Protocol.FTP.io {
+        checkpoint()
         val client = login()
         try {
-            reader(file, lookup(file, client, checkpoint))
+            if (lookup(item.at, client, checkpoint) != item) throw StorageError("檔案已變更，請重新整理")
+            checkpoint()
+            reader(item.at, item)
         } finally {
             release(client)
         }
