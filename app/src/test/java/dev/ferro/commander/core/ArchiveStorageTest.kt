@@ -1,0 +1,93 @@
+package dev.ferro.commander.core
+
+import java.io.ByteArrayOutputStream
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class ArchiveStorageTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val disk by lazy { LocalStorage("test", "Disk", temp.root) }
+    private val file by lazy { disk.root.child("demo.zip") }
+
+    private fun zip(vararg entries: Pair<String, ByteArray>, stored: Boolean = false): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { stream ->
+            stream.setComment("中文註解")
+            for ((name, bytes) in entries) {
+                val entry = ZipEntry(name)
+                if (stored) {
+                    entry.method = ZipEntry.STORED
+                    entry.size = bytes.size.toLong()
+                    entry.crc = CRC32().apply { update(bytes) }.value
+                }
+                stream.putNextEntry(entry)
+                stream.write(bytes)
+                stream.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun mount(data: ByteArray): ArchiveStorage {
+        disk.resolve(file).writeBytes(data)
+        return ArchiveStorage.mount(disk, disk.stat(file)!!)
+    }
+
+    @Test fun implicitFoldersSearchAndSelectiveCopy() {
+        val archive = mount(zip("資料/b.txt" to "text".toByteArray(), "empty/" to byteArrayOf(),
+            "資料/a.txt" to "other".toByteArray()))
+        val files = FileStore(listOf(disk, archive))
+        val dir = archive.root.child("資料")
+        assertEquals(2, archive.list(archive.root).size)
+        assertEquals(listOf("a.txt", "b.txt"), files.list(dir, Listing()).map { it.name })
+        val answer = files.list(archive.root, Listing(query = "text", contents = true)).single()
+        assertEquals("b.txt", answer.name)
+        assertFalse(archive.canSeek(answer.at))
+        assertThrows(StorageError::class.java) { files.transfer(listOf(answer.at), disk.root, true) }
+        assertThrows(StorageError::class.java) { files.create(dir.child("new"), false) }
+        files.transfer(listOf(answer.at, archive.root.child("empty")), disk.root, false)
+        assertEquals("text", files.readText(disk.root.child("b.txt")))
+        assertNull(disk.stat(disk.root.child("a.txt")))
+        assertTrue(disk.stat(disk.root.child("empty"))!!.directory)
+        disk.resolve(file).appendText("changed")
+        assertThrows(StorageError::class.java) { archive.read(answer.at) }
+    }
+
+    @Test fun storedMembersSupportNestedWindowsUpToDepthLimit() {
+        var data = zip("data" to byteArrayOf(1, 2, 3), stored = true)
+        repeat(3) { data = zip("next.zip" to data, stored = true) }
+        var current = mount(data)
+        repeat(2) { current = ArchiveStorage.mount(current, current.list(current.root).single()) }
+        assertEquals(3, current.depth)
+        assertTrue(current.dependsOn(disk.id))
+        assertThrows(StorageError::class.java) { ArchiveStorage.mount(current, current.list(current.root).single()) }
+    }
+
+    @Test fun rejectsUnsafePathsCollisionsAndExcessiveExpansion() {
+        val data = byteArrayOf(1)
+        for (name in listOf("/root", "../file", "C:/file", "dir//file", "a/./b", "x/".repeat(65) + "file")) {
+            assertThrows(StorageError::class.java) { mount(zip(name to data)) }
+        }
+        assertThrows(StorageError::class.java) { mount(zip("file/child" to data, "file" to data)) }
+        assertThrows(StorageError::class.java) { mount(zip("file" to data, "file/child" to data)) }
+        val archive = mount(zip("large" to ByteArray(6 * 1024 * 1024)))
+        assertThrows(StorageError::class.java) { archive.read(archive.root.child("large")) }
+    }
+
+    @Test fun storedCrcAndTruncationErrorsRollBackCopies() {
+        val data = zip("item" to byteArrayOf(1, 2, 3), stored = true)
+        data[34] = 9
+        val archive = mount(data)
+        val files = FileStore(listOf(archive, disk))
+        assertThrows(StorageError::class.java) {
+            files.transfer(listOf(archive.root.child("item")), disk.root, false)
+        }
+        assertNull(disk.stat(disk.root.child("item")))
+        assertThrows(StorageError::class.java) { mount(data.copyOf(data.size - 1)) }
+    }
+}

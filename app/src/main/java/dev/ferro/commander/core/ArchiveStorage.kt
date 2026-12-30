@@ -1,0 +1,137 @@
+package dev.ferro.commander.core
+
+import java.io.InputStream
+import java.util.UUID
+
+internal const val MAX_ENTRIES = 10_000
+internal const val MAX_DEPTH = 64
+internal const val MAX_EXTRACTED = 2L * 1024 * 1024 * 1024
+private const val MAX_LAYERS = 3
+
+/** Decoders retain metadata only. Each successful open transfers ownership of the supplied reader. */
+interface ArchiveFormat {
+    val extension: String
+    fun index(reader: RangeReader, checkpoint: () -> Unit): List<ArchiveMember>
+}
+
+interface ArchiveMember {
+    val path: String
+    val directory: Boolean
+    val size: Long
+    val modified: Long
+    val seekable: Boolean
+    fun open(reader: RangeReader): InputStream
+    fun openRange(reader: RangeReader): RangeReader = throw StorageError("此項目需要先解壓縮")
+}
+
+/** A read-only layer on any seekable source, including a stored member of another archive. */
+class ArchiveStorage private constructor(
+    val base: Storage,
+    val archive: Entry,
+    val depth: Int,
+    records: List<ArchiveMember>,
+) : Storage {
+    override val id = "archive-" + UUID.randomUUID()
+    override val label = archive.name
+    override val readOnly = true
+    private val entries = linkedMapOf(root to Entry(root, true, modified = archive.modified))
+    private val members = hashMapOf<Location, ArchiveMember>()
+    private val children: Map<Location?, List<Entry>>
+
+    init {
+        val seen = hashSetOf<Location>()
+        for (member in records) {
+            if (member.path.length > 1024 || ':' in member.path || '\\' in member.path ||
+                member.path.count { it == '/' } >= MAX_DEPTH || member.size < 0) {
+                throw StorageError("壓縮檔路徑不安全或層級過深")
+            }
+            val at = Location(id, member.path)
+            if (at.root || !seen.add(at) || (at in entries && !member.directory)) {
+                throw StorageError("壓縮檔項目重複或路徑衝突")
+            }
+            var parent = at.parent
+            while (parent != null) {
+                val folder = parent
+                val existing = entries[folder]
+                if (existing != null) {
+                    if (!existing.directory) throw StorageError("壓縮檔路徑與檔案衝突")
+                    break
+                }
+                entries[folder] = Entry(folder, true)
+                parent = folder.parent
+            }
+            entries[at] = Entry(at, member.directory, member.size, member.modified)
+            if (!member.directory) members[at] = member
+            if (entries.size - 1 > MAX_ENTRIES) throw StorageError("壓縮檔項目過多")
+        }
+        children = entries.values.groupBy { it.at.parent }
+    }
+
+    companion object {
+        private val formats = listOf<ArchiveFormat>(ZipFormat)
+        fun supports(item: Entry) = !item.directory && formats.any { it.extension == item.extension }
+
+        fun mount(base: Storage, archive: Entry, checkpoint: () -> Unit = {}): ArchiveStorage {
+            val format = formats.firstOrNull { it.extension == archive.extension }
+                ?: throw StorageError("不支援此壓縮格式")
+            val depth = ((base as? ArchiveStorage)?.depth ?: 0) + 1
+            if (depth > MAX_LAYERS) throw StorageError("最多可瀏覽三層巢狀壓縮檔")
+            if (!base.canSeek(archive.at)) throw StorageError("此項目無法直接定位，請先複製解壓至其他資料夾")
+            if (base.stat(archive.at) != archive) throw StorageError("壓縮檔已變更，請重新整理")
+            val index = base.openReader(archive.at).use { reader ->
+                if (reader.size != archive.size) throw StorageError("壓縮檔已變更")
+                format.index(reader, checkpoint)
+            }
+            return ArchiveStorage(base, archive, depth, index)
+        }
+    }
+
+    fun dependsOn(source: String): Boolean = base.id == source || (base as? ArchiveStorage)?.dependsOn(source) == true
+
+    fun backedBy(at: Location): Boolean =
+        (base.id == at.source && base.sameItem(archive.at, at)) || (base as? ArchiveStorage)?.backedBy(at) == true
+
+    override fun stat(path: Location) = entries[path]
+    override fun list(folder: Location): List<Entry> {
+        if (entries[folder]?.directory != true) throw StorageError("找不到壓縮檔內的資料夾")
+        return children[folder].orEmpty()
+    }
+
+    /** Sum disjoint subtrees in one walk, with the same output limit as direct extraction. */
+    fun extractionSize(paths: Collection<Location>, maxBytes: Long = MAX_EXTRACTED): Long {
+        var bytes = 0L
+        fun visit(at: Location) {
+            val entry = entries[at] ?: throw StorageError("找不到壓縮檔項目")
+            if (entry.size > minOf(MAX_EXTRACTED, maxBytes) - bytes) throw StorageError("解壓縮內容超過大小限制")
+            bytes += entry.size
+            if (entry.directory) for (child in list(at)) visit(child.at)
+        }
+        paths.forEach(::visit)
+        return bytes
+    }
+
+    private fun <T> open(at: Location, read: (ArchiveMember, RangeReader) -> T): T {
+        val member = members[at] ?: throw StorageError("找不到壓縮檔項目")
+        if (base.stat(archive.at) != archive) throw StorageError("壓縮檔已變更，請重新開啟")
+        val reader = base.openReader(archive.at)
+        try {
+            if (reader.size != archive.size) throw StorageError("壓縮檔大小已變更")
+            return read(member, reader)
+        } catch (e: Throwable) {
+            reader.close()
+            throw e
+        }
+    }
+
+    override fun canSeek(file: Location) = members[file]?.seekable == true
+    override fun openReader(file: Location) = open(file) { member, reader -> member.openRange(reader) }
+    override fun read(file: Location) = open(file) { member, reader -> member.open(reader) }
+
+    private fun immutable(): Nothing = throw StorageError("壓縮檔內為唯讀，請複製到其他位置")
+    override fun create(file: Location) = immutable()
+    override fun mkdir(folder: Location) = immutable()
+    override fun delete(item: Location) = immutable()
+}
+
+fun FileStore.mountArchive(item: Entry, checkpoint: () -> Unit = {}) =
+    ArchiveStorage.mount(get(item.at), item, checkpoint)

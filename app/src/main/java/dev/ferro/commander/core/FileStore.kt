@@ -94,9 +94,18 @@ class FileStore(val sources: List<Storage>) {
         }
     }
 
+    internal fun validateTransfer(items: List<Location>, folder: Location, move: Boolean) {
+        validateSelection(items)
+        if (get(folder).readOnly) throw StorageError("請選擇可寫入的目的資料夾")
+        if (move && items.any { get(it).readOnly }) throw StorageError("唯讀項目只能複製")
+        for ((id, paths) in items.groupBy { it.source }) {
+            (byId[id] as? ArchiveStorage)?.extractionSize(paths)
+        }
+    }
+
     /** Non-interactive callers require the entire set of target names to be free. */
     fun transfer(items: List<Location>, folder: Location, move: Boolean, progress: Progress = { _, _ -> }) {
-        validateSelection(items)
+        validateTransfer(items, folder, move)
         val targets = items.map { item ->
             if (contains(item, folder)) throw StorageError("目的地不可位於來源資料夾內")
             folder.child(item.name).also { requireNew(it) }

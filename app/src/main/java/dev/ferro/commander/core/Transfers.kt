@@ -29,7 +29,7 @@ class TransferBatch(
         private set
 
     suspend fun transfer(items: List<Location>, folder: Location, move: Boolean) {
-        files.validateSelection(items)
+        files.validateTransfer(items, folder, move)
         if (items.any { files.contains(it, folder) }) throw StorageError("目的地不可位於來源資料夾內")
         sources = items
         for (item in items) {
@@ -52,7 +52,7 @@ class TransferBatch(
             progress(source.at, 0)
             val storage = files[at]
             val existing = storage.stat(at) ?: return Target(at)
-            val protectedPath = sources.any { files.contains(it, at) } ||
+            val protectedPath = sources.any { files.contains(it, at) || (files[it] as? ArchiveStorage)?.backedBy(at) == true } ||
                 (source.at.source == at.source && storage.sameItem(source.at, at))
             if (merge && !protectedPath && existing.directory && source.directory && !files.contains(at, source.at)) {
                 return Target(at, existing)
