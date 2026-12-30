@@ -86,6 +86,15 @@ class SmbIntegrationTest {
                 files.transfer(listOf(source), root, true)
                 assertNull(local.stat(source))
                 assertEquals(bytes.size.toLong(), server.stat(remote)!!.size)
+                server.openReader(remote).use { reader ->
+                    assertEquals(bytes.size.toLong(), reader.size)
+                    reader.seek(reader.size - 5)
+                    assertArrayEquals(bytes.copyOfRange(10, 80010), reader.bytesAt(10, 80000))
+                    assertArrayEquals(bytes.takeLast(5).toByteArray(), reader.readBytes())
+                    assertEquals(-1, reader.read())
+                    reader.seek(3)
+                    assertEquals(bytes[3].toInt() and 255, reader.read())
+                }
                 files.transfer(listOf(root), local.root, false)
                 assertArrayEquals(bytes, File(dir, root.name + "/" + source.name).readBytes())
                 assertThrows(StorageError::class.java) { server.delete(root) }

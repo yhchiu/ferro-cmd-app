@@ -52,6 +52,11 @@ interface Storage {
     val supportsMove: Boolean get() = false
     val supportsReplace: Boolean get() = false
     val ignoreCase: Boolean get() = false
+    val readOnly: Boolean get() = false
+
+    /** Capability checks must not perform I/O. Some containers only allow seeking in stored entries. */
+    fun canSeek(file: Location): Boolean = false
+    fun openReader(file: Location): RangeReader = throw StorageError("此來源不支援按位置讀取")
 
     fun stat(path: Location): Entry?
     fun sameItem(a: Location, b: Location): Boolean = a.source == b.source && a.path.equals(b.path, ignoreCase)

@@ -107,6 +107,26 @@ class SmbStorage private constructor(
         }
     }
 
+    override fun canSeek(file: Location) = file.source == id && !file.root
+
+    override fun openReader(file: Location): RangeReader = smb {
+        val handle = disk.openFile(profile.path(file), setOf(AccessMask.GENERIC_READ),
+            null, SMB2ShareAccess.ALL, FILE_OPEN, null)
+        try {
+            object : RangeReader(handle.fileInformation.standardInformation.endOfFile) {
+                override fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int) = smb {
+                    // Direct SMB READ has no sequential stream read-ahead.
+                    handle.read(buffer, offset, start, minOf(length, 64 * 1024))
+                }
+
+                override fun release() = smb { handle.close() }
+            }
+        } catch (e: Throwable) {
+            handle.close()
+            throw e
+        }
+    }
+
     // Closing an SMBJ stream alone leaves the server handle open.
     override fun read(file: Location): InputStream = smb {
         val handle = disk.openFile(profile.path(file), setOf(AccessMask.GENERIC_READ),

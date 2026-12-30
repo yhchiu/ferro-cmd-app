@@ -1,6 +1,7 @@
 package dev.ferro.commander.core
 
 import java.io.File
+import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
@@ -49,6 +50,24 @@ class LocalStorage(
     }
 
     override fun read(file: Location) = resolve(file).inputStream()
+    override fun canSeek(file: Location) = file.source == id && !file.root
+    override fun openReader(file: Location): RangeReader {
+        val handle = RandomAccessFile(resolve(file), "r")
+        try {
+            return object : RangeReader(handle.length()) {
+                override fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int): Int {
+                    handle.seek(offset)
+                    return handle.read(buffer, start, length)
+                }
+
+                override fun release() = handle.close()
+            }
+        } catch (e: Throwable) {
+            handle.close()
+            throw e
+        }
+    }
+
     override fun create(file: Location) = Files.newOutputStream(writable(file).toPath(), CREATE_NEW)
 
     override fun mkdir(folder: Location) {
