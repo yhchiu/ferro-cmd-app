@@ -6,9 +6,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,6 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ferro.commander.core.Entry
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<CommanderModel>()
@@ -111,11 +117,12 @@ enum class Menu {
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     vm.panes.forEachIndexed { index, p ->
                         val selected = index == vm.active
-                        val fg = if (selected) colors.onPrimary else colors.onSurfaceVariant
+                        val fg by animateColorAsState(if (selected) colors.onPrimary else colors.onSurfaceVariant, label = "paneText")
+                        val bg by animateColorAsState(if (selected) colors.primary else colors.surfaceContainer, label = "paneTab")
                         Surface(
                             onClick = { if (selected) dialogs.show(Menu.Places) else vm.activate(index) },
                             modifier = Modifier.weight(1f),
-                            color = if (selected) colors.primary else colors.surfaceContainer,
+                            color = bg,
                             shape = RoundedCornerShape(14.dp)
                         ) {
                             Row(Modifier.heightIn(min = 52.dp).padding(horizontal = 11.dp),
@@ -143,10 +150,25 @@ enum class Menu {
                     Row {
                         vm.panes.forEachIndexed { index, _ ->
                             if (index > 0) VerticalDivider(color = colors.outlineVariant)
-                            Box(Modifier.weight(1f)) { Browser(vm, index, dialogs, scroll[index]) }
+                            Box(Modifier.weight(1f)) { Browser(vm, index, dialogs, scroll[index], sideBySide = true) }
                         }
                     }
-                } else key(vm.active) { Browser(vm, vm.active, dialogs, scroll[vm.active]) }
+                } else {
+                    val pager = rememberPagerState(initialPage = vm.active) { vm.panes.size }
+                    LaunchedEffect(vm.active, pager) {
+                        if (pager.currentPage != vm.active) {
+                            pager.animateScrollToPage(vm.active, animationSpec = tween(260))
+                        }
+                    }
+                    // A drag can settle on the original page, including during a tab animation.
+                    LaunchedEffect(pager) {
+                        snapshotFlow { if (pager.isScrollInProgress) null else pager.settledPage }
+                            .drop(1).filterNotNull().collect(vm::activate)
+                    }
+                    HorizontalPager(pager, Modifier.fillMaxSize()) { index ->
+                        Browser(vm, index, dialogs, scroll[index], sideBySide = false)
+                    }
+                }
             }
         }
     }

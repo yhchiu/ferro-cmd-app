@@ -17,6 +17,25 @@ class BrowserTest {
         ui.waitUntil(10_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun longPressOpensActionsForTheWholeSelection() {
+        val root = File(ui.activity.filesDir, PRIVATE)
+        val input = listOf(File(root, "one.txt"), File(root, "two.txt"))
+        assertFalse(input.any { it.exists() })
+        try {
+            input.forEach { it.writeText("test") }
+            text("重新整理").performClick()
+            waitFor("one.txt")
+            text("one.txt").performTouchInput { longClick() }
+            text("已選取 1 項").assertExists()
+            text("two.txt").performClick()
+            icon("選取 one.txt").performTouchInput { longClick() }
+            text("複製到另一個窗格").assertExists()
+            ui.onAllNodesWithText("已選取 2 項").assertCountEquals(2)
+        } finally {
+            input.forEach { it.delete() }
+        }
+    }
+
     @Test fun exportListUsesOtherPaneAndPreservesVisibleOrder() {
         val root = File(ui.activity.filesDir, PRIVATE)
         val input = listOf(File(root, "b.txt"), File(root, "a.txt"))

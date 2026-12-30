@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
 import dev.ferro.commander.core.*
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun Browser(vm: CommanderModel, index: Int, dialogs: Dialogs, state: LazyGridState) {
+@Composable fun Browser(vm: CommanderModel, index: Int, dialogs: Dialogs, state: LazyGridState, sideBySide: Boolean) {
     val p = vm.panes[index]
     val usePane = { vm.activate(index) }
     Column(Modifier.fillMaxSize()) {
@@ -56,7 +56,7 @@ import dev.ferro.commander.core.*
         PullToRefreshBox(
             isRefreshing = p.refreshing,
             onRefresh = { vm.pullToRefresh(p) },
-            modifier = Modifier.fillMaxSize().testTag("pane-$index").pointerInput(index) {
+            modifier = Modifier.fillMaxSize().testTag("pane-$index").then(if (sideBySide) Modifier.pointerInput(index) {
                 val threshold = 52.dp.toPx()
                 var distance = 0f
                 detectHorizontalDragGestures(
@@ -67,7 +67,7 @@ import dev.ferro.commander.core.*
                         if (distance >= threshold) vm.activate(0)
                     }
                 )
-            }
+            } else Modifier)
         ) {
             FileListing(vm, index, dialogs, state)
         }
@@ -114,6 +114,11 @@ import dev.ferro.commander.core.*
                                 else -> ctx.sendFiles(listOf(item), false)
                             }
                         }, select = { usePane(); vm.toggle(item.at) },
+                        longPress = {
+                            usePane()
+                            if (vm.selection.isEmpty()) vm.toggle(item.at)
+                            else dialogs.show(Menu.Actions, vm.selected)
+                        },
                         menu = { usePane(); dialogs.show(Menu.Actions, listOf(item)) })
                 }
             }
@@ -167,11 +172,11 @@ import dev.ferro.commander.core.*
 @OptIn(ExperimentalFoundationApi::class)
 @Composable private fun FileCell(
     vm: CommanderModel, item: Entry, selected: Boolean, location: String?,
-    tap: () -> Unit, select: () -> Unit, menu: () -> Unit,
+    tap: () -> Unit, select: () -> Unit, longPress: () -> Unit, menu: () -> Unit,
 ) {
     val modifier = Modifier.fillMaxWidth()
         .background(if (selected) colors.primaryContainer else colors.surface)
-        .combinedClickable(onClick = tap, onLongClick = select)
+        .combinedClickable(onClick = tap, onLongClick = longPress)
     if (vm.grid) {
         Box(modifier) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp),
@@ -191,7 +196,7 @@ import dev.ferro.commander.core.*
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(50.dp).clip(CircleShape)
                     .semantics { contentDescription = "選取 ${item.name}" }
-                    .clickable(onClick = select), Alignment.Center) {
+                    .combinedClickable(onClick = select, onLongClick = longPress), Alignment.Center) {
                     EntryIcon(vm, item, 40.dp, selected)
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 9.dp)) {
