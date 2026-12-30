@@ -42,7 +42,8 @@ class ArchiveStorageTest {
         val entries = Array(MAX_ENTRIES) { "d$it/" to byteArrayOf() }
         val archive = mount(zip(*entries))
         val files = FileStore(listOf(disk, archive))
-        assertEquals(MAX_ENTRIES + 1, files.tree(archive.stat(archive.root)!!) { _, _ -> }.size)
+        files.extract(archive, disk.root.child("all")) { _, _ -> }
+        assertEquals(MAX_ENTRIES, disk.list(disk.root.child("all")).size)
         val path = List(MAX_DEPTH) { "x" }.joinToString("/")
         val deep = mount(zip(path to byteArrayOf(42)))
         files.extract(deep, disk.root.child("out")) { _, _ -> }

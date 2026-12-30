@@ -64,6 +64,40 @@ class WriteGuardTest {
         assertEquals("ok", dest.resolve(out).readText())
     }
 
+    @Test fun skippedConflictsNeedNoSpaceInCopiesOrImports() = runBlocking {
+        val a = source.root.child("a")
+        val b = source.root.child("b")
+        source.resolve(a).writeBytes(ByteArray(101))
+        source.resolve(b).writeBytes(ByteArray(10))
+        val out = dest.root.child("a")
+        dest.resolve(out).writeText("original")
+        TransferBatch(files, { Decision.Skip }).transfer(listOf(a, b), dest.root, false)
+        assertEquals(10, dest.stat(dest.root.child("b"))!!.size)
+        dest.delete(dest.root.child("b"))
+        val items = listOf(source.stat(a)!!, source.stat(b)!!)
+        TransferBatch(files, { Decision.Skip }).importFiles(items, dest.root) { index ->
+            assertEquals(1, index)
+            ByteArray(10).inputStream()
+        }
+        assertEquals("original", dest.resolve(out).readText())
+        assertEquals(10, dest.stat(dest.root.child("b"))!!.size)
+    }
+
+    @Test fun localMovesIncludingReplacementsDoNotCopyData() = runBlocking {
+        val folder = dest.root.child("folder")
+        dest.mkdir(folder)
+        val items = listOf("a", "b").map { dest.root.child(it) }
+        items.forEach { dest.resolve(it).writeBytes(ByteArray(101)) }
+        dest.resolve(folder.child("b")).writeText("old")
+        free = LOCAL_RESERVE
+        TransferBatch(files, { Decision.Replace }) { _, n -> assertEquals(0L, n) }
+            .transfer(items, folder, true)
+        for (item in items) {
+            assertNull(dest.stat(item))
+            assertEquals(101, dest.stat(folder.child(item.name))!!.size)
+        }
+    }
+
     @Test fun mergedMoveChecksAllChildrenBeforeMovingAny() {
         val folder = source.root.child("merge")
         val out = dest.root.child("merge")

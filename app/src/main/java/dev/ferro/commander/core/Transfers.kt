@@ -31,11 +31,31 @@ class TransferBatch(
     suspend fun transfer(items: List<Location>, folder: Location, move: Boolean) {
         files.validateTransfer(items, folder, move)
         if (items.any { files.contains(it, folder) }) throw StorageError("目的地不可位於來源資料夾內")
-        files.preflight(items, folder, move, progress)
+        val plan = (files[folder] as? LocalStorage)?.let { LocalPlan(it) }
         sources = items
         for (item in items) {
             val source = files[item].stat(item) ?: throw StorageError("來源已不存在")
-            send(source, folder.child(item.name), move)
+            send(source, folder.child(item.name), move, plan = plan)
+        }
+        plan?.publish()
+    }
+
+    /** Resolve conflicts before reserving space. Skipped inputs cost nothing. */
+    private class LocalPlan(val volume: LocalStorage) {
+        private val budget = ListingBudget()
+        private var total = 0L
+        private val actions = mutableListOf<suspend () -> Unit>()
+
+        fun add(at: Location, bytes: Long, action: suspend () -> Unit) {
+            budget.charge(at)
+            if (bytes < 0 || bytes > Long.MAX_VALUE - total) throw StorageError("檔案總量過大")
+            total += bytes
+            actions.add(action)
+        }
+
+        suspend fun publish() {
+            if (total > 0) volume.requireSpace(total)
+            actions.forEach { it() }
         }
     }
 
@@ -82,14 +102,14 @@ class TransferBatch(
         }
     }
 
-    private suspend fun send(source: Entry, destination: Location, move: Boolean, merge: Boolean = true, depth: Int = 1) {
+    private suspend fun send(source: Entry, destination: Location, move: Boolean, merge: Boolean = true,
+                             depth: Int = 1, plan: LocalPlan? = null, agreed: Target? = null) {
         if (depth > MAX_DEPTH) throw StorageError("資料夾層級過深")
-        val target = choose(source, destination, merge) ?: return
+        val target = agreed ?: choose(source, destination, merge) ?: return
         val from = files[source.at]
         if (from.stat(source.at) != source) throw StorageError("來源已變更，已停止傳輸")
         when {
-            target.existing == null -> files.transferNew(source.at, target.at, move, progress)
-            source.directory -> {
+            source.directory && target.existing != null -> {
                 val before = skipped
                 val children = buildList {
                     from.scan(source.at) {
@@ -98,12 +118,35 @@ class TransferBatch(
                         add(it)
                     }
                 }
-                for (child in children) send(child, target.at.child(child.name), move, depth = depth + 1)
+                for (child in children) send(child, target.at.child(child.name), move, depth = depth + 1, plan = plan)
                 // Only remove an empty source folder. Skipped and newly added children must survive.
                 if (move && before == skipped) {
-                    progress(source.at, 0)
-                    if (from.list(source.at).isEmpty()) from.delete(source.at)
+                    fun removeEmpty() {
+                        progress(source.at, 0)
+                        if (from.list(source.at).isEmpty()) from.delete(source.at)
+                    }
+                    if (plan == null) removeEmpty() else plan.add(target.at, 0) { removeEmpty() }
                 }
+            }
+            plan != null -> {
+                val bytes = when {
+                    move && from === plan.volume -> 0L
+                    source.directory -> downloadSize(files.tree(source, progress))
+                    else -> source.size
+                }
+                plan.add(target.at, bytes) {
+                    // A preceding import or rename can introduce a new conflict.
+                    send(source, target.at, move, merge, depth, agreed = target.takeIf { it.existing != null })
+                }
+            }
+            target.existing == null -> files.transferNew(source.at, target.at, move, progress)
+            move && from is LocalStorage && from === files[target.at] -> {
+                // A same-volume rename replaces atomically without staging another copy.
+                progress(source.at, 0)
+                if (from.stat(source.at) != source || from.stat(target.at) != target.existing) {
+                    throw StorageError("來源或目的檔案已變更，已停止覆寫")
+                }
+                from.replace(source.at, target.at)
             }
             else -> {
                 replace(target.existing) { temp ->
@@ -120,19 +163,22 @@ class TransferBatch(
     }
 
     suspend fun importFiles(items: List<Entry>, folder: Location, open: (Int) -> java.io.InputStream) {
-        files[folder].requireSpace(downloadSize(items.filter { it.size >= 0 }))
+        val plan = (files[folder] as? LocalStorage)?.let { LocalPlan(it) }
         items.forEachIndexed { index, source ->
-            write(source, folder.child(source.name)) { target ->
-                open(index).use { files.importFile(target, it, source.size, progress) }
+            val target = choose(source, folder.child(source.name), merge = false) ?: return@forEachIndexed
+            val size = source.size.coerceAtLeast(0)
+            suspend fun publish() {
+                val current = if (target.existing != null) target
+                    else choose(source, target.at, merge = false) ?: return
+                files[current.at].requireSpace(size)
+                fun write(at: Location) {
+                    open(index).use { files.importFile(at, it, source.size, progress) }
+                }
+                if (current.existing == null) write(current.at) else replace(current.existing, ::write)
             }
+            if (plan == null) publish() else plan.add(target.at, size) { publish() }
         }
-    }
-
-    /** The writer must create an exclusive new file and clean up on write failure. */
-    suspend fun write(source: Entry, destination: Location, writer: (Location) -> Unit) {
-        val target = choose(source, destination, merge = false) ?: return
-        files[target.at].requireSpace(source.size.coerceAtLeast(0))
-        if (target.existing == null) writer(target.at) else replace(target.existing, writer)
+        plan?.publish()
     }
 
     /** Stage generated output on collision so the dialog can show its actual size. */
