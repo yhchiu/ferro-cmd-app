@@ -1,0 +1,168 @@
+package dev.ferro.commander.core
+
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.ArrayDeque
+
+typealias Progress = (Location, Long) -> Unit
+
+/** One snapshot of all mounted sources. No filesystem handles are held between requests. */
+class FileStore(val sources: List<Storage>) {
+    private val byId = sources.associateBy { it.id }
+    init {
+        require(sources.isNotEmpty() && byId.size == sources.size)
+    }
+
+    operator fun get(at: Location): Storage = byId[at.source] ?: throw StorageError("此位置已離線")
+
+    fun list(folder: Location, options: Listing, checkpoint: () -> Unit = {}): List<Entry> {
+        val queue = ArrayDeque<Location>()
+        queue.add(folder)
+        val result = mutableListOf<Entry>()
+        val query = options.query.trim()
+        while (queue.isNotEmpty()) {
+            checkpoint()
+            val dir = queue.removeFirst()
+            val entries = try {
+                get(dir).list(dir)
+            } catch (e: java.io.IOException) {
+                if (dir == folder) throw e
+                continue // Skip inaccessible subdirectories during recursive searches.
+            }
+            for (entry in entries) {
+                checkpoint()
+                if (!options.hidden && entry.name.startsWith('.')) continue
+                if (query.isNotEmpty() && entry.directory) queue.add(entry.at)
+                if (entry.name.contains(query, ignoreCase = true)) result.add(entry)
+            }
+        }
+        return options.sort(result)
+    }
+
+    internal fun requireNew(at: Location) {
+        if (get(at).stat(at) != null) throw StorageError("「${at.name}」已存在")
+    }
+
+    fun create(at: Location, folder: Boolean) {
+        requireNew(at)
+        if (folder) get(at).mkdir(at) else writeNew(at) {}
+    }
+
+    fun rename(at: Location, name: String) {
+        val target = at.parent?.child(name) ?: throw StorageError("無法重新命名根目錄")
+        if (target == at) return
+        requireNew(target)
+        get(at).move(at, target)
+    }
+
+    fun importFile(at: Location, input: InputStream, progress: Progress = { _, _ -> }) {
+        requireNew(at)
+        writeNew(at) { input.transfer(it) { bytes -> progress(at, bytes) } }
+    }
+
+    internal fun writeNew(at: Location, write: (OutputStream) -> Unit) {
+        val storage = get(at)
+        val stream = storage.create(at)
+        try {
+            stream.buffered().use(write)
+        } catch (e: Exception) {
+            runCatching { storage.delete(at) }
+            throw e
+        }
+    }
+
+    internal fun validateSelection(items: List<Location>) {
+        val paths = items.toSet()
+        if (paths.size != items.size || paths.isEmpty() || paths.any { it.root }) throw StorageError("選取的項目無效")
+        for (item in paths) {
+            var parent = item.parent
+            while (parent != null) {
+                if (parent in paths) throw StorageError("請勿同時選取資料夾與其內容")
+                parent = parent.parent
+            }
+        }
+    }
+
+    fun transfer(items: List<Location>, folder: Location, move: Boolean, progress: Progress = { _, _ -> }) {
+        validateSelection(items)
+        val targets = items.map { item ->
+            if (item.contains(folder)) throw StorageError("目的地不可位於來源資料夾內")
+            folder.child(item.name).also { requireNew(it) }
+        }
+        if (targets.distinct().size != targets.size) throw StorageError("選取的項目中有重複名稱")
+        for ((index, item) in items.withIndex()) {
+            val target = targets[index]
+            progress(item, 0)
+            if (move && item.source == folder.source && get(item).supportsMove) {
+                get(item).move(item, target)
+            } else {
+                val source = get(item).stat(item) ?: throw StorageError("來源已不存在")
+                val copied = mutableListOf<Copied>()
+                try {
+                    copy(source, target, copied, progress)
+                } catch (e: Exception) {
+                    // Only remove destinations created by this operation.
+                    copied.asReversed().forEach { runCatching { get(it.target).delete(it.target) } }
+                    throw e
+                }
+                if (move) {
+                    // Do not recursively delete the source. New or modified files must survive.
+                    for ((record, _) in copied.asReversed()) {
+                        val from = record.at
+                        progress(from, 0)
+                        if (!record.directory && get(from).stat(from) != record) {
+                            throw StorageError("來源已變更，已保留原始檔案")
+                        }
+                        get(from).delete(from)
+                    }
+                }
+            }
+        }
+    }
+
+    private data class Copied(val source: Entry, val target: Location)
+
+    private fun copy(source: Entry, out: Location, copied: MutableList<Copied>, progress: Progress) {
+        progress(source.at, 0)
+        if (source.directory) {
+            get(out).mkdir(out)
+            copied.add(Copied(source, out))
+            for (child in get(source.at).list(source.at)) copy(child, out.child(child.name), copied, progress)
+        } else {
+            get(source.at).read(source.at).use { input ->
+                writeNew(out) { output ->
+                    val count = input.transfer(output) { progress(source.at, it) }
+                    if (count != source.size) throw StorageError("來源大小已變更")
+                }
+                copied.add(Copied(source, out))
+            }
+            if (get(out).stat(out)?.size != source.size) throw StorageError("寫入的檔案大小不符")
+        }
+        if (source.modified > 0) get(out).setModified(out, source.modified)
+    }
+
+    fun delete(items: List<Location>, progress: Progress = { _, _ -> }) {
+        validateSelection(items)
+        for (item in items) remove(item, progress)
+    }
+
+    internal fun remove(item: Location, progress: Progress) {
+        progress(item, 0)
+        if (get(item).stat(item)?.directory == true) {
+            for (child in get(item).list(item)) remove(child.at, progress)
+        }
+        get(item).delete(item)
+    }
+}
+
+internal fun InputStream.transfer(output: OutputStream, onChunk: (Long) -> Unit): Long {
+    val buffer = ByteArray(64 * 1024)
+    var total = 0L
+    while (true) {
+        val count = read(buffer)
+        if (count < 0) return total
+        onChunk(count.toLong())
+        output.write(buffer, 0, count)
+        total += count
+    }
+}
