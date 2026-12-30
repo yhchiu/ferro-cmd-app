@@ -70,10 +70,12 @@ import dev.ferro.commander.core.*
         Menu.Rename -> "重新命名"
         Menu.Delete -> "永久刪除"
         Menu.Sort -> "排序方式"
+        Menu.Select -> "進階選取"
         Menu.Properties -> "詳細資訊"
         Menu.Actions -> one?.name ?: "已選取 ${entries.size} 項"
     }
     when (menu) {
+        Menu.Select -> SelectionDialog(vm, close)
         Menu.Zip -> NameDialog(title, (one?.name ?: "Archive") + ".zip", close) {
             close()
             vm.zip(entries, it)
@@ -190,7 +192,8 @@ import dev.ferro.commander.core.*
                             close()
                             vm.update(options.copy(hidden = !options.hidden))
                         }
-                        Choice(Icons.Rounded.SelectAll, "全選") { close(); vm.selection = vm.pane.items.map { it.at }.toSet() }
+                        Choice(Icons.Rounded.SelectAll, "全選") { close(); vm.toggleAll() }
+                        Choice(Icons.Rounded.FilterAlt, "進階選取") { dialogs.show(Menu.Select) }
                         Choice(Icons.AutoMirrored.Rounded.CompareArrows, "在另一個窗格開啟目前位置") {
                             close()
                             vm.navigate(vm.pane.folder, vm.panes[1 - vm.active])

@@ -17,6 +17,42 @@ class BrowserTest {
         ui.waitUntil(10_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun advancedSelectionIsAvailableByLongPressAndRemembersConditions() {
+        val root = File(ui.activity.filesDir, PRIVATE)
+        val file = File(root, "sample.TXT")
+        val folder = File(root, "samples.txt")
+        assertFalse(file.exists() || folder.exists())
+        try {
+            file.writeText("test")
+            folder.mkdir()
+            text("重新整理").performClick()
+            waitFor(file.name)
+            icon("全選").performTouchInput { longClick() }
+            ui.onNode(hasSetTextAction()).performTextInput("*.txt")
+            text("檔案").performClick()
+            text("符合 1 個項目").assertExists()
+            text("選取").performClick()
+            text("已選取 1 項").assertExists()
+            ui.activityRule.scenario.recreate()
+            icon("進階選取").performClick()
+            icon("選取條件歷程").performClick()
+            text("*.txt").performClick()
+            text("符合 2 個項目").assertExists()
+            text("反向選取").performClick()
+            text("已選取 1 項").assertExists()
+            icon("進階選取").performClick()
+            ui.onNode(hasSetTextAction()).performTextInput("*")
+            text("資料夾").performClick()
+            text("移除選取").performClick()
+            text("已選取 1 項").assertDoesNotExist()
+            icon("全選").performClick()
+            text("已選取 2 項").assertExists()
+        } finally {
+            file.delete()
+            folder.delete()
+        }
+    }
+
     @Test fun swipeRefreshSortAndCancelPasteReturnToSource() {
         val root = File(ui.activity.filesDir, PRIVATE)
         val alpha = File(root, "alpha.txt")

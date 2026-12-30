@@ -32,11 +32,13 @@ import dev.ferro.commander.core.*
     Column(Modifier.fillMaxSize()) {
         LocationBar(vm, p, usePane)
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = colors.outlineVariant)
-        Row(Modifier.fillMaxWidth().padding(start = 19.dp, end = 6.dp),
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
+            SelectionButtons(vm, dialogs, index, toolbar = true)
             val count = p.items.size
             Text(if (p.options.query.isBlank()) "$count 個項目" else "$count 個結果",
-                Modifier.weight(1f), fontSize = 14.sp, color = colors.onSurfaceVariant)
+                Modifier.weight(1f), fontSize = 14.sp, color = colors.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.clickable { usePane(); dialogs.show(Menu.Sort) }.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(p.options.order.label, fontSize = 14.sp, color = colors.primary, fontWeight = FontWeight.Medium)

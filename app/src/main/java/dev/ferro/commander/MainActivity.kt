@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Menu { Places, Bookmarks, History, Add, Folder, File, Rename, Delete, Actions, Properties, Options, Sort, Zip, Unzip }
+enum class Menu { Places, Bookmarks, History, Add, Folder, File, Rename, Delete, Actions, Properties, Options, Sort, Zip, Unzip, Select }
 
 @Stable class Dialogs {
     var menu by mutableStateOf<Menu?>(null)
@@ -157,9 +157,7 @@ enum class Menu { Places, Bookmarks, History, Add, Folder, File, Rename, Delete,
             vm.selection.isNotEmpty() -> {
                 IconAction(Icons.Rounded.Close, "取消選取") { vm.selection = emptySet() }
                 Text("已選取 ${vm.selection.size} 項", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                IconAction(Icons.Rounded.SelectAll, "全選") {
-                    vm.selection = if (vm.selection.size == p.items.size) emptySet() else p.items.map { it.at }.toSet()
-                }
+                SelectionButtons(vm, dialogs, vm.active, toolbar = false)
                 IconAction(Icons.Rounded.MoreVert, "選取操作") { dialogs.show(Menu.Actions, vm.selected) }
             }
             p.search -> {

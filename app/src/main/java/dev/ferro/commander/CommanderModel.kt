@@ -12,6 +12,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import java.io.IOException
+import org.json.JSONArray
 
 class Pane(start: Location, options: Listing) {
     var folder by mutableStateOf(start)
@@ -68,6 +69,10 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         addAll(prefs.getStringSet("bookmarks", emptySet()).orEmpty().mapNotNull(::restore))
     }
     var selection by mutableStateOf(emptySet<Location>())
+    var patterns by mutableStateOf(JSONArray(prefs.getString("patterns", "[]")).let { values ->
+        List(values.length()) { values.getString(it) }
+    })
+        private set
     val selected get() = pane.items.filter { it.at in selection }
     var clipboard by mutableStateOf<Clipboard?>(null)
     var work by mutableStateOf<Work?>(null)
@@ -101,6 +106,17 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     fun toggle(at: Location) {
         selection = if (at in selection) selection - at else selection + at
+    }
+
+    fun toggleAll() {
+        selection = if (selection.size == pane.items.size) emptySet() else pane.items.map { it.at }.toSet()
+    }
+
+    fun applyFilter(pattern: String, matches: Set<Location>, action: SelectionAction) {
+        patterns = recentPatterns(pattern, patterns)
+        prefs.edit { putString("patterns", JSONArray(patterns).toString()) }
+        selection = applySelection(selection, matches, action)
+        if (matches.isEmpty()) notify("沒有符合的項目")
     }
 
     fun navigate(at: Location, p: Pane = pane) {
