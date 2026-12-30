@@ -35,12 +35,12 @@ internal object ZipFormat : ArchiveFormat {
 
     private data class Directory(val count: Long, val offset: Long, val length: Long, val end: Long)
 
-    private fun directory(reader: RangeReader): Directory {
+    private fun directory(reader: RangeReader, checkpoint: () -> Unit): Directory {
         val last = reader.size - 22
-        var footer = reader.bytesAt(last, 22)
+        var footer = reader.bytesAt(last, 22, checkpoint)
         var end = last
         if (footer.u32(0) != 0x06054b50L || footer.u16(20) != 0) {
-            val tail = reader.bytesAt(maxOf(0, last - 65535), minOf(reader.size, 65557L).toInt())
+            val tail = reader.bytesAt(maxOf(0, last - 65535), minOf(reader.size, 65557L).toInt(), checkpoint)
             val i = (tail.size - 22 downTo 0).firstOrNull {
                 tail.u32(it) == 0x06054b50L && it + 22 + tail.u16(it + 20) == tail.size
             } ?: throw StorageError("找不到 ZIP 目錄索引")
@@ -54,21 +54,21 @@ internal object ZipFormat : ArchiveFormat {
         if (count != 65535 && offset != UINT_MAX && length != UINT_MAX) {
             return Directory(count.toLong(), offset, length, end)
         }
-        val locator = reader.bytesAt(end - 20, 20)
+        val locator = reader.bytesAt(end - 20, 20, checkpoint)
         valid(locator.u32(0) == 0x07064b50L && locator.u32(4) == 0L && locator.u32(16) == 1L)
         val position = locator.u64(8)
         valid(position <= end - 76)
-        val zip64 = reader.bytesAt(position, 56)
+        val zip64 = reader.bytesAt(position, 56, checkpoint)
         valid(zip64.u32(0) == 0x06064b50L && zip64.u64(4) >= 44 && zip64.u64(16) == 0L)
         valid(zip64.u64(24) == zip64.u64(32))
         return Directory(zip64.u64(32), zip64.u64(48), zip64.u64(40), position)
     }
 
     override fun index(reader: RangeReader, checkpoint: () -> Unit): List<ArchiveMember> {
-        val dir = directory(reader)
+        val dir = directory(reader, checkpoint)
         if (dir.count > MAX_ENTRIES || dir.length > INDEX_LIMIT) throw StorageError("ZIP 索引過大或項目過多")
         valid(dir.offset <= dir.end - dir.length)
-        val data = reader.bytesAt(dir.offset, dir.length.toInt())
+        val data = reader.bytesAt(dir.offset, dir.length.toInt(), checkpoint)
         val names = ListingBudget()
         var i = 0
         val result = List(dir.count.toInt()) {

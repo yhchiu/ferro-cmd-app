@@ -19,10 +19,10 @@ internal fun tailOffset(size: Long, hex: Boolean): Long {
 }
 
 /** Use identical boundaries on adjacent pages, including split four-byte UTF-8 characters. */
-internal fun RangeReader.page(anchor: Long, hex: Boolean): FilePage {
+internal fun RangeReader.page(anchor: Long, hex: Boolean, checkpoint: () -> Unit = {}): FilePage {
     require(anchor in 0..size)
     val count = minOf(size - anchor, pageBytes(hex).toLong()).toInt()
-    val bytes = bytesAt(anchor, minOf(size - anchor, count + if (hex) 0L else 3L).toInt())
+    val bytes = bytesAt(anchor, minOf(size - anchor, count + if (hex) 0L else 3L).toInt(), checkpoint)
     if (hex) {
         val digits = "0123456789ABCDEF"
         val rows = (0 until count step 8).map { row ->

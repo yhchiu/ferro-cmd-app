@@ -72,6 +72,52 @@ class ArchiveStorageTest {
         assertThrows(StorageError::class.java) { archive.read(answer.at) }
     }
 
+    @Test fun cancelShortIndexReadsAndCloseEachVerificationHandleExactlyOnce() {
+        val data = zip("one" to ByteArray(8), "two" to ByteArray(44), stored = true)
+        disk.resolve(file).writeBytes(data)
+        var opened = 0
+        var closed = 0
+        var indexReads = 0
+        val indexStart = 2 * (30 + 3) + 8 + 44 // Two Stored records with three-byte names.
+        val counted = object : Storage by disk {
+            override fun openReader(file: Location): RangeReader {
+                opened++
+                return object : RangeReader(data.size.toLong()) {
+                    override fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int): Int {
+                        // Local records precede the directory. Return the footer and comment in full.
+                        val pos = offset.toInt()
+                        val n = if (pos in indexStart until data.size - 22) {
+                            indexReads++
+                            minOf(length, 3)
+                        } else length
+                        data.copyInto(buffer, start, pos, pos + n)
+                        return n
+                    }
+                    override fun release() { closed++ }
+                }
+            }
+        }
+        val item = counted.stat(file)!!
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            ArchiveStorage.mount(counted, item) {
+                if (indexReads >= 2) throw java.util.concurrent.CancellationException()
+            }
+        }
+        assertEquals(2, indexReads)
+        assertEquals(1, closed)
+        val archive = ArchiveStorage.mount(counted, item)
+        archive.verify { _, _ -> }
+        assertEquals(3, closed)
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            archive.verify { _, n -> if (n > 0) throw java.util.concurrent.CancellationException() }
+        }
+        assertEquals(4, closed)
+        data[30 + "one".length] = 1
+        assertThrows(StorageError::class.java) { archive.verify { _, _ -> } }
+        assertEquals(5, opened)
+        assertEquals(opened, closed)
+    }
+
     @Test fun nestedPageAndVerifyCanCancelBeforeOpeningTheBaseReader() {
         val inner = zip("log" to byteArrayOf(42), stored = true)
         disk.resolve(file).writeBytes(zip("inner.zip" to inner, stored = true))

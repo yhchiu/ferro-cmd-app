@@ -44,11 +44,14 @@ abstract class RangeReader(val size: Long) : InputStream() {
         return delta
     }
 
-    fun bytesAt(offset: Long, length: Int): ByteArray {
+    fun bytesAt(offset: Long, length: Int, checkpoint: () -> Unit = {}): ByteArray {
         checkRange(offset, length.toLong())
         val data = ByteArray(length)
         var done = 0
-        while (done < length) done += readAt(offset + done, data, done)
+        while (done < length) {
+            checkpoint()
+            done += readAt(offset + done, data, done)
+        }
         return data
     }
 

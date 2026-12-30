@@ -51,7 +51,7 @@ import kotlinx.coroutines.*
                                 ?: return@view null
                         }
                         ensureActive()
-                        reader.page(start, asHex)
+                        reader.page(start, asHex) { ensureActive() }
                     }
                 }
                 if (result == null) {
