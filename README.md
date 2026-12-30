@@ -28,8 +28,11 @@
 ./gradlew assembleDebug
 ./gradlew testDebugUnitTest lintDebug
 ./gradlew connectedDebugAndroidTest
+./gradlew assemblePreview testPreviewUnitTest lintPreview
 ```
 
 開發測試 APK 位於 `app/build/outputs/apk/debug/app-debug.apk`。使用 `adb install -r app/build/outputs/apk/debug/app-debug.apk` 安裝到測試裝置。裝置測試請使用乾淨的手機尺寸模擬器，保持預設未授予所有檔案存取權的狀態，以便驗證私人空間的操作。
+
+預覽版位於 `app/build/outputs/apk/preview/app-preview.apk`，套用與正式版相同的 R8 最佳化和資源縮減，使用建置環境的除錯簽章，適合側載測試。不同環境的除錯金鑰可能不同，若需移除舊版請先匯出私人空間內的資料。正式發行時請另行建置 `assembleRelease` 並使用自己的發行金鑰簽署。
 
 單元測試涵蓋跨來源傳輸、衝突、取消、搜尋、ZIP 邊界與文字儲存。Compose 裝置測試會操作新增、跨窗格貼上、取消與確認刪除，以及文字編輯和 ZIP 往返。
