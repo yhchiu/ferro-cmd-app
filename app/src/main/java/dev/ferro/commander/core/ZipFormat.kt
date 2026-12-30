@@ -123,6 +123,13 @@ internal object ZipFormat : ArchiveFormat {
     }
 }
 
+internal fun checkZipSizes(size: Long, packed: Long) {
+    if (packed < 0 || size > MAX_EXTRACTED || (size > INDEX_LIMIT && packed < size / 1000) ||
+        packed > size + maxOf(1024L * 1024, size / 50)) {
+        throw StorageError("項目大小或壓縮比超過安全限制")
+    }
+}
+
 private class ZipMember(
     override val path: String,
     override val directory: Boolean,
@@ -155,10 +162,7 @@ private class ZipMember(
 
     override fun checkRead() {
         if (method != 0 && method != 8) throw StorageError("不支援此 ZIP 壓縮方式")
-        if (size > MAX_EXTRACTED || (size > INDEX_LIMIT && packed < size / 1000) ||
-            packed > size + maxOf(1024L * 1024, size / 50)) {
-            throw StorageError("項目大小或壓縮比超過安全限制")
-        }
+        checkZipSizes(size, packed)
     }
 
     override fun open(reader: RangeReader): InputStream {

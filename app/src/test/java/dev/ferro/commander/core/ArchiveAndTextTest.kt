@@ -29,6 +29,25 @@ class ArchiveAndTextTest {
         assertThrows(StorageError::class.java) { store.compress(listOf(source), source.child("own.zip")) }
     }
 
+    @Test fun oversizedZipRequiresExplicitExternalModeBeforeWriting() {
+        val size = 5L * 1024 * 1024 * 1024
+        java.io.RandomAccessFile(disk.resolve(text), "rw").use { it.setLength(size) }
+        assertThrows(StorageError::class.java) { store.compress(listOf(text), archive) }
+        assertNull(disk.stat(archive))
+        store.compress(listOf(text), archive, allowExternal = true)
+        val zip = store.mountArchive(disk.stat(archive)!!)
+        assertEquals(size, zip.list(zip.root).single().size)
+        assertThrows(StorageError::class.java) { zip.extractionSize(listOf(zip.root)) }
+    }
+
+    @Test fun denseZerosCompressAndReadBackWithinSafetyLimits() {
+        val size = 6L * 1024 * 1024
+        java.io.RandomAccessFile(disk.resolve(text), "rw").use { it.setLength(size) }
+        store.compress(listOf(text), archive)
+        store.extract(archive, dest)
+        assertEquals(size, disk.stat(dest.child(text.name))!!.size)
+    }
+
     private fun makeArchive(name: String) {
         ZipOutputStream(disk.create(archive)).use {
             it.putNextEntry(ZipEntry("first"))

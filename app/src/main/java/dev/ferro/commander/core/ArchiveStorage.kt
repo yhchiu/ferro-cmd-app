@@ -118,7 +118,7 @@ class ArchiveStorage private constructor(
             val entry = entries[at] ?: throw StorageError("找不到壓縮檔項目")
             if (entry.size > minOf(MAX_EXTRACTED, maxBytes) - bytes) throw StorageError("解壓縮內容超過大小限制")
             bytes += entry.size
-            if (entry.directory) for (child in list(at)) visit(child.at)
+            if (entry.directory) for (child in list(at)) visit(child.at) else checkRead(at)
         }
         paths.forEach(::visit)
         return bytes

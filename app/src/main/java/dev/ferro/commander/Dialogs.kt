@@ -115,9 +115,18 @@ import dev.ferro.commander.core.*
             dismissButton = { TextButton(close) { Text("取消") } })
         Menu.Select -> SelectionDialog(vm, close)
         Menu.ExportList -> FileListDialog(vm, entries, close)
-        Menu.Zip -> NameDialog(title, (one?.name ?: "Archive") + ".zip", close) {
-            close()
-            vm.zip(entries, it)
+        Menu.Zip -> {
+            var external by rememberSaveable { mutableStateOf(false) }
+            NameDialog(title, (one?.name ?: "Archive") + ".zip", close, extra = {
+                Text("內建整包解壓與驗證上限為 2 GiB，最多 10,000 項、64 層。")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(external, { external = it })
+                    Text("允許超過 2 GiB，由其他工具解壓")
+                }
+            }) {
+                close()
+                vm.zip(entries, it, external)
+            }
         }
         Menu.Unzip -> if (one != null) NameDialog(title, one.name.dropLast(4).ifBlank { "Archive" }, close) {
             close()
@@ -165,6 +174,15 @@ import dev.ferro.commander.core.*
                                 close()
                                 vm.batch = RenameSession(entries)
                             }
+                        }
+                        if (one != null && !one.directory && vm.store[one.at] is ArchiveStorage) {
+                            val source = vm.store[one.at] as ArchiveStorage
+                            val mode = if (source.canSeek(one.at)) "Stored 可定位串流" else "需循序解壓"
+                            val limit = try {
+                                source.checkRead(one.at)
+                                "可解壓或下載，另受空間及快取上限限制"
+                            } catch (_: StorageError) { "超出安全限制或格式不支援，無法解壓或下載" }
+                            Text("$mode · $limit", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodySmall)
                         }
                         Choice(Icons.Rounded.ContentCopy, "複製到另一個窗格") { close(); vm.prepare(entries, false) }
                         if (!readOnly) {
@@ -283,17 +301,21 @@ import dev.ferro.commander.core.*
     }
 }
 
-@Composable fun NameDialog(title: String, initial: String, close: () -> Unit, confirm: (String) -> Unit) {
+@Composable fun NameDialog(title: String, initial: String, close: () -> Unit,
+                           extra: @Composable () -> Unit = {}, confirm: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf(initial) }
     val focus = remember { FocusRequester() }
     val valid = runCatching { Location("check").child(name) }.isSuccess
     AlertDialog(onDismissRequest = close, title = { Text(title) },
         text = {
             LaunchedEffect(Unit) { focus.requestFocus() }
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("名稱") },
-                singleLine = true, isError = name.isNotEmpty() && !valid,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { if (valid) confirm(name) }))
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("名稱") },
+                    singleLine = true, isError = name.isNotEmpty() && !valid,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (valid) confirm(name) }))
+                extra()
+            }
         }, confirmButton = { TextButton({ confirm(name) }, enabled = valid) { Text("確定") } },
         dismissButton = { TextButton(close) { Text("取消") } })
 }

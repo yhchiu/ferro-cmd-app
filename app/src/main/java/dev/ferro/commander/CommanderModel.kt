@@ -555,13 +555,13 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun zip(items: List<Entry>, name: String) {
+    fun zip(items: List<Entry>, name: String, allowExternal: Boolean) {
         val folder = pane.folder
         val filename = if (name.endsWith(".zip", true)) name else "$name.zip"
         operate("壓縮", announce = false) { files, progress ->
             val batch = TransferBatch(files, ::ask, progress)
             val inputs = items.map { it.at }
-            batch.generate(folder.child(filename), inputs) { files.compress(inputs, it, progress) }
+            batch.generate(folder.child(filename), inputs) { files.compress(inputs, it, progress, allowExternal) }
             report("壓縮", batch)
         }
     }
