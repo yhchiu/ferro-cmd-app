@@ -30,6 +30,11 @@ class Pane(start: Location, options: Listing) {
 
 data class Clipboard(val entries: List<Entry>, val move: Boolean, val origin: Int)
 data class ExternalFiles(val entries: List<Entry>, val share: Boolean)
+data class DownloadRequest(
+    val files: ExternalFiles,
+    val space: DownloadSpace,
+    val answer: CompletableDeferred<DownloadAction>,
+)
 data class Work(val title: String, val current: String = "", val bytes: Long = 0)
 data class ConflictRequest(val conflict: Conflict, val answer: CompletableDeferred<Decision>)
 
@@ -44,6 +49,27 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     fun notify(message: String) { messages.trySend(message) }
     private val external = Channel<ExternalFiles>(Channel.BUFFERED)
     val fileRequests = external.receiveAsFlow()
+    var downloadRequest by mutableStateOf<DownloadRequest?>(null)
+        private set
+    var warningMb by mutableIntStateOf(prefs.getInt("warningMb", DEFAULT_WARNING_MB))
+        private set
+
+    fun setDownloadWarning(value: Int) {
+        require(value >= 0)
+        warningMb = value
+        prefs.edit { putInt("warningMb", value) }
+    }
+
+    private suspend fun askDownload(files: ExternalFiles, space: DownloadSpace): DownloadAction =
+        withContext(Dispatchers.Main.immediate) {
+            val request = DownloadRequest(files, space, CompletableDeferred())
+            downloadRequest = request
+            try {
+                request.answer.await()
+            } finally {
+                downloadRequest = null
+            }
+        }
 
     init {
         viewModelScope.launch(Dispatchers.IO) { app.expireExports() }
@@ -56,9 +82,16 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
             return
         }
         var copies = emptyList<Entry>()
+        val warning = warningMb
         operate("下載檔案", announce = false, success = {
             external.trySend(ExternalFiles(copies, share))
-        }) { files, progress -> copies = app.stageExports(files, items, progress) }
+        }) { files, progress ->
+            app.expireExports()
+            checkDownload(items, warning, { app.cacheDir.usableSpace }) { space ->
+                askDownload(ExternalFiles(items, share), space)
+            }
+            copies = app.stageExports(files, items, progress)
+        }
     }
 
     var store by mutableStateOf(FileStore(app.mountedStorage()))

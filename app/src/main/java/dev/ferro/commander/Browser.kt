@@ -115,7 +115,7 @@ import dev.ferro.commander.core.*
                                 vm.selection.isNotEmpty() -> vm.toggle(item.at)
                                 item.directory -> vm.navigate(item.at)
                                 item.extension == "zip" -> dialogs.show(Menu.Unzip, listOf(item))
-                                item.isText -> vm.edit(item.at)
+                                item.isText && (share == null || item.size <= TEXT_LIMIT) -> vm.edit(item.at)
                                 else -> vm.sendFiles(listOf(item), false)
                             }
                         }, select = { usePane(); vm.toggle(item.at) },

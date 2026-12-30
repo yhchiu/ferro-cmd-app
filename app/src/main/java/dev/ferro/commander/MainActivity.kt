@@ -57,7 +57,7 @@ class MainActivity : ComponentActivity() {
 
 enum class Menu {
     Places, Bookmarks, History, Add, Folder, File, Rename, Delete,
-    Actions, Properties, Options, Sort, Zip, Unzip, Select, ExportList, UndoBatch,
+    Actions, Properties, Options, Sort, Zip, Unzip, Select, ExportList, UndoBatch, DownloadWarning,
 }
 
 @Stable class Dialogs {

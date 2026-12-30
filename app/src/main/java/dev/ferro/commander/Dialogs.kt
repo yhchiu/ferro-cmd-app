@@ -45,6 +45,10 @@ import dev.ferro.commander.core.*
         key(login) { SmbDialog(vm, login) }
         return
     }
+    vm.downloadRequest?.let { request ->
+        DownloadDialog(request, vm.warningMb)
+        return
+    }
     val request = vm.conflict
     if (request != null) {
         key(request) { ConflictDialog(vm, request) }
@@ -73,6 +77,7 @@ import dev.ferro.commander.core.*
         Menu.History -> "瀏覽歷程"
         Menu.Bookmarks -> "書籤"
         Menu.Options -> "更多選項"
+        Menu.DownloadWarning -> "下載警告門檻"
         Menu.Add -> "新增項目"
         Menu.Folder -> "新增資料夾"
         Menu.File -> "新增檔案"
@@ -86,6 +91,7 @@ import dev.ferro.commander.core.*
         Menu.Actions -> one?.name ?: "已選取 ${entries.size} 項"
     }
     when (menu) {
+        Menu.DownloadWarning -> DownloadWarningDialog(vm, close)
         Menu.UndoBatch -> AlertDialog(onDismissRequest = close, title = { Text(title) },
             text = { Text("要復原上一次批次重新命名嗎？若檔案已變更或原名已被占用，將停止復原。") },
             confirmButton = { TextButton({ close(); vm.undoBatch() }) { Text("復原") } },
@@ -224,6 +230,10 @@ import dev.ferro.commander.core.*
                         Choice(Icons.AutoMirrored.Rounded.CompareArrows, "在另一個窗格開啟目前位置") {
                             close()
                             vm.navigate(vm.pane.folder, vm.panes[1 - vm.active])
+                        }
+                        Choice(Icons.Rounded.CloudDownload, "下載警告門檻",
+                            if (vm.warningMb == 0) "每次下載前詢問" else "超過 ${vm.warningMb} MB 時詢問") {
+                            dialogs.show(Menu.DownloadWarning)
                         }
                         Choice(Icons.Rounded.AdminPanelSettings, "管理檔案存取權限") { close(); ctx.requestAccess() }
                     }

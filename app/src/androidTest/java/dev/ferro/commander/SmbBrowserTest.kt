@@ -26,6 +26,27 @@ class SmbBrowserTest {
         text("新增 Samba 連線").performClick()
     }
 
+    private fun warning() {
+        icon("更多選項").performClick()
+        text("下載警告門檻").performClick()
+    }
+
+    @Test fun warningSettingValidatesPersistsAndResets() {
+        val input = ui.onNodeWithTag("warningMb")
+        warning()
+        input.performTextReplacement("-1")
+        text("儲存").assertIsNotEnabled()
+        input.performTextReplacement("42")
+        text("儲存").performClick()
+        ui.activityRule.scenario.recreate()
+        warning()
+        input.assertTextContains("42")
+        text("恢復預設值（100 MB）").performClick()
+        input.assertTextContains("100")
+        text("儲存").performClick()
+        assertEquals(100, ui.activity.getSharedPreferences("browser", 0).getInt("warningMb", -1))
+    }
+
     @Test fun invalidEndpointsAndCancelledLoginsDoNotCreateProfiles() {
         val prefs = ui.activity.getSharedPreferences("samba", 0)
         val before = SmbProfiles(prefs).saved
@@ -51,7 +72,7 @@ class SmbBrowserTest {
         assumeTrue(port != null)
         val profile = SmbProfile("localhost", "Public", port!!, guest = true)
         val prefs = ui.activity.getSharedPreferences("samba", 0)
-        val input = File(File(ui.activity.filesDir, PRIVATE), UUID.randomUUID().toString() + ".txt")
+        val input = File(File(ui.activity.filesDir, PRIVATE), UUID.randomUUID().toString() + ".bin")
         val label = "Test NAS"
         input.writeText("round trip")
         try {
@@ -65,7 +86,8 @@ class SmbBrowserTest {
             field("Guest").performClick()
             field("Name").performTextReplacement(label)
             text("連線").performClick()
-            waitFor(label)
+            // The name field already contains the label while authentication is in progress.
+            waitFor("SMB  ·  localhost/Public")
             val saved = SmbProfiles(prefs).saved.single { it.name == label }
             assertTrue(saved.guest && saved.sameShare(profile))
             assertFalse(prefs.getString("shares", "")!!.contains("password", true))
@@ -78,6 +100,16 @@ class SmbBrowserTest {
             ui.activityRule.scenario.recreate()
             waitFor("SMB  ·  localhost/Public")
             waitFor(input.name)
+            warning()
+            ui.onNodeWithTag("warningMb").performTextReplacement("0")
+            text("儲存").performClick()
+            text(input.name).performClick()
+            waitFor("下載後開啟？")
+            text("下載後開啟").assertIsEnabled()
+            text("取消").performClick()
+            warning()
+            text("恢復預設值（100 MB）").performClick()
+            text("儲存").performClick()
             text("位置").performClick()
             icon("管理連線 " + label).performClick()
             text("中斷連線").performClick()

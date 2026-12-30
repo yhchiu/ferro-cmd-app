@@ -57,7 +57,9 @@ internal fun Context.expireExports() {
 
 /** Give other apps a seekable, read-only snapshot without needing access to the live session. */
 internal fun Context.stageExports(files: FileStore, items: List<Entry>, progress: Progress): List<Entry> {
-    expireExports()
+    if (!DownloadSpace(downloadSize(items), cacheDir.usableSpace).sufficient) {
+        throw StorageError("本機空間不足，無法下載")
+    }
     val cache = exports()
     val folder = cache.root.child(UUID.randomUUID().toString())
     cache.mkdir(folder)
@@ -70,7 +72,14 @@ internal fun Context.stageExports(files: FileStore, items: List<Entry>, progress
             val parent = folder.child(index.toString())
             cache.mkdir(parent)
             val at = parent.child(entry.name)
-            source.read(entry.at).use { targets.importFile(at, it, progress) }
+            var remaining = entry.size
+            source.read(entry.at).use { input ->
+                targets.importFile(at, input) { _, count ->
+                    remaining -= count
+                    if (remaining < 0) throw StorageError("來源大小已變更，請重新選取")
+                    progress(entry.at, count)
+                }
+            }
             if (cache.stat(at)?.size != entry.size) throw StorageError("下載的檔案大小不符")
             entry.copy(at = at)
         }
