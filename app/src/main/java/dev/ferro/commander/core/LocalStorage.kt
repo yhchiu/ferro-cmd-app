@@ -37,6 +37,9 @@ class LocalStorage(
     override fun stat(path: Location): Entry? =
         resolve(path).takeIf { it.exists() }?.let { entry(path, it) }
 
+    override fun sameItem(a: Location, b: Location) =
+        a == b || Files.isSameFile(resolve(a).toPath(), resolve(b).toPath())
+
     override fun list(folder: Location): List<Entry> {
         val files = resolve(folder).listFiles() ?: throw StorageError("無法讀取資料夾，請確認權限")
         return files.map { file ->

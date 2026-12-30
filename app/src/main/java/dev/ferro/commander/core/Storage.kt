@@ -53,6 +53,7 @@ interface Storage {
     val supportsReplace: Boolean get() = false
 
     fun stat(path: Location): Entry?
+    fun sameItem(a: Location, b: Location): Boolean = a == b
     fun list(folder: Location): List<Entry>
     fun read(file: Location): InputStream
     fun create(file: Location): OutputStream

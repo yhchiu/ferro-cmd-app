@@ -3,6 +3,7 @@ package dev.ferro.commander
 import android.app.Application
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.provider.DocumentsContract
 import androidx.compose.runtime.*
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
@@ -29,6 +30,7 @@ class Pane(start: Location, options: Listing) {
 
 data class Clipboard(val entries: List<Entry>, val move: Boolean, val origin: Int)
 data class Work(val title: String, val current: String = "", val bytes: Long = 0)
+data class ConflictRequest(val conflict: Conflict, val answer: CompletableDeferred<Decision>)
 
 class Draft(val file: Location, val original: String) {
     var text by mutableStateOf(original)
@@ -78,6 +80,23 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     var work by mutableStateOf<Work?>(null)
         private set
     private var operation: Job? = null
+    var conflict by mutableStateOf<ConflictRequest?>(null)
+        private set
+
+    private suspend fun ask(conflict: Conflict): Decision = withContext(Dispatchers.Main.immediate) {
+        val request = ConflictRequest(conflict, CompletableDeferred())
+        this@CommanderModel.conflict = request
+        try {
+            request.answer.await()
+        } finally {
+            this@CommanderModel.conflict = null
+        }
+    }
+
+    private fun report(title: String, batch: TransferBatch) {
+        val suffix = if (batch.skipped > 0) "，略過 ${batch.skipped} 項" else ""
+        notify("已完成$title$suffix")
+    }
 
     fun resume() {
         val previouslyGranted = hasAccess
@@ -207,8 +226,11 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     fun paste() {
         val pending = clipboard ?: return
         val target = pane.folder
-        operate(if (pending.move) "移動" else "複製", success = { clipboard = null }) { files, progress ->
-            files.transfer(pending.entries.map { it.at }, target, pending.move, progress)
+        val title = if (pending.move) "移動" else "複製"
+        operate(title, announce = false, success = { clipboard = null }, cancelled = ::cancelPaste) { files, progress ->
+            val batch = TransferBatch(files, ::ask, progress)
+            batch.transfer(pending.entries.map { it.at }, target, pending.move)
+            report(title, batch)
         }
     }
 
@@ -218,7 +240,11 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun rename(item: Entry, name: String) {
-        operate("重新命名") { files, _ -> files.rename(item.at, name) }
+        operate("重新命名", announce = false) { files, progress ->
+            val batch = TransferBatch(files, ::ask, progress)
+            batch.rename(item, name)
+            report("重新命名", batch)
+        }
     }
 
     fun delete(items: List<Entry>) {
@@ -229,14 +255,24 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         if (uris.isEmpty()) return
         val parent = pane.folder
         val resolver = app.contentResolver
-        operate("匯入") { files, progress ->
+        operate("匯入", announce = false) { files, progress ->
+            val batch = TransferBatch(files, ::ask, progress)
             for (uri in uris) {
-                val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: throw StorageError("無法取得檔名")
-                val target = parent.child(name)
-                val input = resolver.openInputStream(uri) ?: throw StorageError("無法讀取檔案")
-                input.use { files.importFile(target, it, progress) }
+                val source = resolver.query(uri, null, null, null, null)?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use null
+                    fun number(column: String) = cursor.getColumnIndex(column)
+                        .takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getLong)
+                    val name = cursor.getString(cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME))
+                        ?: return@use null
+                    Entry(Location("import").child(name), false, number(OpenableColumns.SIZE) ?: -1L,
+                        number(DocumentsContract.Document.COLUMN_LAST_MODIFIED) ?: 0L)
+                } ?: throw StorageError("無法取得檔名")
+                batch.write(source, parent.child(source.name)) { target ->
+                    val input = resolver.openInputStream(uri) ?: throw StorageError("無法讀取檔案")
+                    input.use { files.importFile(target, it, progress) }
+                }
             }
+            report("匯入", batch)
         }
     }
 
@@ -252,21 +288,30 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     fun save(name: String? = null) {
         val doc = draft ?: return
         val content = doc.text
-        operate("儲存", success = { draft = null }) { files, progress ->
+        var saved = false
+        operate("儲存", announce = false, success = { if (saved) draft = null }) { files, progress ->
+            val batch = TransferBatch(files, ::ask, progress)
             if (name == null) files.saveText(doc.file, doc.original, content)
             else {
                 val bytes = content.toByteArray()
                 if (bytes.size > TEXT_LIMIT) throw StorageError("文字編輯器支援 1 MB 以內的檔案")
-                files.importFile(doc.file.parent!!.child(name), bytes.inputStream(), progress)
+                batch.generate(doc.file.parent!!.child(name), listOf(doc.file)) { at ->
+                    files.importFile(at, bytes.inputStream(), progress)
+                }
             }
+            saved = batch.skipped == 0
+            report("儲存", batch)
         }
     }
 
     fun zip(items: List<Entry>, name: String) {
         val folder = pane.folder
         val filename = if (name.endsWith(".zip", true)) name else "$name.zip"
-        operate("壓縮") { files, progress ->
-            files.compress(items.map { it.at }, folder.child(filename), progress)
+        operate("壓縮", announce = false) { files, progress ->
+            val batch = TransferBatch(files, ::ask, progress)
+            val inputs = items.map { it.at }
+            batch.generate(folder.child(filename), inputs) { files.compress(inputs, it, progress) }
+            report("壓縮", batch)
         }
     }
 
@@ -283,7 +328,8 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         title: String,
         announce: Boolean = true,
         success: () -> Unit = {},
-        action: (FileStore, Progress) -> Unit,
+        cancelled: () -> Unit = {},
+        action: suspend (FileStore, Progress) -> Unit,
     ) {
         if (work != null) return
         val files = store
@@ -307,6 +353,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                 success()
                 if (announce) notify("已完成$title")
             } catch (_: CancellationException) {
+                cancelled()
                 notify("已取消，已完成的項目會保留")
             } catch (e: Exception) {
                 notify(describe(e))

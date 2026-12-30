@@ -91,6 +91,7 @@ class FileStore(val sources: List<Storage>) {
         }
     }
 
+    /** Non-interactive callers require the entire set of target names to be free. */
     fun transfer(items: List<Location>, folder: Location, move: Boolean, progress: Progress = { _, _ -> }) {
         validateSelection(items)
         val targets = items.map { item ->
@@ -98,31 +99,33 @@ class FileStore(val sources: List<Storage>) {
             folder.child(item.name).also { requireNew(it) }
         }
         if (targets.distinct().size != targets.size) throw StorageError("選取的項目中有重複名稱")
-        for ((index, item) in items.withIndex()) {
-            val target = targets[index]
-            progress(item, 0)
-            if (move && item.source == folder.source && get(item).supportsMove) {
-                get(item).move(item, target)
-            } else {
-                val source = get(item).stat(item) ?: throw StorageError("來源已不存在")
-                val copied = mutableListOf<Copied>()
-                try {
-                    copy(source, target, copied, progress)
-                } catch (e: Exception) {
-                    // Only remove destinations created by this operation.
-                    copied.asReversed().forEach { runCatching { get(it.target).delete(it.target) } }
-                    throw e
-                }
-                if (move) {
-                    // Do not recursively delete the source. New or modified files must survive.
-                    for ((record, _) in copied.asReversed()) {
-                        val from = record.at
-                        progress(from, 0)
-                        if (!record.directory && get(from).stat(from) != record) {
-                            throw StorageError("來源已變更，已保留原始檔案")
-                        }
-                        get(from).delete(from)
+        items.forEachIndexed { index, item -> transferNew(item, targets[index], move, progress) }
+    }
+
+    internal fun transferNew(item: Location, target: Location, move: Boolean, progress: Progress) {
+        requireNew(target)
+        progress(item, 0)
+        if (move && item.source == target.source && get(item).supportsMove) {
+            get(item).move(item, target)
+        } else {
+            val source = get(item).stat(item) ?: throw StorageError("來源已不存在")
+            val copied = mutableListOf<Copied>()
+            try {
+                copy(source, target, copied, progress)
+            } catch (e: Exception) {
+                // Only remove destinations created by this operation.
+                copied.asReversed().forEach { runCatching { get(it.target).delete(it.target) } }
+                throw e
+            }
+            if (move) {
+                // Do not recursively delete the source. New or modified files must survive.
+                for ((record, _) in copied.asReversed()) {
+                    val from = record.at
+                    progress(from, 0)
+                    if (!record.directory && get(from).stat(from) != record) {
+                        throw StorageError("來源已變更，已保留原始檔案")
                     }
+                    get(from).delete(from)
                 }
             }
         }

@@ -41,6 +41,11 @@ import dev.ferro.commander.core.*
 @Composable fun FileDialogs(vm: CommanderModel, dialogs: Dialogs) {
     val ctx = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.import(it) }
+    val request = vm.conflict
+    if (request != null) {
+        key(request) { ConflictDialog(vm, request) }
+        return
+    }
     vm.work?.let { job ->
         AlertDialog(onDismissRequest = {}, title = { Text("正在${job.title}") },
             text = {

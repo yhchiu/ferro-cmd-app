@@ -17,6 +17,49 @@ class BrowserTest {
         ui.waitUntil(10_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun conflictShowsBothSizesAndCanRenameOrOverwrite() {
+        val root = File(ui.activity.filesDir, PRIVATE)
+        val input = File(root, "conflict.txt")
+        val folder = File(root, "destination")
+        val old = File(folder, input.name)
+        val renamed = File(folder, "conflict (1).txt")
+        assertFalse(input.exists() || folder.exists())
+        try {
+            input.writeText("incoming")
+            folder.mkdir()
+            old.writeText("old")
+            text("重新整理").performClick()
+            waitFor(input.name)
+            icon("選取 conflict.txt").performClick()
+            text("複製").performClick()
+            text(folder.name).performClick()
+            waitFor(input.name)
+            text("貼到這裡").performClick()
+            waitFor("檔案已存在")
+            ui.onNode(hasAnyAncestor(isDialog()) and hasText("8 B", substring = true)).assertExists()
+            ui.onNode(hasAnyAncestor(isDialog()) and hasText("3 B", substring = true)).assertExists()
+            text("重新命名").performClick()
+            text("確定").performClick()
+            waitFor(renamed.name)
+            assertEquals("incoming", renamed.readText())
+            assertEquals("old", old.readText())
+            text("A").performClick()
+            icon("選取 conflict.txt").performClick()
+            text("移動").performClick()
+            text("貼到這裡").performClick()
+            waitFor("檔案已存在")
+            text("覆寫").performClick()
+            ui.waitUntil(10_000) { !input.exists() }
+            assertEquals("incoming", old.readText())
+            icon("上一層").performClick()
+        } finally {
+            input.delete()
+            old.delete()
+            renamed.delete()
+            folder.delete()
+        }
+    }
+
     @Test fun advancedSelectionIsAvailableByLongPressAndRemembersConditions() {
         val root = File(ui.activity.filesDir, PRIVATE)
         val file = File(root, "sample.TXT")
