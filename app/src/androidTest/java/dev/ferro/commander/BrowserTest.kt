@@ -240,21 +240,23 @@ class BrowserTest {
     }
 
     @Test fun localRefreshHidesIndicatorAndFilenameRowsPersist() {
-        val file = File(File(ui.activity.filesDir, PRIVATE), "wide-name-".repeat(13) + ".txt")
-        assertTrue(file.createNewFile())
+        val files = List(3) { File(File(ui.activity.filesDir, PRIVATE), "wide-name-".repeat(13) + "$it.txt") }
+        val file = files.first()
         fun choose(lines: Int) {
             icon("更多選項").performClick()
             text("檔名顯示行數").performClick()
             text("$lines 行").performClick()
         }
         try {
-            repeat(3) {
+            for (added in files) {
+                assertTrue(added.createNewFile())
                 pane(0).performTouchInput { swipeDown() }
-                waitFor(file.name)
+                waitFor(added.name)
                 ui.waitUntil(5000) { ui.onAllNodesWithTag("refresh-0").fetchSemanticsNodes().isEmpty() }
             }
             val height = ui.onNodeWithText(file.name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height
             choose(3)
+            assertEquals(3, ui.activity.getSharedPreferences("browser", 0).getInt("nameLines", -1))
             assertTrue(ui.onNodeWithText(file.name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height > height * 2)
             ui.activityRule.scenario.recreate()
             waitFor(file.name)
@@ -265,7 +267,7 @@ class BrowserTest {
             assertTrue(ui.onNodeWithText(file.name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height < tall / 2)
             icon("清單檢視").performClick()
         } finally {
-            file.delete()
+            files.forEach { it.delete() }
         }
     }
 
