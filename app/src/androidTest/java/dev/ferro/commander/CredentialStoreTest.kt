@@ -1,5 +1,7 @@
 package dev.ferro.commander
 
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import android.util.Base64
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ferro.commander.core.Protocol
@@ -18,6 +20,51 @@ class CredentialStoreTest {
     private val random = SecureRandom()
     private val noPrompt: Unlock = { error("Unexpected prompt") }
 
+    @Test fun failedCommitCannotInvalidateAnotherRecord() = runBlocking {
+        var failOnce = true
+        val context = object : ContextWrapper(app) {
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                object : SharedPreferences by prefs {
+                    override fun edit(): SharedPreferences.Editor {
+                        val real = prefs.edit()
+                        return object : SharedPreferences.Editor by real {
+                            override fun putString(key: String, value: String?): SharedPreferences.Editor {
+                                real.putString(key, value)
+                                return this
+                            }
+                            override fun commit(): Boolean {
+                                if (!failOnce) return real.commit()
+                                failOnce = false
+                                real.apply()
+                                return false
+                            }
+                        }
+                    }
+                }
+        }
+        val first = RemoteProfile("storage.example", "Files", username = "tester")
+        val second = RemoteProfile("storage.example", "Docs", username = "tester")
+        val store = KeystoreCredentials(app)
+        val fields = Remember(password = true)
+        Credentials(java.util.UUID.randomUUID().toString().toCharArray(), byteArrayOf(0)).use { input ->
+            try {
+                store.save(first, input, fields, noPrompt)
+                val broken = KeystoreCredentials(context)
+                try {
+                    broken.save(first, input, Remember(key = true), noPrompt)
+                    fail("Write failure ignored")
+                } catch (_: StorageError) {}
+                assertFalse(failOnce)
+                store.save(second, input, fields, noPrompt)
+                assertEquals(fields, store.options(first.id))
+                KeystoreCredentials(app).read(first, noPrompt).use { assertTrue(input.password.contentEquals(it.password)) }
+            } finally {
+                store.remove(first.id)
+                store.remove(second.id)
+            }
+        }
+    }
+
     @Test fun cancelledUnlockPreservesStoredPolicyAndReleasesPendingKey() {
         assumeTrue(app.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure)
         runBlocking {
@@ -32,22 +79,24 @@ class CredentialStoreTest {
                         if (attempt == 1) vault.save(target, values, original, noPrompt)
                         val previous = prefs.getString(target.id, null)
                         val before = aliases()
-                        val requested = CompletableDeferred<Unit>()
-                        val overwrite = launch {
-                            vault.save(target, values, original.copy(locked = true)) {
-                                requested.complete(Unit)
-                                awaitCancellation()
+                        coroutineScope {
+                            val requested = CompletableDeferred<Unit>()
+                            val overwrite = launch {
+                                vault.save(target, values, original.copy(locked = true)) {
+                                    requested.complete(Unit)
+                                    awaitCancellation()
+                                }
                             }
+                            withTimeout(10000) { requested.await() }
+                            val removal = async(start = CoroutineStart.UNDISPATCHED) {
+                                KeystoreCredentials(app).remove(target.id)
+                            }
+                            delay(150)
+                            assertFalse(removal.isCompleted)
+                            removal.cancelAndJoin()
+                            overwrite.cancelAndJoin()
+                            assertTrue(overwrite.isCancelled)
                         }
-                        withTimeout(10000) { requested.await() }
-                        val removal = async(start = CoroutineStart.UNDISPATCHED) {
-                            KeystoreCredentials(app).remove(target.id)
-                        }
-                        delay(150)
-                        assertFalse(removal.isCompleted)
-                        removal.cancelAndJoin()
-                        overwrite.cancelAndJoin()
-                        assertTrue(overwrite.isCancelled)
                         assertTrue(previous == prefs.getString(target.id, null))
                         assertTrue(before == aliases())
                     }

@@ -142,8 +142,15 @@ internal class KeystoreCredentials(context: Context) : CredentialStore {
                 val encrypted = try { cipher.doFinal(plain) } finally { plain.fill(0) }
                 val data = Base64.encodeToString(remember.header() + cipher.iv + encrypted, Base64.NO_WRAP)
                 currentCoroutineContext().ensureActive()
-                committed = prefs.edit().putString(profile.id, data).commit()
-                check(committed)
+                // commit() changes the in-memory map even on a disk error. Roll it back
+                // before another profile can flush this failed change along with its own.
+                val previous = prefs.getString(profile.id, null)
+                try {
+                    committed = prefs.edit().putString(profile.id, data).commit()
+                    check(committed)
+                } finally {
+                    if (!committed) prefs.edit().putString(profile.id, previous).commit()
+                }
             } finally {
                 // Cleanup cannot change a committed policy. Both aliases are retried on removal.
                 if (committed) runCatching { deleteKey(alias(profile.id, !remember.locked)) }
