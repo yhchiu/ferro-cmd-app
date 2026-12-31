@@ -41,17 +41,34 @@ class SftpStorage private constructor(
     override fun canSeek(file: Location) = file.source == id
 
     companion object {
-        init { SecurityUtils.setRegisterBouncyCastle(false) }
+        init {
+            SecurityUtils.setRegisterBouncyCastle(false)
+            SshPrivateKey.enableEd25519()
+        }
 
-        fun connect(profile: RemoteProfile, password: CharArray): SftpStorage = Protocol.SFTP.io {
+        fun connect(profile: RemoteProfile, password: CharArray) = open(profile) { client ->
+            client.authPassword(profile.username, password.copyOf())
+        }
+
+        fun connectKey(profile: RemoteProfile, key: ByteArray, passphrase: CharArray) = open(profile) { client ->
+            val provider = SshPrivateKey.parse(key, passphrase)
+            try {
+                client.authPublickey(profile.username, provider)
+            } catch (_: UserAuthException) {
+                throw StorageError("SFTP 私鑰登入失敗，請檢查帳號及已授權的公鑰")
+            }
+        }
+
+        private fun open(profile: RemoteProfile, authenticate: (SSHClient) -> Unit): SftpStorage = Protocol.SFTP.io {
             require(profile.protocol == Protocol.SFTP)
             val verifier = PinnedHost(profile.hostKey)
             // Use the intersection of SSHJ defaults and JCA primitives available since API 30.
             val config = DefaultConfig().apply {
                 keyExchangeFactories = keyExchangeFactories.filter { it.name.startsWith("ecdh-sha2-") }
+                // Preserve the old host-key preference for servers with an existing pin.
                 keyAlgorithms = keyAlgorithms.filter {
                     it.name.startsWith("ecdsa-sha2-") || it.name.startsWith("rsa-sha2-")
-                }
+                } + keyAlgorithms.filter { it.name == "ssh-ed25519" }
             }
             val client = SSHClient(config)
             try {
@@ -60,7 +77,7 @@ class SftpStorage private constructor(
                 client.addHostKeyVerifier(verifier)
                 client.connect(profile.host, profile.port)
                 check(verifier.seen == profile.hostKey)
-                client.authPassword(profile.username, password.copyOf())
+                authenticate(client)
                 SftpStorage(profile, client, client.newSFTPClient())
             } catch (e: Throwable) {
                 runCatching { client.close() }

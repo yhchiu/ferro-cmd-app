@@ -11,3 +11,9 @@
 -keep,allowobfuscation class net.engio.mbassy.dispatch.ReflectiveHandlerInvocation {
     public <init>(net.engio.mbassy.subscription.SubscriptionContext);
 }
+# JCA instantiates these Ed25519 services and the PEM decryptor's algorithms by name.
+-keep,allowobfuscation class org.bouncycastle.jcajce.provider.asymmetric.edec.KeyFactorySpi$Ed25519 { public <init>(); }
+-keep,allowobfuscation class org.bouncycastle.jcajce.provider.asymmetric.edec.SignatureSpi$Ed25519 { public <init>(); }
+-keep class org.bouncycastle.jcajce.provider.symmetric.AES$* { public <init>(); }
+-keep class org.bouncycastle.jcajce.provider.symmetric.PBEPBKDF2$* { public <init>(); }
+-keep class org.bouncycastle.jcajce.provider.digest.SHA*$* { public <init>(); }

@@ -21,6 +21,7 @@ android {
     }
     buildFeatures { compose = true }
     packaging.resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+    packaging.resources.merges += "META-INF/LICENSE.md"
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -48,6 +49,7 @@ dependencies {
     implementation("com.hierynomus:smbj:0.15.0")
     implementation("commons-net:commons-net:3.13.0")
     implementation("com.hierynomus:sshj:0.50.0")
+    implementation("org.bouncycastle:bcpkix-jdk18on:1.87")
     runtimeOnly("org.slf4j:slf4j-nop:2.0.18")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
