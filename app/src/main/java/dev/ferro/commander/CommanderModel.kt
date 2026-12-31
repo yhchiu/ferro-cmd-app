@@ -186,11 +186,10 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     internal fun connect(input: Credentials, remember: Remember, unlock: Unlock, settings: () -> RemoteProfile) {
         val request = login ?: return input.close()
-        request.connect(viewModelScope, remotes.saved, credentials, input, remember, unlock, settings) { server ->
+        request.connect(viewModelScope, remotes, credentials, input, remember, unlock, settings) { server ->
             val old = sessions.find { it.id == server.id }
             if (old != null) detachArchives(old.id)
             store = snapshot(store.sources.filterNot { it.id == server.id } + server)
-            remotes.update(server.id, server.profile)
             login = null
             old?.let { StreamFiles.revoke(it); it.closeAsync() }
             navigate(request.destination ?: server.root)
@@ -203,8 +202,16 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         if (login?.saved?.id == id) cancelLogin()
         viewModelScope.launch {
             try {
-                credentials.remove(id)
-                if (forget) detach(id, true) else notify("已清除儲存的憑證")
+                if (forget) {
+                    try {
+                        remotes.update(id, null) { credentials.remove(id, it) }
+                    } finally {
+                        if (remotes[id] == null) detach(id, true)
+                    }
+                } else {
+                    credentials.remove(id)
+                    notify("已清除儲存的憑證")
+                }
             } catch (e: StorageError) {
                 notify(describe(e))
             } finally {
@@ -230,7 +237,6 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
             server.closeAsync()
         }
         if (forget) {
-            remotes.update(id, null)
             panes.forEach { p -> p.history.removeAll { it.source == id } }
             bookmarks.removeAll { it.source == id }
             saveBookmarks()

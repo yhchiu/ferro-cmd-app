@@ -64,7 +64,7 @@ private fun RemoteProfile.binding(options: Remember): ByteArray {
 }
 
 internal class KeystoreCredentials(context: Context) : CredentialStore {
-    private val prefs = context.getSharedPreferences("encrypted-logins", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences("samba", Context.MODE_PRIVATE)
     private val keys by lazy { KeyStore.getInstance(PROVIDER).apply { load(null) } }
 
     private fun createKey(name: String, locked: Boolean): SecretKey {
@@ -125,8 +125,28 @@ internal class KeystoreCredentials(context: Context) : CredentialStore {
         }
     }
 
-    override suspend fun save(profile: RemoteProfile, values: Credentials, remember: Remember, unlock: Unlock) {
-        if (!remember.any) return remove(profile.id)
+    // Apply a profile change and its record in one file replacement. A cancelled caller can
+    // reload either complete version, even if cancellation races the return from commit().
+    private fun commit(id: String, data: String?, profiles: String?) {
+        val previous = prefs.getString(id, null)
+        val oldProfiles = prefs.getString("shares", null)
+        fun write(value: String?, settings: String?) = prefs.edit().putString(id, value).apply {
+            if (profiles != null) putString("shares", settings)
+        }.commit()
+        var success = false
+        try {
+            success = write(data, profiles)
+            check(success)
+        } finally {
+            // A disk failure still updates the in-memory map. Roll that change back as well.
+            if (!success) write(previous, oldProfiles)
+        }
+    }
+
+    override suspend fun save(
+        profile: RemoteProfile, values: Credentials, remember: Remember, unlock: Unlock, profiles: String?,
+    ) {
+        if (!remember.any) return remove(profile.id, profiles)
         access("無法安全儲存憑證，請檢查螢幕鎖定與儲存空間") {
             val name = alias(profile.id, remember.locked)
             val existing = keys.getKey(name, null) as? SecretKey
@@ -142,15 +162,8 @@ internal class KeystoreCredentials(context: Context) : CredentialStore {
                 val encrypted = try { cipher.doFinal(plain) } finally { plain.fill(0) }
                 val data = Base64.encodeToString(remember.header() + cipher.iv + encrypted, Base64.NO_WRAP)
                 currentCoroutineContext().ensureActive()
-                // commit() changes the in-memory map even on a disk error. Roll it back
-                // before another profile can flush this failed change along with its own.
-                val previous = prefs.getString(profile.id, null)
-                try {
-                    committed = prefs.edit().putString(profile.id, data).commit()
-                    check(committed)
-                } finally {
-                    if (!committed) prefs.edit().putString(profile.id, previous).commit()
-                }
+                commit(profile.id, data, profiles)
+                committed = true
             } finally {
                 // Cleanup cannot change a committed policy. Both aliases are retried on removal.
                 if (committed) runCatching { deleteKey(alias(profile.id, !remember.locked)) }
@@ -163,11 +176,12 @@ internal class KeystoreCredentials(context: Context) : CredentialStore {
         if (keys.containsAlias(name)) keys.deleteEntry(name)
     }
 
-    override suspend fun remove(id: String) {
+    override suspend fun remove(id: String, profiles: String?) {
         access("無法清除憑證，請重試") {
+            currentCoroutineContext().ensureActive()
+            commit(id, null, profiles)
             deleteKey(alias(id, true))
             deleteKey(alias(id, false))
-            check(prefs.edit().remove(id).commit())
         }
     }
 }

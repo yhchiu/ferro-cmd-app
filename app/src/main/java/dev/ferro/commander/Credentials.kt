@@ -67,6 +67,6 @@ internal typealias Unlock = suspend (Cipher) -> Unit
 internal interface CredentialStore {
     fun options(id: String): Remember
     suspend fun read(profile: RemoteProfile, unlock: Unlock): Credentials
-    suspend fun save(profile: RemoteProfile, values: Credentials, remember: Remember, unlock: Unlock)
-    suspend fun remove(id: String)
+    suspend fun save(profile: RemoteProfile, values: Credentials, remember: Remember, unlock: Unlock, profiles: String? = null)
+    suspend fun remove(id: String, profiles: String? = null)
 }

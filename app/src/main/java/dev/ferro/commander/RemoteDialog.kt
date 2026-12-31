@@ -296,6 +296,9 @@ import java.io.InputStream
                                     else -> "匯入私鑰（OpenSSH 或 PEM）"
                                 })
                             }
+                            if (importError != null && (reuseKey || privateKey != null)) {
+                                TextButton({ importError = null }) { Text("改用原來的私鑰") }
+                            }
                             SaveField("記住私鑰", keep.key, enabled) { keep = keep.copy(key = it) }
                             OutlinedTextField(phrase, { phrase = it }, Modifier.fillMaxWidth().testTag("sftpPassphrase"),
                                 label = { Text(if (reusePhrase) "Passphrase（留空沿用）" else "Passphrase（選填）") },
@@ -331,7 +334,7 @@ import java.io.InputStream
                 }
             }
         },
-        confirmButton = { Button(::submit, enabled = enabled) { Text(if (enabled) "連線" else "連線中…") } },
+        confirmButton = { Button(::submit, enabled = enabled && importError == null) { Text(if (enabled) "連線" else "連線中…") } },
         dismissButton = { TextButton(vm::cancelLogin) { Text("取消") } },
     )
 }

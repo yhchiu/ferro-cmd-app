@@ -69,7 +69,8 @@ class SavedLoginTest {
         }
         mounted()
         ui.runOnIdle { model.disconnect(saved.id, forget = true) }
-        ui.waitUntil(5000) { RemoteProfiles(prefs)[saved.id] == null }
+        ui.waitUntil(5000) { model.remotes[saved.id] == null && model.bookmarks.none { it.source == saved.id } }
+        assertNull(RemoteProfiles(prefs)[saved.id])
         assertEquals(Remember(), store.options(saved.id))
         assertFalse(model.bookmarks.any { it.source == saved.id })
     }

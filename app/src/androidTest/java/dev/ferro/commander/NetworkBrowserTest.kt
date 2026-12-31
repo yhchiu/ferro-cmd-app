@@ -76,7 +76,7 @@ class NetworkBrowserTest {
         prefs.edit().putString("shares", JSONArray().put(entry).toString()).apply()
         try {
             val nfs = RemoteProfile("nas.example", "/export", Protocol.NFS, uid = 501, gid = 20, mountPort = 999)
-            RemoteProfiles(prefs).update(nfs.id, nfs)
+            kotlinx.coroutines.runBlocking { RemoteProfiles(prefs).update(nfs.id, nfs) }
             assertEquals(listOf(old, nfs), RemoteProfiles(prefs).saved)
         } finally {
             prefs.edit().clear().apply()

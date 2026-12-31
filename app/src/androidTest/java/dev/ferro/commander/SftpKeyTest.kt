@@ -11,7 +11,9 @@ import java.net.Socket
 internal fun DataInputStream.nextKey(): Credentials {
     val size = readInt().also { check(it in 1..MAX_KEY_BYTES) }
     val count = readInt().also { check(it in 0..128) }
-    return Credentials(key = ByteArray(size).also { readFully(it) }, passphrase = CharArray(count) { readByte().toInt().toChar() })
+    val key = ByteArray(size).also { readFully(it) }
+    val bytes = ByteArray(count).also { readFully(it) }
+    return Credentials(key = key, passphrase = bytes.decodeToString().toCharArray()).also { bytes.fill(0) }
 }
 
 internal fun keyFixture(block: (DataInputStream) -> Unit) {
@@ -62,6 +64,9 @@ class SftpKeyTest {
                     }
                 }
             }
+        }
+        input.nextKey().use { minimal ->
+            SftpStorage.connectKey(trusted, minimal.key!!, charArrayOf()).use { assertTrue(it.connected) }
         }
         input.nextKey().use { wrong ->
             val failure = assertThrows(StorageError::class.java) {

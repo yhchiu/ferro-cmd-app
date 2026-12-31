@@ -2,7 +2,8 @@ package dev.ferro.commander
 
 import android.content.SharedPreferences
 import androidx.compose.runtime.*
-import androidx.core.content.edit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import dev.ferro.commander.core.*
 import kotlinx.coroutines.*
 import org.json.JSONArray
@@ -21,7 +22,7 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
 
     internal fun connect(
         scope: CoroutineScope,
-        profiles: List<RemoteProfile>,
+        profiles: RemoteProfiles,
         vault: CredentialStore,
         input: Credentials,
         remember: Remember,
@@ -39,12 +40,12 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
             try {
                 val requested = settings()
                 require(requested.protocol == protocol)
-                val pin = profiles.firstOrNull {
+                val pin = profiles.saved.firstOrNull {
                     it.protocol == Protocol.SFTP && it.host.equals(requested.host, true) && it.port == requested.port
                 }?.hostKey
                 val profile = if (protocol == Protocol.SFTP && !pin.isNullOrBlank()) requested.copy(hostKey = pin) else requested
                 attempted = profile
-                if (profiles.any { it.id != profile.id && it.sameShare(profile) }) {
+                if (profiles.saved.any { it.id != profile.id && it.sameShare(profile) }) {
                     throw StorageError("已有這個位置，請選取或編輯原連線")
                 }
                 val previous = saved?.let { vault.options(it.id) } ?: Remember()
@@ -86,9 +87,15 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
                     }
                 }
                 when {
-                    keep.any && (previous != keep || reuse != keep) -> vault.save(profile, input, keep, unlock)
-                    !keep.any && saved != null && protocol != Protocol.NFS -> vault.remove(profile.id)
+                    keep.any && (previous != keep || reuse != keep) -> profiles.update(profile.id, profile) {
+                        vault.save(profile, input, keep, unlock, it)
+                    }
+                    !keep.any && saved != null && protocol != Protocol.NFS -> profiles.update(profile.id, profile) {
+                        vault.remove(profile.id, it)
+                    }
+                    else -> profiles.update(profile.id, profile)
                 }
+                ensureActive()
                 mount(storage)
                 pending = null
             } catch (e: CancellationException) {
@@ -99,9 +106,6 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
                 error = describe(e)
             } finally {
                 input.close()
-                if (pending != null && saved == null && remember.any) {
-                    withContext(NonCancellable) { runCatching { vault.remove(pending!!.id) } }
-                }
                 pending?.closeAsync()
                 busy = false
             }
@@ -113,7 +117,7 @@ internal fun RemoteStorage.closeAsync() {
     Dispatchers.IO.asExecutor().execute { close() }
 }
 
-/** Only explicitly enumerated non-secret fields go into private app preferences. */
+/** The profile JSON contains only explicitly enumerated non-secret fields. */
 class RemoteProfiles(private val prefs: SharedPreferences) {
     var saved by mutableStateOf(load())
         private set
@@ -137,10 +141,12 @@ class RemoteProfiles(private val prefs: SharedPreferences) {
 
     operator fun get(id: String) = saved.find { it.id == id }
 
-    fun update(id: String, profile: RemoteProfile?) {
-        saved = saved.filterNot { it.id == id } + listOfNotNull(profile)
+    internal suspend fun update(
+        id: String, profile: RemoteProfile?, store: (suspend (String) -> Unit)? = null,
+    ) = changes.withLock {
+        val next = load().filterNot { it.id == id } + listOfNotNull(profile)
         val array = JSONArray()
-        for (item in saved) {
+        for (item in next) {
             array.put(JSONObject().put("id", item.id).put("name", item.name)
                 .put("protocol", item.protocol.name).put("hostKey", item.hostKey)
                 .put("privateKeyLogin", item.privateKeyLogin)
@@ -148,6 +154,15 @@ class RemoteProfiles(private val prefs: SharedPreferences) {
                 .put("host", item.host).put("port", item.port).put("share", item.share)
                 .put("guest", item.guest).put("username", item.username).put("domain", item.domain))
         }
-        prefs.edit { putString("shares", array.toString()) }
+        try {
+            if (store == null) prefs.edit().putString("shares", array.toString()).apply()
+            else store(array.toString())
+        } finally {
+            saved = load()
+        }
+    }
+
+    private companion object {
+        val changes = Mutex()
     }
 }

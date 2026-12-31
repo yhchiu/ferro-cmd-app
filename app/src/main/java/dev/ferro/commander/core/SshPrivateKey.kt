@@ -10,6 +10,7 @@ import org.bouncycastle.asn1.pkcs.RSAPrivateKey
 import org.bouncycastle.asn1.sec.ECPrivateKey
 import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
+import org.bouncycastle.crypto.params.ECPrivateKeyParameters
 import org.bouncycastle.crypto.util.PrivateKeyFactory
 import org.bouncycastle.jcajce.provider.asymmetric.edec.KeyFactorySpi
 import org.bouncycastle.jcajce.provider.asymmetric.edec.SignatureSpi
@@ -54,7 +55,7 @@ internal object SshPrivateKey {
                 }
             } else {
                 val info = when (val item = PEMParser(reader).use { it.readObject() }) {
-                    is PEMEncryptedKeyPair -> item.decryptKeyPair(BcPEMDecryptorProvider(passphrase)).privateKeyInfo
+                    is PEMEncryptedKeyPair -> decryptLegacy(item, passphrase)
                     is PEMKeyPair -> item.privateKeyInfo
                     is PrivateKeyInfo -> item
                     is PKCS8EncryptedPrivateKeyInfo -> item.decryptPrivateKeyInfo(
@@ -68,6 +69,19 @@ internal object SshPrivateKey {
         throw StorageError("無法讀取 SFTP 私鑰，請檢查格式及 Passphrase")
     }
 
+    // Traditional OpenSSL PEM uses password bytes. The lightweight BC API consumes
+    // the low byte of each character, so pass each UTF-8 byte separately.
+    private fun decryptLegacy(item: PEMEncryptedKeyPair, passphrase: CharArray): PrivateKeyInfo {
+        val bytes = PasswordUtils.toByteArray(passphrase)
+        val password = CharArray(bytes.size) { (bytes[it].toInt() and 255).toChar() }
+        try {
+            return item.decryptKeyPair(BcPEMDecryptorProvider(password)).privateKeyInfo
+        } finally {
+            bytes.fill(0)
+            password.fill('\u0000')
+        }
+    }
+
     private fun fromPem(info: PrivateKeyInfo): KeyPairWrapper {
         val algorithm = info.privateKeyAlgorithm
         val public = when (algorithm.algorithm.id) {
@@ -75,8 +89,13 @@ internal object SshPrivateKey {
                 val rsa = RSAPrivateKey.getInstance(info.parsePrivateKey())
                 SubjectPublicKeyInfo(algorithm, org.bouncycastle.asn1.pkcs.RSAPublicKey(rsa.modulus, rsa.publicExponent))
             }
-            "1.2.840.10045.2.1" ->
-                SubjectPublicKeyInfo(algorithm, ECPrivateKey.getInstance(info.parsePrivateKey()).publicKey.bytes)
+            "1.2.840.10045.2.1" -> {
+                val point = ECPrivateKey.getInstance(info.parsePrivateKey()).publicKey?.bytes ?: run {
+                    val ec = PrivateKeyFactory.createKey(info) as ECPrivateKeyParameters
+                    ec.parameters.g.multiply(ec.d).getEncoded(false)
+                }
+                SubjectPublicKeyInfo(algorithm, point)
+            }
             "1.3.101.112" -> {
                 val ed = PrivateKeyFactory.createKey(info) as Ed25519PrivateKeyParameters
                 val seed = ed.encoded

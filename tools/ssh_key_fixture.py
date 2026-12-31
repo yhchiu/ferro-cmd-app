@@ -30,10 +30,13 @@ def cases(keys):
         if not isinstance(key, ed25519.Ed25519PrivateKey):
             kinds.append(formats.TraditionalOpenSSL)
         for kind in kinds:
-            for password in [b"", secrets.token_hex(16).encode()]:
+            for password in [b"", ("測試" + secrets.token_hex(16)).encode()]:
                 enc = ser.BestAvailableEncryption(password) if password else ser.NoEncryption()
                 data = key.private_bytes(ser.Encoding.PEM, kind, enc)
                 yield struct.pack(">II", len(data), len(password)) + data + password
+    ec_pem = keys[1].private_bytes(ser.Encoding.PEM, formats.TraditionalOpenSSL, ser.NoEncryption())
+    minimal = subprocess.check_output(["openssl", "ec", "-no_public"], input=ec_pem, stderr=subprocess.DEVNULL)
+    yield struct.pack(">II", len(minimal), 0) + minimal
     wrong = ed25519.Ed25519PrivateKey.generate().private_bytes(
         ser.Encoding.PEM, formats.OpenSSH, ser.NoEncryption())
     yield struct.pack(">II", len(wrong), 0) + wrong

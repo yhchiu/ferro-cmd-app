@@ -16,9 +16,38 @@ import java.security.SecureRandom
 
 class CredentialStoreTest {
     private val app = InstrumentationRegistry.getInstrumentation().targetContext
-    private val prefs = app.getSharedPreferences("encrypted-logins", 0)
+    private val prefs = app.getSharedPreferences("samba", 0)
     private val random = SecureRandom()
     private val noPrompt: Unlock = { error("Unexpected prompt") }
+
+    @Test fun cancellationAfterCommitPublishesMatchingCredentialsAndAccount() = runBlocking {
+        val target = RemoteProfile("storage.example", "Files", username = "tester")
+        val changed = target.copy(username = "other")
+        val profiles = RemoteProfiles(prefs)
+        val vault = KeystoreCredentials(app)
+        Credentials(java.util.UUID.randomUUID().toString().toCharArray()).use { input ->
+            try {
+                profiles.update(target.id, target)
+                val committed = CompletableDeferred<Unit>()
+                coroutineScope {
+                    val job = launch {
+                        profiles.update(target.id, changed) {
+                            vault.save(changed, input, Remember(password = true), noPrompt, it)
+                            committed.complete(Unit)
+                            awaitCancellation()
+                        }
+                    }
+                    withTimeout(10000) { committed.await() }
+                    job.cancelAndJoin()
+                }
+                assertTrue(profiles[target.id] == changed)
+                val reopened = checkNotNull(RemoteProfiles(prefs)[target.id])
+                vault.read(reopened, noPrompt).use { assertTrue(input.password.contentEquals(it.password)) }
+            } finally {
+                profiles.update(target.id, null) { vault.remove(target.id, it) }
+            }
+        }
+    }
 
     @Test fun failedCommitCannotInvalidateAnotherRecord() = runBlocking {
         var failOnce = true
@@ -82,10 +111,10 @@ class CredentialStoreTest {
                         coroutineScope {
                             val requested = CompletableDeferred<Unit>()
                             val overwrite = launch {
-                                vault.save(target, values, original.copy(locked = true)) {
+                                vault.save(target, values, original.copy(locked = true), unlock = {
                                     requested.complete(Unit)
                                     awaitCancellation()
-                                }
+                                })
                             }
                             withTimeout(10000) { requested.await() }
                             val removal = async(start = CoroutineStart.UNDISPATCHED) {
