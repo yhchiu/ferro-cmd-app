@@ -5,7 +5,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.ferro.commander.core.Protocol
 import dev.ferro.commander.core.RemoteProfile
 import dev.ferro.commander.core.StorageError
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.*
+import org.junit.Assume.assumeTrue
 import org.junit.Assert.*
 import org.junit.Test
 import java.security.KeyStore
@@ -16,6 +17,48 @@ class CredentialStoreTest {
     private val prefs = app.getSharedPreferences("encrypted-logins", 0)
     private val random = SecureRandom()
     private val noPrompt: Unlock = { error("Unexpected prompt") }
+
+    @Test fun cancelledUnlockPreservesStoredPolicyAndReleasesPendingKey() {
+        assumeTrue(app.getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure)
+        runBlocking {
+            val target = RemoteProfile("storage.example", "Files", username = "tester")
+            val original = Remember(password = true)
+            val vault = KeystoreCredentials(app)
+            val keys = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            fun aliases() = keys.aliases().toList().filter { it.contains(target.id) }
+            Credentials(java.util.UUID.randomUUID().toString().toCharArray()).use { values ->
+                try {
+                    repeat(2) { attempt ->
+                        if (attempt == 1) vault.save(target, values, original, noPrompt)
+                        val previous = prefs.getString(target.id, null)
+                        val before = aliases()
+                        val requested = CompletableDeferred<Unit>()
+                        val overwrite = launch {
+                            vault.save(target, values, original.copy(locked = true)) {
+                                requested.complete(Unit)
+                                awaitCancellation()
+                            }
+                        }
+                        withTimeout(10000) { requested.await() }
+                        val removal = async(start = CoroutineStart.UNDISPATCHED) {
+                            KeystoreCredentials(app).remove(target.id)
+                        }
+                        delay(150)
+                        assertFalse(removal.isCompleted)
+                        removal.cancelAndJoin()
+                        overwrite.cancelAndJoin()
+                        assertTrue(overwrite.isCancelled)
+                        assertTrue(previous == prefs.getString(target.id, null))
+                        assertTrue(before == aliases())
+                    }
+                    assertEquals(original, vault.options(target.id))
+                    vault.read(target, noPrompt).use { assertTrue(it.password.contentEquals(values.password)) }
+                } finally {
+                    vault.remove(target.id)
+                }
+            }
+        }
+    }
 
     @Test fun deviceKeysBindSavedFieldsToTheirProfile() = runBlocking {
         val vault = KeystoreCredentials(app)

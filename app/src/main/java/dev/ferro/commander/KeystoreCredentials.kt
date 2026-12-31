@@ -11,6 +11,8 @@ import android.util.Base64
 import dev.ferro.commander.core.RemoteProfile
 import dev.ferro.commander.core.StorageError
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.security.KeyStore
@@ -20,6 +22,9 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+// A single application manages a single set of aliases, even across Activity recreation.
+private val credentialAccess = Mutex()
 
 private const val PROVIDER = "AndroidKeyStore"
 private const val VERSION: Byte = 1
@@ -86,7 +91,7 @@ internal class KeystoreCredentials(context: Context) : CredentialStore {
 
     private suspend fun <T> access(message: String, action: suspend () -> T) = withContext(Dispatchers.IO) {
         try {
-            action()
+            credentialAccess.withLock { action() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: StorageError) {
@@ -124,18 +129,26 @@ internal class KeystoreCredentials(context: Context) : CredentialStore {
         if (!remember.any) return remove(profile.id)
         access("無法安全儲存憑證，請檢查螢幕鎖定與儲存空間") {
             val name = alias(profile.id, remember.locked)
-            val key = keys.getKey(name, null) as? SecretKey ?: createKey(name, remember.locked)
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, key)
-            if (remember.locked) unlock(cipher)
-            cipher.updateAAD(profile.binding(remember))
-            check(cipher.iv.size == IV)
-            val plain = values.encode(remember)
-            val encrypted = try { cipher.doFinal(plain) } finally { plain.fill(0) }
-            val data = Base64.encodeToString(remember.header() + cipher.iv + encrypted, Base64.NO_WRAP)
-            currentCoroutineContext().ensureActive()
-            check(prefs.edit().putString(profile.id, data).commit())
-            deleteKey(alias(profile.id, !remember.locked))
+            val existing = keys.getKey(name, null) as? SecretKey
+            val key = existing ?: createKey(name, remember.locked)
+            var committed = false
+            try {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, key)
+                if (remember.locked) unlock(cipher)
+                cipher.updateAAD(profile.binding(remember))
+                check(cipher.iv.size == IV)
+                val plain = values.encode(remember)
+                val encrypted = try { cipher.doFinal(plain) } finally { plain.fill(0) }
+                val data = Base64.encodeToString(remember.header() + cipher.iv + encrypted, Base64.NO_WRAP)
+                currentCoroutineContext().ensureActive()
+                committed = prefs.edit().putString(profile.id, data).commit()
+                check(committed)
+            } finally {
+                // Cleanup cannot change a committed policy. Both aliases are retried on removal.
+                if (committed) runCatching { deleteKey(alias(profile.id, !remember.locked)) }
+                else if (existing == null) runCatching { deleteKey(name) }
+            }
         }
     }
 
