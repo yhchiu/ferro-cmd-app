@@ -1,6 +1,10 @@
 package dev.ferro.commander
 
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -19,6 +23,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import dev.ferro.commander.core.*
+import kotlinx.coroutines.*
+import java.io.InputStream
 
 @Composable fun NetworkPlaces(vm: CommanderModel, close: () -> Unit) {
     HorizontalDivider(color = colors.outlineVariant, modifier = Modifier.padding(vertical = 6.dp))
@@ -30,7 +36,7 @@ import dev.ferro.commander.core.*
     for (protocol in listOf(Protocol.SMB, Protocol.SFTP, Protocol.FTP, Protocol.NFS)) {
         val hint = when (protocol) {
             Protocol.SMB -> "SMB 2 / 3  ·  NAS、Windows 共享資料夾"
-            Protocol.SFTP -> "SSH 加密傳輸  ·  帳號與密碼"
+            Protocol.SFTP -> "SSH 加密傳輸  ·  密碼或私鑰"
             Protocol.FTP -> "被動模式  ·  明文傳輸"
             Protocol.NFS -> "NFSv3  ·  TCP、UID 與 GID"
         }
@@ -72,6 +78,10 @@ import dev.ferro.commander.core.*
                     menu = false
                     vm.disconnect(profile.id)
                 })
+                if (profile.protocol != Protocol.NFS) DropdownMenuItem(text = { Text("清除已儲存的憑證") }, onClick = {
+                    menu = false
+                    vm.clearCredentials(profile.id)
+                })
                 DropdownMenuItem(text = { Text("移除連線", color = colors.error) }, onClick = {
                     menu = false
                     confirm = true
@@ -82,8 +92,8 @@ import dev.ferro.commander.core.*
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false },
         title = { Text("移除連線") },
-        text = { Text("移除「${profile.label}」及相關書籤？伺服器上的檔案會保留。") },
-        confirmButton = { TextButton({ vm.disconnect(profile.id, forget = true) }) { Text("移除", color = colors.error) } },
+        text = { Text("移除「${profile.label}」及相關憑證與書籤？伺服器上的檔案會保留。") },
+        confirmButton = { TextButton({ confirm = false; vm.disconnect(profile.id, forget = true) }) { Text("移除", color = colors.error) } },
         dismissButton = { TextButton({ confirm = false }) { Text("取消") } }
     )
 }
@@ -105,16 +115,70 @@ import dev.ferro.commander.core.*
     var guest by remember { mutableStateOf(saved?.guest == true) }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
-    val enabled = !login.busy
+    val activity = checkNotNull(LocalActivity.current)
+    val previous = remember { saved?.let { vm.credentials.options(it.id) } ?: Remember() }
+    var keep by remember { mutableStateOf(previous) }
+    var useKey by remember { mutableStateOf(saved?.privateKeyLogin == true) }
+    var privateKey by remember { mutableStateOf<ByteArray?>(null) }
+    var phrase by remember { mutableStateOf("") }
+    var importing by remember { mutableStateOf(false) }
+    var importError by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            importing = true
+            importError = null
+            var read: ByteArray? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    require(uri.scheme == "content")
+                    activity.contentResolver.openInputStream(uri)!!.use { read = readPrivateKey(it) }
+                }
+                privateKey?.fill(0)
+                privateKey = read
+                read = null
+                phrase = ""
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                importError = if (e is StorageError) e.message else "無法匯入私鑰，請重新選擇檔案"
+            } finally {
+                read?.fill(0)
+                importing = false
+            }
+        }
+    }
+    DisposableEffect(login) {
+        onDispose {
+            privateKey?.fill(0)
+            if (login.busy) login.cancel()
+        }
+    }
+    val enabled = !login.busy && !importing
+    val sameAccount = saved != null && !guest && saved.username == username.trim() &&
+        saved.domain == domain.trim() && saved.privateKeyLogin == useKey
+    val reusePassword = sameAccount && previous.password
+    val reuseKey = sameAccount && previous.key && privateKey == null
+    val reusePhrase = sameAccount && previous.passphrase && (privateKey == null || !previous.key)
     val input = KeyboardOptions(imeAction = ImeAction.Next, autoCorrectEnabled = false)
 
+    fun connect(settings: () -> RemoteProfile) {
+        val inputValues = when {
+            guest || protocol == Protocol.NFS -> Credentials()
+            useKey -> Credentials(key = privateKey?.copyOf(),
+                passphrase = phrase.takeUnless { reusePhrase && it.isEmpty() }?.toCharArray())
+            else -> Credentials(password.takeUnless { reusePassword && it.isEmpty() }?.toCharArray())
+        }
+        vm.connect(inputValues, keep, activity::requestUnlock, settings)
+    }
+
     fun submit() {
-        vm.connect(password.toCharArray()) {
+        connect {
             val path = share.trim().let { if (protocol == Protocol.SMB || it == "/") it else it.removeSuffix("/") }
             val profile = RemoteProfile(host = host.trim(), port = port.toIntOrNull() ?: 0, share = path,
                 protocol = protocol, uid = uid.toIntOrNull() ?: -1, gid = gid.toIntOrNull() ?: -1,
                 mountPort = if (mountPort.isBlank()) 0 else mountPort.toIntOrNull()?.takeIf { it > 0 } ?: -1,
-                hostKey = saved?.hostKey.orEmpty(),
+                hostKey = saved?.hostKey.orEmpty(), privateKeyLogin = useKey,
                 username = if (guest) "" else username.trim(), domain = if (guest) "" else domain.trim(),
                 guest = guest, name = name.trim())
             if (saved == null) profile else profile.copy(id = saved.id)
@@ -130,10 +194,10 @@ import dev.ferro.commander.core.*
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("${target.host}:${target.port}", fontWeight = FontWeight.Bold)
                     SelectionContainer { Text(target.hostKey, color = colors.primary) }
-                    Text("請向伺服器管理員核對 SHA-256 指紋。確認後才會送出密碼，成功登入後會記住此指紋。")
+                    Text("請向伺服器管理員核對 SHA-256 指紋。確認後才會進行登入驗證，成功登入後會記住此指紋。")
                 }
             },
-            confirmButton = { Button({ vm.connect(password.toCharArray()) { target } }) { Text("信任並連線") } },
+            confirmButton = { Button({ connect { target } }) { Text("信任並連線") } },
             dismissButton = { TextButton(vm::cancelLogin) { Text("取消") } },
         )
         return
@@ -150,8 +214,8 @@ import dev.ferro.commander.core.*
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                login.error?.let { Text(it, color = colors.error) }
-                if (login.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                (importError ?: login.error)?.let { Text(it, color = colors.error) }
+                if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (protocol == Protocol.FTP) {
                         Text("FTP 帳號、密碼與檔案皆以明文傳送。請只在可信任的網路使用。", color = colors.error)
@@ -205,26 +269,94 @@ import dev.ferro.commander.core.*
                     if (!guest && protocol != Protocol.NFS) {
                         OutlinedTextField(username, { username = it }, Modifier.fillMaxWidth().testTag("${prefix}Username"),
                             label = { Text("使用者名稱") }, enabled = enabled, singleLine = true, keyboardOptions = input)
-                        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().testTag("${prefix}Password"),
-                            label = { Text("密碼") }, enabled = enabled, singleLine = true,
-                            keyboardOptions = input.copy(keyboardType = KeyboardType.Password),
-                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingIcon = {
-                                IconAction(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    if (showPassword) "隱藏密碼" else "顯示密碼") { showPassword = !showPassword }
-                            })
+                        if (protocol == Protocol.SFTP) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (mode in listOf(false, true)) {
+                                    FilterChip(selected = mode == useKey, enabled = enabled, onClick = {
+                                        if (mode != useKey) {
+                                            useKey = mode
+                                            showPassword = false
+                                            password = ""
+                                            phrase = ""
+                                            importError = null
+                                            privateKey?.fill(0)
+                                            privateKey = null
+                                            keep = if (mode == saved?.privateKeyLogin) previous else Remember()
+                                        }
+                                    }, label = { Text(if (mode) "私鑰" else "密碼") })
+                                }
+                            }
+                        }
+                        if (useKey) {
+                            OutlinedButton({ picker.launch(arrayOf("*/*")) }, enabled = enabled,
+                                modifier = Modifier.fillMaxWidth().testTag("sftpImportKey")) {
+                                Text(when {
+                                    privateKey != null -> "已匯入私鑰，點此更換"
+                                    reuseKey -> "沿用已儲存的私鑰，點此更換"
+                                    else -> "匯入私鑰（OpenSSH 或 PEM）"
+                                })
+                            }
+                            SaveField("記住私鑰", keep.key, enabled) { keep = keep.copy(key = it) }
+                            OutlinedTextField(phrase, { phrase = it }, Modifier.fillMaxWidth().testTag("sftpPassphrase"),
+                                label = { Text(if (reusePhrase) "Passphrase（留空沿用）" else "Passphrase（選填）") },
+                                enabled = enabled, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = input.copy(keyboardType = KeyboardType.Password))
+                            SaveField("記住 Passphrase", keep.passphrase, enabled) { keep = keep.copy(passphrase = it) }
+                        } else {
+                            OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth().testTag("${prefix}Password"),
+                                label = { Text(if (reusePassword) "密碼（留空沿用）" else "密碼") }, enabled = enabled, singleLine = true,
+                                keyboardOptions = input.copy(keyboardType = KeyboardType.Password),
+                                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                    IconAction(if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        if (showPassword) "隱藏密碼" else "顯示密碼") { showPassword = !showPassword }
+                                })
+                            SaveField("記住密碼", keep.password, enabled) { keep = keep.copy(password = it) }
+                        }
+                        if (keep.any) SaveField("使用生物辨識或螢幕鎖定解鎖", keep.locked, enabled) {
+                            keep = keep.copy(locked = it)
+                        }
                         if (protocol == Protocol.SMB) OutlinedTextField(domain, { domain = it }, Modifier.fillMaxWidth(),
                             label = { Text("網域（選填）") }, enabled = enabled, singleLine = true, keyboardOptions = input)
                     }
                     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().testTag("${prefix}Name"),
                         label = { Text("連線名稱（選填）") }, enabled = enabled, singleLine = true,
                         keyboardOptions = input.copy(imeAction = ImeAction.Done))
-                    Text(if (guest || protocol == Protocol.NFS) "連線成功後會儲存設定。"
-                        else "連線成功後會儲存設定，密碼僅供本次連線使用。", color = colors.onSurfaceVariant)
+                    Text(when {
+                        guest || protocol == Protocol.NFS -> "連線成功後會儲存設定。"
+                        keep.any -> "連線成功後只會加密保存勾選的憑證。"
+                        previous.any -> "連線成功後會清除之前儲存的憑證。"
+                        else -> "連線成功後會儲存設定，憑證僅供本次使用。"
+                    }, color = colors.onSurfaceVariant)
                 }
             }
         },
         confirmButton = { Button(::submit, enabled = enabled) { Text(if (enabled) "連線" else "連線中…") } },
         dismissButton = { TextButton(vm::cancelLogin) { Text("取消") } },
     )
+}
+
+@Composable private fun SaveField(label: String, selected: Boolean, enabled: Boolean, select: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(selected, enabled, onValueChange = select).heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(selected, onCheckedChange = null, enabled = enabled)
+        Text(label, Modifier.padding(start = 12.dp))
+    }
+}
+
+internal fun readPrivateKey(stream: InputStream): ByteArray {
+    val bytes = ByteArray(MAX_KEY_BYTES + 1)
+    try {
+        var count = 0
+        while (count < bytes.size) {
+            val read = stream.read(bytes, count, bytes.size - count)
+            if (read < 0) break
+            if (read == 0) throw StorageError("無法讀取私鑰")
+            count += read
+        }
+        if (count !in 1..MAX_KEY_BYTES) throw StorageError("私鑰不可為空，大小上限為 128 KiB")
+        return bytes.copyOf(count)
+    } finally {
+        bytes.fill(0)
+    }
 }

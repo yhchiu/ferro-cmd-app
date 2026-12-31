@@ -31,7 +31,7 @@ internal inline fun <T> Protocol.io(block: () -> T): T = try {
     throw StorageError("$title 操作失敗，請檢查連線、路徑與權限")
 }
 
-/** A saved endpoint. Passwords belong only to the live session. */
+/** Non-secret settings. Credentials are managed independently. */
 data class RemoteProfile(
     val host: String,
     val share: String,
@@ -46,12 +46,14 @@ data class RemoteProfile(
     val gid: Int = 1000,
     val mountPort: Int = 0,
     val hostKey: String = "",
+    val privateKeyLogin: Boolean = false,
 ) {
     val label get() = name.ifBlank { if (protocol == Protocol.SMB) "$share @ $host" else "${protocol.title} · $host" }
     val address get() = host + (if (port == protocol.defaultPort) "" else ":$port") +
         (if (protocol == Protocol.SMB) "/$share" else share)
 
     init {
+        require(!privateKeyLogin || protocol == Protocol.SFTP)
         val prefix = protocol.name.lowercase() + "-"
         val uuid = id.removePrefix(prefix)
         require(id.startsWith(prefix) && uuid.length == 36 && UUID.fromString(uuid).toString() == uuid)

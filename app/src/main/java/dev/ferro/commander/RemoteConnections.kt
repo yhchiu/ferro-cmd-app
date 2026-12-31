@@ -19,43 +19,75 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
 
     fun cancel() = job?.cancel()
 
-    fun connect(
+    internal fun connect(
         scope: CoroutineScope,
         profiles: List<RemoteProfile>,
-        password: CharArray,
+        vault: CredentialStore,
+        input: Credentials,
+        remember: Remember,
+        unlock: Unlock,
         settings: () -> RemoteProfile,
         mount: (RemoteStorage) -> Unit,
     ) {
-        if (busy) return
+        if (busy) return input.close()
         busy = true
         error = null
         challenge = null
-        job = scope.launch {
+        job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var pending: RemoteStorage? = null
             var attempted: RemoteProfile? = null
             try {
-                val profile = settings()
+                val requested = settings()
+                require(requested.protocol == protocol)
+                val pin = profiles.firstOrNull {
+                    it.protocol == Protocol.SFTP && it.host.equals(requested.host, true) && it.port == requested.port
+                }?.hostKey
+                val profile = if (protocol == Protocol.SFTP && !pin.isNullOrBlank()) requested.copy(hostKey = pin) else requested
                 attempted = profile
                 if (profiles.any { it.id != profile.id && it.sameShare(profile) }) {
                     throw StorageError("已有這個位置，請選取或編輯原連線")
                 }
-                val known = profiles.find {
-                    it.protocol == Protocol.SFTP && it.host.equals(profile.host, true) && it.port == profile.port
+                val previous = saved?.let { vault.options(it.id) } ?: Remember()
+                val useKey = profile.privateKeyLogin
+                val account = !profile.guest && protocol != Protocol.NFS
+                val keep = when {
+                    !account -> Remember()
+                    useKey -> remember.copy(password = false)
+                    else -> remember.copy(key = false, passphrase = false)
                 }
+                // Only an unchanged identity may request reuse. Empty arrays explicitly mean empty.
+                val unchanged = saved?.copy(name = profile.name) == profile
+                val reuse = if (unchanged && account) Remember(
+                    password = !useKey && previous.password && input.password == null,
+                    key = useKey && previous.key && input.key == null,
+                    passphrase = useKey && previous.passphrase && input.passphrase == null,
+                    locked = previous.locked,
+                ) else Remember()
+                if (reuse.any) vault.read(profile, unlock).use { old ->
+                    if (reuse.password) input.password = checkNotNull(old.password).copyOf()
+                    if (reuse.key) input.key = checkNotNull(old.key).copyOf()
+                    if (reuse.passphrase) input.passphrase = checkNotNull(old.passphrase).copyOf()
+                }
+                if (useKey && input.key == null) throw StorageError("請先匯入 SFTP 私鑰")
+                val password = input.password ?: charArrayOf()
                 val storage = withContext(Dispatchers.IO) {
                     when (protocol) {
-                        Protocol.SMB -> SmbStorage.connect(profile, password)
+                        Protocol.SMB -> SmbStorage.connect(profile, password.copyOf())
                         Protocol.FTP -> FtpStorage.connect(profile, password)
                         Protocol.NFS -> NfsStorage.connect(profile)
-                        Protocol.SFTP -> SftpStorage.connect(
-                            if (known == null) profile else profile.copy(hostKey = known.hostKey), password
-                        )
+                        Protocol.SFTP -> if (useKey) {
+                            SftpStorage.connectKey(profile, checkNotNull(input.key), input.passphrase ?: charArrayOf())
+                        } else SftpStorage.connect(profile, password)
                     }.also {
                         pending = it
                         ensureActive()
                         // Check browsing rights before persisting the profile or changing panes.
                         it.checkAccess()
                     }
+                }
+                when {
+                    keep.any && (previous != keep || reuse != keep) -> vault.save(profile, input, keep, unlock)
+                    !keep.any && saved != null && protocol != Protocol.NFS -> vault.remove(profile.id)
                 }
                 mount(storage)
                 pending = null
@@ -66,7 +98,10 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
             } catch (e: Exception) {
                 error = describe(e)
             } finally {
-                password.fill('\u0000')
+                input.close()
+                if (pending != null && saved == null && remember.any) {
+                    withContext(NonCancellable) { runCatching { vault.remove(pending!!.id) } }
+                }
                 pending?.closeAsync()
                 busy = false
             }
@@ -90,6 +125,7 @@ class RemoteProfiles(private val prefs: SharedPreferences) {
                 val data = array.getJSONObject(index)
                 RemoteProfile(host = data.getString("host"), share = data.getString("share"),
                     protocol = Protocol.valueOf(data.optString("protocol", "SMB")),
+                    privateKeyLogin = data.optBoolean("privateKeyLogin"),
                     uid = data.optInt("uid", 1000), gid = data.optInt("gid", 1000),
                     mountPort = data.optInt("mountPort"), hostKey = data.optString("hostKey"),
                     port = data.getInt("port"), username = data.getString("username"),
@@ -107,6 +143,7 @@ class RemoteProfiles(private val prefs: SharedPreferences) {
         for (item in saved) {
             array.put(JSONObject().put("id", item.id).put("name", item.name)
                 .put("protocol", item.protocol.name).put("hostKey", item.hostKey)
+                .put("privateKeyLogin", item.privateKeyLogin)
                 .put("uid", item.uid).put("gid", item.gid).put("mountPort", item.mountPort)
                 .put("host", item.host).put("port", item.port).put("share", item.share)
                 .put("guest", item.guest).put("username", item.username).put("domain", item.domain))

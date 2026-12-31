@@ -25,6 +25,25 @@ class NetworkBrowserTest {
         ui.waitUntil(20_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun credentialsAreOptInAndKeyModeRequiresAFile() {
+        for (protocol in listOf(Protocol.SMB, Protocol.FTP, Protocol.SFTP)) {
+            add(protocol)
+            text("記住密碼").assertIsOff().performClick()
+            text("使用生物辨識或螢幕鎖定解鎖").assertIsOff()
+            if (protocol == Protocol.SFTP) {
+                text("私鑰").performClick()
+                field("sftpPassword").assertDoesNotExist()
+                text("記住私鑰").assertIsOff()
+                text("記住 Passphrase").assertIsOff()
+                field("sftpHost").performTextReplacement("nas.example")
+                field("sftpUsername").performTextReplacement("tester")
+                text("連線").performClick()
+                await("請先匯入 SFTP 私鑰")
+            }
+            text("取消").performClick()
+        }
+    }
+
     @Test fun protocolFieldsAndValidation() {
         add(Protocol.FTP)
         field("ftpPort").assertTextContains("21")

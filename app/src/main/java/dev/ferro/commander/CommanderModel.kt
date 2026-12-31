@@ -167,10 +167,15 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
         removeArchives(layers)
     }
+    internal val credentials: CredentialStore = KeystoreCredentials(app)
+    private val removing = mutableSetOf<String>()
+
     var login by mutableStateOf<RemoteLogin?>(null)
         private set
 
     fun showLogin(profile: RemoteProfile? = null, at: Location? = null, protocol: Protocol = Protocol.SMB) {
+        if (profile?.id in removing) return notify("正在清除憑證，請稍候")
+        login?.cancel()
         login = RemoteLogin(profile, at, profile?.protocol ?: protocol)
     }
 
@@ -179,9 +184,9 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         login = null
     }
 
-    fun connect(password: CharArray, settings: () -> RemoteProfile) {
-        val request = login ?: return
-        request.connect(viewModelScope, remotes.saved, password, settings) { server ->
+    internal fun connect(input: Credentials, remember: Remember, unlock: Unlock, settings: () -> RemoteProfile) {
+        val request = login ?: return input.close()
+        request.connect(viewModelScope, remotes.saved, credentials, input, remember, unlock, settings) { server ->
             val old = sessions.find { it.id == server.id }
             if (old != null) detachArchives(old.id)
             store = snapshot(store.sources.filterNot { it.id == server.id } + server)
@@ -193,7 +198,26 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun clearCredentials(id: String, forget: Boolean = false) {
+        if (!removing.add(id)) return
+        if (login?.saved?.id == id) cancelLogin()
+        viewModelScope.launch {
+            try {
+                credentials.remove(id)
+                if (forget) detach(id, true) else notify("已清除儲存的憑證")
+            } catch (e: StorageError) {
+                notify(describe(e))
+            } finally {
+                removing.remove(id)
+            }
+        }
+    }
+
     fun disconnect(id: String, forget: Boolean = false) {
+        if (forget) clearCredentials(id, true) else detach(id, false)
+    }
+
+    private fun detach(id: String, forget: Boolean) {
         val server = sessions.find { it.id == id }
         if (server != null) {
             detachArchives(id)
