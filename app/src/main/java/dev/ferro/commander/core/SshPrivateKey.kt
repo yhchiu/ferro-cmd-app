@@ -20,22 +20,19 @@ import org.bouncycastle.openssl.bc.BcPEMDecryptorProvider
 import org.bouncycastle.openssl.jcajce.JcaPEMKeyConverter
 import org.bouncycastle.openssl.jcajce.JceOpenSSLPKCS8DecryptorProviderBuilder
 import org.bouncycastle.pkcs.PKCS8EncryptedPrivateKeyInfo
-import java.security.KeyFactory
 import java.security.Provider
 import java.security.Security
-import java.security.Signature
 
 internal object SshPrivateKey {
-    // SSHJ uses JCA directly. Append only the missing Ed25519 services on older Android.
+    // Android 16 advertises Ed25519 through AndroidKeyStore, which rejects SSHJ's
+    // encoded software keys. Append a fallback without replacing platform services.
     fun enableEd25519() {
-        if (runCatching { KeyFactory.getInstance("Ed25519"); Signature.getInstance("Ed25519") }.isFailure) {
-            Security.addProvider(object : Provider("FerroEd25519", 1.0, "Ed25519 for SSH") {
-                init {
-                    put("KeyFactory.Ed25519", KeyFactorySpi.Ed25519::class.java.name)
-                    put("Signature.Ed25519", SignatureSpi.Ed25519::class.java.name)
-                }
-            })
-        }
+        Security.addProvider(object : Provider("FerroEd25519", 1.0, "Ed25519 for SSH") {
+            init {
+                put("KeyFactory.Ed25519", KeyFactorySpi.Ed25519::class.java.name)
+                put("Signature.Ed25519", SignatureSpi.Ed25519::class.java.name)
+            }
+        })
     }
 
     private val pemProvider by lazy { BouncyCastleProvider() }
