@@ -118,16 +118,15 @@ import java.io.InputStream
     val activity = checkNotNull(LocalActivity.current)
     val previous = remember { saved?.let { vm.credentials.options(it.id) } ?: Remember() }
     var keep by remember { mutableStateOf(previous) }
-    var useKey by remember { mutableStateOf(saved?.privateKeyLogin == true) }
+    val useKey = login.useKey
     var privateKey by remember { mutableStateOf<ByteArray?>(null) }
     var phrase by remember { mutableStateOf("") }
     var importing by remember { mutableStateOf(false) }
-    var importError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             importing = true
-            importError = null
+            login.importError = null
             var read: ByteArray? = null
             try {
                 withContext(Dispatchers.IO) {
@@ -141,7 +140,7 @@ import java.io.InputStream
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                importError = if (e is StorageError) e.message else "無法匯入私鑰，請重新選擇檔案"
+                login.importError = if (e is StorageError) e.message else "無法匯入私鑰，請重新選擇檔案"
             } finally {
                 read?.fill(0)
                 importing = false
@@ -150,6 +149,9 @@ import java.io.InputStream
     }
     DisposableEffect(login) {
         onDispose {
+            if (privateKey != null || importing) {
+                login.importError = "畫面已重建，請重新匯入私鑰"
+            }
             privateKey?.fill(0)
             if (login.busy) login.cancel()
         }
@@ -214,7 +216,7 @@ import java.io.InputStream
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                (importError ?: login.error)?.let { Text(it, color = colors.error) }
+                (login.importError ?: login.error)?.let { Text(it, color = colors.error) }
                 if (!enabled) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (protocol == Protocol.FTP) {
@@ -274,11 +276,11 @@ import java.io.InputStream
                                 for (mode in listOf(false, true)) {
                                     FilterChip(selected = mode == useKey, enabled = enabled, onClick = {
                                         if (mode != useKey) {
-                                            useKey = mode
+                                            login.useKey = mode
                                             showPassword = false
                                             password = ""
                                             phrase = ""
-                                            importError = null
+                                            login.importError = null
                                             privateKey?.fill(0)
                                             privateKey = null
                                             keep = if (mode == saved?.privateKeyLogin) previous else Remember()
@@ -296,8 +298,8 @@ import java.io.InputStream
                                     else -> "匯入私鑰（OpenSSH 或 PEM）"
                                 })
                             }
-                            if (importError != null && (reuseKey || privateKey != null)) {
-                                TextButton({ importError = null }) { Text("改用原來的私鑰") }
+                            if (login.importError != null && (reuseKey || privateKey != null)) {
+                                TextButton({ login.importError = null }) { Text("改用原來的私鑰") }
                             }
                             SaveField("記住私鑰", keep.key, enabled) { keep = keep.copy(key = it) }
                             OutlinedTextField(phrase, { phrase = it }, Modifier.fillMaxWidth().testTag("sftpPassphrase"),
@@ -334,7 +336,7 @@ import java.io.InputStream
                 }
             }
         },
-        confirmButton = { Button(::submit, enabled = enabled && importError == null) { Text(if (enabled) "連線" else "連線中…") } },
+        confirmButton = { Button(::submit, enabled = enabled && login.importError == null) { Text(if (enabled) "連線" else "連線中…") } },
         dismissButton = { TextButton(vm::cancelLogin) { Text("取消") } },
     )
 }

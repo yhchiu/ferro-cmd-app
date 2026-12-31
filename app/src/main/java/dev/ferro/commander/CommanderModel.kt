@@ -186,7 +186,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     internal fun connect(input: Credentials, remember: Remember, unlock: Unlock, settings: () -> RemoteProfile) {
         val request = login ?: return input.close()
-        request.connect(viewModelScope, remotes, credentials, input, remember, unlock, settings) { server ->
+        request.connect(viewModelScope, remotes, credentials, input, remember, unlock, settings, ::reconcileLogin) { server ->
             val old = sessions.find { it.id == server.id }
             if (old != null) detachArchives(old.id)
             store = snapshot(store.sources.filterNot { it.id == server.id } + server)
@@ -195,6 +195,13 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
             navigate(request.destination ?: server.root)
             panes.filter { it !== pane && it.folder.source == server.id }.forEach { load(it) }
         }
+    }
+
+    // Cancellation can arrive after the profile transaction commits but before mount.
+    // A live session must never operate under another account's saved identity.
+    internal fun reconcileLogin(id: String) {
+        val active = sessions.find { it.id == id } ?: return
+        if (active.profile != remotes[id]) detach(id, false)
     }
 
     fun clearCredentials(id: String, forget: Boolean = false) {

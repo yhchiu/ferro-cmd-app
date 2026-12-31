@@ -44,7 +44,15 @@ class SavedLoginTest {
             assertEquals(fields, store.options(profile.id))
             ui.runOnIdle { model.bookmark(model.pane.folder) }
             if (phase == "create") return@keyFixture
-            ui.runOnIdle { model.disconnect(profile.id) }
+            ui.runOnIdle {
+                val current = checkNotNull(model.remotes[profile.id])
+                kotlinx.coroutines.runBlocking {
+                    model.remotes.update(profile.id, current.copy(username = "other"))
+                    model.reconcileLogin(profile.id)
+                    assertFalse(model.store.sources.any { it.id == profile.id })
+                    model.remotes.update(profile.id, current)
+                }
+            }
         }
 
         val saved = RemoteProfiles(prefs).saved.single { it.name == "Fixture" }
@@ -54,6 +62,11 @@ class SavedLoginTest {
         text("記住私鑰").assertIsOn()
         text("記住 Passphrase").assertIsOn()
         if (phase == null) {
+            ui.runOnIdle { model.login!!.importError = "私鑰不可為空" }
+            ui.activityRule.scenario.recreate()
+            text("連線").assertIsNotEnabled()
+            text("改用原來的私鑰").performClick()
+            text("連線").assertIsEnabled()
             ui.onNodeWithTag("sftpPassphrase").performTextReplacement(java.util.UUID.randomUUID().toString())
             text("連線").performClick()
             ui.waitUntil(15000) { model.login?.error != null }

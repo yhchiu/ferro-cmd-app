@@ -10,6 +10,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val protocol: Protocol) {
+    var useKey by mutableStateOf(saved?.privateKeyLogin == true)
+    var importError by mutableStateOf<String?>(null)
     var challenge by mutableStateOf<RemoteProfile?>(null)
         private set
     var busy by mutableStateOf(false)
@@ -28,6 +30,7 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
         remember: Remember,
         unlock: Unlock,
         settings: () -> RemoteProfile,
+        reconcile: (String) -> Unit,
         mount: (RemoteStorage) -> Unit,
     ) {
         if (busy) return input.close()
@@ -106,7 +109,10 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
                 error = describe(e)
             } finally {
                 input.close()
-                pending?.closeAsync()
+                pending?.let {
+                    it.closeAsync()
+                    reconcile(it.id)
+                }
                 busy = false
             }
         }
