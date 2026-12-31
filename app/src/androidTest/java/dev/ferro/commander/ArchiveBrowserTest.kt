@@ -116,6 +116,8 @@ class ArchiveBrowserTest {
     @Test fun browseRemoteZipPreviewImageAndCancelBulkExtraction() {
         val port = InstrumentationRegistry.getArguments().getString("zipPort")
         assumeTrue(port != null)
+        val model = ui.runOnIdle { androidx.lifecycle.ViewModelProvider(ui.activity)[CommanderModel::class.java] }
+        val existing = model.remotes.saved.map { it.id }
         text("位置").performClick()
         text("新增 Samba 連線").performClick()
         ui.onNodeWithTag("smbHost").performTextReplacement("localhost")
@@ -153,5 +155,8 @@ class ArchiveBrowserTest {
         await("選擇開啟方式")
         text("串流開啟").assertIsEnabled()
         text("取消").performClick()
+        val added = model.remotes.saved.single { it.id !in existing }
+        ui.runOnIdle { model.disconnect(added.id, forget = true) }
+        ui.waitUntil(5000) { model.remotes[added.id] == null }
     }
 }

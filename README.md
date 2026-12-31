@@ -11,7 +11,7 @@
 - 同名資料夾會合併內容。同名檔案會顯示兩邊的修改時間與大小，可略過、全部略過、重新命名、覆寫、全部覆寫、覆寫較舊或取消。批次選擇只適用本次傳輸。「覆寫較舊」只取代修改時間明確早於來源的檔案。移動時略過的項目會留在來源，取消會保留已完成的項目。
 - 選取後點「更多」→「產生清單」，可選擇目的窗格及檔名，預設輸出至另一窗格的「清單.txt」。依畫面順序輸出 UTF-8 文字，每個選取項目一行。簡潔版列出名稱，詳細版列出儲存空間內的相對路徑、位元組數與本地修改時間，欄位以定位字元分隔。資料夾以 `/` 結尾，不展開子項目。
 - 按「＋」新增資料夾、建立空白檔案或從系統選擇器匯入。個別項目的選單提供重新命名、詳細資訊、分享、壓縮等操作。**刪除會永久移除檔案，沒有資源回收筒。**
-- 可切換清單與格狀檢視，依名稱、日期、大小或類型排序，點排序欄位旁的箭頭切換遞增或遞減。更多選項可顯示隱藏檔案。搜尋會包含子資料夾，可選擇同時比對常見文字檔的內容。無法讀取的子資料夾會略過。
+- 可切換清單與格狀檢視，依名稱、日期、大小或類型排序，點排序欄位旁的箭頭切換遞增或遞減。「更多選項」可顯示隱藏檔案或調整「檔名顯示行數」。清單及格狀共用 1 至 5 行的設定，預設為 1 行。搜尋會包含子資料夾，可選擇同時比對常見文字檔的內容。無法讀取的子資料夾會略過。
 - 點選 UTF-8 文字檔可編輯、儲存或另存新檔，大小上限 1 MiB。儲存前會比對原文，偵測到變更就保留編輯內容並提示另存。
 - 可多選檔案和資料夾建立 ZIP。點 ZIP 檔直接瀏覽，或從檔案旁的「⋮」選擇「解壓縮」。
 
@@ -34,6 +34,14 @@
 
 目前支援單卷 ZIP 和 ZIP64、UTF-8 檔名、Stored 和 Deflate。索引上限 4 MiB，最多 10,000 個項目、64 層目錄，每次解壓合計最多 2 GiB。拒絕路徑穿越、符號連結、衝突路徑及異常膨脹的內容。完整讀取會核對長度與 CRC。加密 ZIP、分卷、7z、RAR、TAR 尚未支援。
 
+## 網路連線與憑證
+
+- 新增 Samba、FTP、SFTP 連線時，「記住密碼」預設關閉。連線設定及書籤仍可保留。勾選的憑證只在登入並確認能瀏覽目錄後才會更新。
+- SFTP 可選「密碼」或「私鑰」。點「匯入私鑰」從系統檔案選擇器讀取 OpenSSH 或 PEM 檔案，大小上限 128 KiB。支援 RSA、ECDSA、Ed25519 與加密私鑰。需要解密時請輸入 Passphrase。私鑰驗證失敗會中止登入。
+- 「記住私鑰」和「記住 Passphrase」可分開選擇。重連時，提示「留空沿用」的欄位不用重填。取消勾選並成功重連即可停止保存該項。若遺失原始檔案，無法從 App 匯出私鑰，請另行安全備份。
+- Android Keystore 管理每筆連線的 AES-GCM 金鑰。可勾選「使用生物辨識或螢幕鎖定解鎖」，在保存及取用時進行強生物辨識或裝置憑證驗證。使用此選項前請先設定螢幕鎖定。若金鑰失效，從「位置」的「⋮」清除憑證後重新輸入。
+- 「清除已儲存的憑證」保留連線設定與目前的工作階段。要結束已登入的工作階段，另選「中斷連線」。移除連線會一起清除已儲存的憑證和相關書籤。
+
 ## Samba 網路共享
 
 1. 選擇要瀏覽共享的窗格，點「位置」→「新增 Samba 連線」。
@@ -41,23 +49,23 @@
 3. 輸入使用者名稱、密碼和選填的網域。若伺服器允許訪客存取，可開啟「訪客登入」。可為連線取名，然後點「連線」。
 4. 在另一個窗格開啟手機目錄或其他共享，即可雙向複製、移動及處理同名衝突。搜尋、編輯文字、壓縮、批次重新命名及刪除等操作受伺服器權限限制。刪除會直接作用於共享。
 
-兩個窗格可共用連線。成功登入後會在 App 私有設定中保留主機、連接埠、共享名稱、連線名稱和登入身分，**不儲存密碼**。在「位置」點連線旁的「⋮」可編輯登入資料、中斷或移除連線。中斷後仍可從書籤重新登入，移除連線會一併移除相關書籤。連線中斷時請先檢查已完成的項目，再決定是否重試傳輸。
+兩個窗格可共用連線。成功登入後會在 App 私有設定中保留主機、連接埠、共享名稱、連線名稱和登入身分，預設不儲存密碼。在「位置」點連線旁的「⋮」可編輯登入資料、中斷或移除連線。中斷後仍可從書籤重新登入，移除連線會一併移除相關書籤。連線中斷時請先檢查已完成的項目，再決定是否重試傳輸。
 
 使用 [SMBJ](https://github.com/hierynomus/smbj) 支援 SMB 2 和 SMB 3，帳密登入要求 SMB 簽章，失敗時不會自動改用訪客。訪客模式在 SMB 2 使用匿名登入，在 SMB 3 使用 Guest。簽章不保證傳輸內容加密，請使用信任的網路或 VPN。需手動指定共享，未提供區網掃描、SMB 1、DFS 轉介或 Kerberos 登入。使用 Samba 不需要手機的「管理所有檔案」權限。
 
 ## SFTP、FTP 與 NFS
 
-點「位置」選擇要新增的連線。主機填入主機名稱或 IP，連接埠與路徑分開輸入。請使用絕對路徑，例如 `/data`。登入後可以在兩個窗格之間傳輸檔案，也可加入書籤。App 只記住連線設定，密碼在中斷後需要重新輸入。
+點「位置」選擇要新增的連線。主機填入主機名稱或 IP，連接埠與路徑分開輸入。請使用絕對路徑，例如 `/data`。登入後可以在兩個窗格之間傳輸檔案，也可加入書籤。未勾選記住的憑證在中斷後需要重新提供。
 
 | 協定 | 預設 TCP 埠 | 設定與限制 |
 | --- | --- | --- |
-| SFTP | 22 | 使用 SSH 帳密登入，起始路徑預設為 `/`。首次連線請透過可信管道向管理員核對 SHA-256 主機金鑰指紋，相符才按「信任並連線」。 |
+| SFTP | 22 | 使用 SSH 密碼或私鑰登入，起始路徑預設為 `/`。首次連線請透過可信管道向管理員核對 SHA-256 主機金鑰指紋，相符才按「信任並連線」。 |
 | FTP | 21 | 使用被動模式、二進位傳輸和 UTF-8 檔名。支援帳密或匿名登入。伺服器的被動資料埠必須可連線。 |
 | NFSv3 | 2049 | 填寫伺服器匯出路徑、UID 和 GID（預設皆為 1000）。掛載埠留空時經 TCP 111 查詢 mountd，也可手動指定。 |
 
 **FTP 和 NFSv3 均未加密**，FTP 會明文傳送密碼。只在可信任的網路或 VPN 使用。NFS 以 AUTH_SYS 傳送數字身分，伺服器須允許手機從非特權來源埠連入。手機不需 root。
 
-- SFTP 使用 [SSHJ](https://github.com/hierynomus/sshj)。同一主機和埠會沿用已儲存的指紋。指紋不符會中止連線，請先核實主機換鑰，再移除該端點的舊設定並重新建立。目前支援 ECDSA 或 RSA SHA-2 主機金鑰、ECDH SHA-2 金鑰交換與密碼登入。尚未支援私鑰登入和僅提供 Ed25519 主機金鑰的伺服器。
+- SFTP 使用 [SSHJ](https://github.com/hierynomus/sshj)。同一主機和埠會沿用已儲存的指紋。指紋不符會中止連線，請先核實主機換鑰，再移除該端點的舊設定並重新建立。支援 ECDSA、RSA SHA-2、Ed25519 主機金鑰與 ECDH SHA-2 金鑰交換。私鑰讀取搭配 Bouncy Castle。
 - FTP 使用 [Apache Commons Net](https://commons.apache.org/proper/commons-net/)。伺服器宣告 `REST STREAM` 才提供定位讀取，否則請先複製 ZIP 到本機。FTP 每次跳讀須另開資料傳輸，實際流量可能包含額外資料。上傳會另開連線，寫完暫存檔才更名，伺服器需允許同一帳號多條連線及重新命名。尚未支援 FTPS。
 - NFS 支援 [NFSv3](https://www.rfc-editor.org/rfc/rfc1813) 的 TCP 匯出，未支援 NFSv4、UDP 或 Kerberos。NFS 與支援 OpenSSH POSIX 更名的 SFTP 伺服器可覆寫檔案。在 FTP 或無此擴充的 SFTP 請另存新檔。
 - 避免在不同連線間將資料夾複製到自己或子目錄，尤其是同一儲存空間同時透過多個協定匯出時。重新命名時避免其他用戶端同時寫入相同名稱。中斷或斷線後請檢查目的地及未完成的暫存檔。
@@ -123,7 +131,7 @@
 一般裝置測試會驗證連線表單及本機 ZIP 操作，並略過需要伺服器的案例。完整測試請用隔離的測試共享與乾淨模擬器，測試會建立和刪除檔案。
 
 - 建立可寫的訪客共享 `Public` 和僅允許測試帳號 `tester` 的可寫共享 `Files`，每次產生新的測試密碼。用 `adb reverse` 將模擬器的本機埠轉至僅供測試的伺服器。
-- 安裝 Debug APK 和 AndroidTest APK。透過標準輸入及 `run-as dev.ferro.commander` 將一次性密碼寫入 App 私有的 `files/smb-fixture`，測試讀取後會刪除該檔案。請勿將密碼放在命令列或測試參數中。
+- 安裝 Debug APK 和 AndroidTest APK。用 `adb reverse` 將裝置的 TCP 2625 轉送到隔離主機的測試資料服務。每次請求先送出一個位元組表示長度，再送出 1 至 128 個可列印的非空白 ASCII 密碼位元組。密碼僅在記憶體產生，請勿放入檔案、命令列、日誌或測試參數。
 - 使用 AndroidJUnitRunner 執行 `SmbIntegrationTest` 和 `SmbBrowserTest`，以 `-e smbPort` 指定模擬器上轉送的埠。測試涵蓋帳密和訪客登入、串流傳輸、取消、同名保護、唯讀分享、書籤重連及移除連線。
 - 預覽版啟用 R8，另以實際共享驗證登入、列目錄和讀取文字檔，確認執行時透過反射載入的事件處理器可用。
 
@@ -131,9 +139,22 @@
 
 使用隔離環境，將下節的 `Library.zip` 放在測試帳號可寫入的 `/srv/storage`。FTP 根目錄指向該目錄，同時提供唯讀匿名登入。OpenSSH 啟用 SFTP 密碼登入，NFSv3 匯出該目錄供 UID/GID 1000 使用。透過 `adb reverse` 將模擬器的 2121、2222、1111 和 2049 分別轉送至 FTP、SSH、rpcbind 及共用埠的 mountd/NFS。FTP 被動資料埠也要逐一轉送。
 
-每次執行前將一次性測試帳號 `tester` 的密碼依上節方法放入 `files/net-fixture`。以 AndroidJUnitRunner 搭配 `-e networkFixture true` **分別執行** `NetworkIntegrationTest#ftp`、`NetworkIntegrationTest#sftp`、`NetworkIntegrationTest#nfs` 和 `NetworkBrowserTest#browseNetworkLocationsAndConfirmFirstSftpConnection`。測試會刪除密碼檔。自動確認主機金鑰的測試只適用隔離測試伺服器。
+依上節方法透過 TCP 2625 取得一次性測試帳號 `tester` 的密碼。以 AndroidJUnitRunner 搭配 `-e networkFixture true` **分別執行** `NetworkIntegrationTest#ftp`、`NetworkIntegrationTest#sftp`、`NetworkIntegrationTest#nfs` 和 `NetworkBrowserTest#browseNetworkLocationsAndConfirmFirstSftpConnection`。同時提供 Samba（1446）、FTP、SFTP 時，加上 `-e rememberedPasswords true` 執行 `NetworkBrowserTest#rememberAndForgetPasswordsOnAllThreeProtocols`，驗證重新登入及取消記住。自動確認主機金鑰的測試只適用隔離測試伺服器。
 
 上述三種協定都會透過 Android 檔案描述元測試跳讀與撤銷授權。另可準備未啟用 REST、MLST、MLSD 的匿名 FTP 服務，根目錄放置 `Library.zip` 及內容為 `Ferro Commander`（無換行）的 `Example.txt`。以 `-e basicFtpPort` 指定轉送埠執行 `NetworkIntegrationTest#ftpWithoutRestartOrMachineListings`，確認傳統 LIST 與循序下載可用，並且不會嘗試整包讀取 ZIP。
+
+### 選用的 OpenSSH 私鑰測試
+
+在隔離的 Linux 測試虛擬機準備 OpenSSH、OpenSSL、Python cryptography 與乾淨模擬器，安裝 Debug 和 AndroidTest APK。由於夾具會執行 sshd 與 chroot，需要 root、自根目錄起由 root 擁有且不可由其他使用者寫入的工作目錄，以及既有的 `nobody` 帳號和 `/run/sshd`。僅在專用環境使用，測試期間本機程序也能向資料服務取得一次性測試私鑰。
+
+```sh
+for port in 2622 2623 2624; do adb reverse tcp:$port tcp:$port; done
+python3 tools/ssh_key_fixture.py adb shell am instrument -w -e sshKeyFixture true \
+  -e class dev.ferro.commander.SftpKeyTest,dev.ferro.commander.SavedLoginTest \
+  dev.ferro.commander.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+兩個不同主機金鑰的伺服器僅允許唯讀 SFTP，測試以記憶體傳送私鑰。另可讓同一夾具連續執行三次 `SavedLoginTest`，依序傳入 `-e lockPhase create`、`-e lockPhase cancel`、`-e lockPhase restart`，每次結束後強制停止 App。測試裝置須有鎖屏，依序完成、取消、再完成系統驗證。實測紀錄見[裝置與網路驗證](docs/plans/20261231_connections/verification.md)。
 
 ### 大型 ZIP 讀取量測
 

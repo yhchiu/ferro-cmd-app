@@ -10,15 +10,21 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** Opt-in isolated, loopback-only services. Inject a disposable credential in the debug sandbox. */
+/** A one-byte length and that many printable ASCII bytes over an isolated adb reverse. */
+internal fun fixturePassword(): CharArray = java.net.Socket("localhost", 2625).use { socket ->
+    socket.soTimeout = 5000
+    val stream = socket.getInputStream()
+    val count = stream.read().also { check(it in 1..128) }
+    CharArray(count) { stream.read().also { check(it in 33..126) }.toChar() }
+}
+
+/** Opt-in isolated, loopback-only services. */
 class NetworkIntegrationTest {
     private val app get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     private fun fixture(test: (CharArray) -> Unit) {
         assumeTrue(InstrumentationRegistry.getArguments().getString("networkFixture") == "true")
-        val secret = File(app.filesDir, "net-fixture")
-        val password = secret.readText().trimEnd().toCharArray()
-        check(secret.delete())
+        val password = fixturePassword()
         try { test(password) } finally { password.fill('\u0000') }
     }
 
@@ -60,7 +66,8 @@ class NetworkIntegrationTest {
         }
     }
 
-    @Test fun nfs() = fixture {
+    @Test fun nfs() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("networkFixture") == "true")
         val profile = RemoteProfile("localhost", "/srv/storage", Protocol.NFS)
         // Android's unprivileged adb reverse cannot bind the standard rpcbind port.
         val mountPort = mountDaemonPort(profile, rpcbindPort = 1111)

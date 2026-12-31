@@ -10,15 +10,13 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** Opt in with a loopback fixture and a random, temporary credential in the debug sandbox. */
+/** Opt in with a loopback fixture and a disposable credential in memory. */
 class SmbIntegrationTest {
     @Test fun authenticatedRoundTripAndGuestAccess() {
         val port = InstrumentationRegistry.getArguments().getString("smbPort")?.toInt()
         assumeTrue(port != null)
         val app = InstrumentationRegistry.getInstrumentation().targetContext
-        val secret = File(app.filesDir, "smb-fixture")
-        val password = secret.readText().trimEnd().toCharArray()
-        check(secret.delete())
+        val password = fixturePassword()
         val profile = RemoteProfile("localhost", "Files", port = port!!, username = "tester")
         val guest = profile.copy(share = "Public", guest = true, username = "")
         SmbStorage.connect(guest, charArrayOf()).use { server ->

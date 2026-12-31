@@ -11,7 +11,6 @@ import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
-import java.io.File
 
 class NetworkBrowserTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
@@ -83,11 +82,51 @@ class NetworkBrowserTest {
         }
     }
 
+    @Test fun rememberAndForgetPasswordsOnAllThreeProtocols() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("rememberedPasswords") == "true")
+        val password = fixturePassword().let { chars -> String(chars).also { chars.fill('\u0000') } }
+        val prefs = ui.activity.getSharedPreferences("samba", 0)
+        val store = KeystoreCredentials(ui.activity)
+        val model = ui.runOnIdle { androidx.lifecycle.ViewModelProvider(ui.activity)[CommanderModel::class.java] }
+        for ((protocol, port) in listOf(Protocol.SMB to 1446, Protocol.FTP to 2121, Protocol.SFTP to 2222)) {
+            val tag = protocol.name.lowercase()
+            val label = "Saved " + protocol.name
+            add(protocol)
+            field(tag + "Host").performTextReplacement("localhost")
+            field(tag + "Port").performTextReplacement(port.toString())
+            field(tag + "Share").performTextReplacement(when (protocol) {
+                Protocol.FTP -> "/"
+                Protocol.SMB -> "Files"
+                else -> "/srv/storage"
+            })
+            field(tag + "Username").performTextReplacement("tester")
+            field(tag + "Password").performTextReplacement(password)
+            field(tag + "Name").performTextReplacement(label)
+            text("記住密碼").performClick()
+            text("連線").performClick()
+            if (protocol == Protocol.SFTP) {
+                await("確認 SFTP 主機指紋")
+                text("信任並連線").performClick()
+            }
+            await("Library.zip")
+            val saved = RemoteProfiles(prefs).saved.single { it.name == label }
+            assertEquals(Remember(password = true), store.options(saved.id))
+            assertFalse(prefs.all.values.any { it.toString().contains(password) })
+            ui.runOnIdle { model.disconnect(saved.id) }
+            text("位置").performClick()
+            text(label).performScrollTo().performClick()
+            text("記住密碼").assertIsOn().performClick()
+            text("連線").performClick()
+            await("Library.zip")
+            assertFalse(store.options(saved.id).any)
+            ui.runOnIdle { model.disconnect(saved.id, forget = true) }
+            ui.waitUntil(10000) { model.remotes[saved.id] == null }
+        }
+    }
+
     @Test fun browseNetworkLocationsAndConfirmFirstSftpConnection() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("networkFixture") == "true")
-        val secret = File(ui.activity.filesDir, "net-fixture")
-        val password = secret.readText().trimEnd()
-        check(secret.delete())
+        val password = fixturePassword().let { chars -> String(chars).also { chars.fill('\u0000') } }
         val prefs = ui.activity.getSharedPreferences("samba", 0)
         for (protocol in listOf(Protocol.FTP, Protocol.NFS, Protocol.SFTP)) {
             val tag = protocol.name.lowercase()
