@@ -11,6 +11,8 @@ import androidx.compose.material.icons.automirrored.rounded.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,9 +58,27 @@ import dev.ferro.commander.core.*
         }
         p.warning?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = colors.error) }
         if (p.loading && !p.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+        val pull = rememberPullToRefreshState()
+        var requested by remember(p) { mutableStateOf(false) }
+        // Commit the refreshing state before starting I/O. A local listing can finish
+        // before the next composition, leaving Material's indicator at the threshold.
+        val refreshing = requested || p.refreshing
+        LaunchedEffect(requested) {
+            if (requested) {
+                vm.pullToRefresh(p)
+                requested = false
+            }
+        }
         PullToRefreshBox(
-            isRefreshing = p.refreshing,
-            onRefresh = { vm.pullToRefresh(p) },
+            state = pull,
+            isRefreshing = refreshing,
+            onRefresh = { requested = true },
+            indicator = {
+                if (refreshing || pull.distanceFraction > 0f) {
+                    PullToRefreshDefaults.Indicator(pull, refreshing,
+                        Modifier.align(Alignment.TopCenter).testTag("refresh-$index"))
+                }
+            },
             modifier = Modifier.fillMaxSize().testTag("pane-$index").then(if (sideBySide) Modifier.pointerInput(index) {
                 val threshold = 52.dp.toPx()
                 var distance = 0f
@@ -218,7 +238,7 @@ import dev.ferro.commander.core.*
                 EntryIcon(vm, item, 58.dp, selected)
                 Spacer(Modifier.height(9.dp))
                 Text(item.name, textAlign = TextAlign.Center, fontSize = 14.sp, lineHeight = 18.sp,
-                    minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    minLines = vm.nameLines, maxLines = vm.nameLines, overflow = TextOverflow.Ellipsis)
             }
             IconButton(menu, Modifier.align(Alignment.TopEnd).size(33.dp)) {
                 Icon(Icons.Rounded.MoreVert, "${item.name} 的操作", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
@@ -235,7 +255,7 @@ import dev.ferro.commander.core.*
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 9.dp)) {
                     Text(item.name, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        maxLines = vm.nameLines, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(3.dp))
                     val details = if (item.directory) dateText(item.modified) else "${bytes(item.size)}  ·  ${dateText(item.modified)}"
                     Text(location ?: details, fontSize = 13.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant,

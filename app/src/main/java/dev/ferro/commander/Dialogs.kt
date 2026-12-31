@@ -88,6 +88,7 @@ import dev.ferro.commander.core.*
     val close = { dialogs.menu = null }
     val go = { at: Location -> close(); vm.navigate(at) }
     val title = when (menu) {
+        Menu.NameLines -> "檔名顯示行數"
         Menu.Zip -> "壓縮成 ZIP"
         Menu.Unzip -> "解壓縮至新資料夾"
         Menu.Places -> "儲存位置"
@@ -108,6 +109,18 @@ import dev.ferro.commander.core.*
         Menu.Actions -> one?.name ?: "已選取 ${entries.size} 項"
     }
     when (menu) {
+        Menu.NameLines -> AlertDialog(onDismissRequest = close, title = { Text(title) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    for (count in 1..5) {
+                        Row(Modifier.fillMaxWidth().clickable { vm.changeNameLines(count); close() }.heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(vm.nameLines == count, onClick = null)
+                            Text("$count 行", Modifier.padding(start = 12.dp))
+                        }
+                    }
+                }
+            }, confirmButton = { TextButton(close) { Text("取消") } })
         Menu.DownloadWarning -> DownloadWarningDialog(vm, close)
         Menu.UndoBatch -> AlertDialog(onDismissRequest = close, title = { Text(title) },
             text = { Text("要復原上一次批次重新命名嗎？若檔案已變更或原名已被占用，將停止復原。") },
@@ -287,6 +300,9 @@ import dev.ferro.commander.core.*
                                 close()
                                 vm.verifyZip(archive.archive)
                             }
+                        }
+                        Choice(Icons.Rounded.TextFields, "檔名顯示行數", "清單與格狀最多 ${vm.nameLines} 行") {
+                            dialogs.show(Menu.NameLines)
                         }
                         Choice(Icons.Rounded.Restore, "檢查中斷作業") { close(); vm.inspectRecovery() }
                         if (vm.renameLibrary.canUndo) Choice(Icons.AutoMirrored.Rounded.Undo, "復原批次重新命名") {

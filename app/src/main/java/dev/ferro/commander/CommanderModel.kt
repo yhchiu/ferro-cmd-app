@@ -242,6 +242,14 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     var active by mutableIntStateOf(0)
         private set
     val pane get() = panes[active]
+    var nameLines by mutableIntStateOf(prefs.getInt("nameLines", 1).coerceIn(1, 5))
+        private set
+
+    fun changeNameLines(count: Int) {
+        nameLines = count.coerceIn(1, 5)
+        prefs.edit { putInt("nameLines", nameLines) }
+    }
+
     var grid by mutableStateOf(prefs.getBoolean("grid", false))
         private set
     val bookmarks = mutableStateListOf<Location>().apply {

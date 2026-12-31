@@ -239,6 +239,36 @@ class BrowserTest {
         }
     }
 
+    @Test fun localRefreshHidesIndicatorAndFilenameRowsPersist() {
+        val file = File(File(ui.activity.filesDir, PRIVATE), "wide-name-".repeat(13) + ".txt")
+        assertTrue(file.createNewFile())
+        fun choose(lines: Int) {
+            icon("更多選項").performClick()
+            text("檔名顯示行數").performClick()
+            text("$lines 行").performClick()
+        }
+        try {
+            repeat(3) {
+                pane(0).performTouchInput { swipeDown() }
+                waitFor(file.name)
+                ui.waitUntil(5000) { ui.onAllNodesWithTag("refresh-0").fetchSemanticsNodes().isEmpty() }
+            }
+            val height = ui.onNodeWithText(file.name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height
+            choose(3)
+            assertTrue(ui.onNodeWithText(file.name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height > height * 2)
+            ui.activityRule.scenario.recreate()
+            waitFor(file.name)
+            assertTrue(ui.onNodeWithText(file.name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height > height * 2)
+            icon("格狀檢視").performClick()
+            val tall = ui.onNodeWithText(file.name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height
+            choose(1)
+            assertTrue(ui.onNodeWithText(file.name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height < tall / 2)
+            icon("清單檢視").performClick()
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun swipeRefreshSortAndCancelPasteReturnToSource() {
         val root = File(ui.activity.filesDir, PRIVATE)
         val alpha = File(root, "alpha.txt")
