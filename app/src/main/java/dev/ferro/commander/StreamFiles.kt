@@ -63,7 +63,7 @@ internal object StreamFiles {
                 ParcelFileDescriptor.MODE_READ_ONLY, Callback(context.applicationContext, grant, worker), Handler(worker.looper))
         } catch (e: Exception) {
             finished(worker, grant)
-            throw FileNotFoundException("無法建立檔案串流")
+            throw FileNotFoundException("Unable to create file stream")
         }
     }
 
@@ -100,7 +100,9 @@ internal object StreamFiles {
             } catch (_: Exception) {
                 if (!reported) {
                     reported = true
-                    val reason = if (grant.revoked) "串流授權已撤銷" else "檔案串流中斷，請檢查連線與來源後重新開啟"
+                    val reason = app.localizedContext().getString(
+                        if (grant.revoked) R.string.msg_stream_revoked else R.string.msg_stream_interrupted
+                    )
                     main.post { Toast.makeText(app, reason, Toast.LENGTH_LONG).show() }
                 }
                 throw ErrnoException("read", OsConstants.EIO)

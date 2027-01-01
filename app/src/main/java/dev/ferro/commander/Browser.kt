@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -39,25 +40,37 @@ import dev.ferro.commander.core.*
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             SelectionButtons(vm, dialogs, index, toolbar = true)
-            if (p.loading) IconAction(Icons.Rounded.Stop, "停止讀取") { vm.stopLoading(p) }
+            if (p.loading) IconAction(Icons.Rounded.Stop, stringResource(R.string.cd_stop_loading)) { vm.stopLoading(p) }
             val count = p.items.size
-            Text(if (p.options.query.isBlank()) "$count 個項目" else "$count 個結果",
+            Text(
+                pluralStringResource(
+                    if (p.options.query.isBlank()) R.plurals.item_count else R.plurals.search_result_count,
+                    count,
+                    count,
+                ),
                 Modifier.weight(1f), fontSize = 14.sp, color = colors.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
             Row(Modifier.clickable { usePane(); dialogs.show(Menu.Sort) }.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(p.options.order.labelRes()), fontSize = 14.sp, color = colors.primary, fontWeight = FontWeight.Medium)
-                Icon(Icons.Rounded.ArrowDropDown, "排序方式", Modifier.size(18.dp), tint = colors.primary)
+                Icon(Icons.Rounded.ArrowDropDown, stringResource(R.string.cd_sort_order), Modifier.size(18.dp), tint = colors.primary)
             }
-            IconAction(if (p.options.descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
-                if (p.options.descending) "切換為遞增" else "切換為遞減", colors.primary) {
+            IconAction(
+                if (p.options.descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,
+                stringResource(if (p.options.descending) R.string.cd_sort_ascending else R.string.cd_sort_descending),
+                colors.primary,
+            ) {
                 usePane()
                 vm.update(p.options.copy(descending = !p.options.descending))
             }
-            IconAction(if (vm.grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
-                if (vm.grid) "清單檢視" else "格狀檢視", colors.onSurfaceVariant) { vm.toggleGrid() }
+            IconAction(
+                if (vm.grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView,
+                stringResource(if (vm.grid) R.string.cd_view_list else R.string.cd_view_grid),
+                colors.onSurfaceVariant,
+            ) { vm.toggleGrid() }
         }
-        p.warning?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = colors.error) }
+        p.warning?.let { Text(it.asString(), Modifier.padding(horizontal = 16.dp), color = colors.error) }
         if (p.loading && !p.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         val pull = rememberPullToRefreshState()
         var requested by remember(p) { mutableStateOf(false) }
@@ -105,33 +118,60 @@ import dev.ferro.commander.core.*
     val share = vm.remotes[p.folder.source]
     val archive = vm.archive(p.folder)
     when {
-        p.error != null && archive != null -> EmptyState("無法讀取 ZIP", p.error!!, "離開 ZIP") {
+        p.error != null && archive != null -> EmptyState(
+            stringResource(R.string.empty_zip_error_title),
+            p.error!!.asString(),
+            stringResource(R.string.nav_exit_zip),
+        ) {
             usePane()
             vm.navigate(archive.archive.at.parent!!)
         }
-        p.error != null && share != null -> EmptyState("無法讀取 ${share.protocol.title} 資料夾", p.error!!, "重新連線") {
+        p.error != null && share != null -> EmptyState(
+            stringResource(R.string.empty_remote_error_title, share.protocol.title),
+            p.error!!.asString(),
+            stringResource(R.string.action_reconnect),
+        ) {
             usePane()
             vm.showLogin(share, p.folder)
         }
-        p.error != null -> EmptyState(p.error!!, "此位置可能已移除或受到系統保護。", "回到儲存空間") {
+        p.error != null -> EmptyState(
+            p.error!!.asString(),
+            stringResource(R.string.empty_location_error_detail),
+            stringResource(R.string.empty_return_to_storage),
+        ) {
             usePane()
             vm.navigate(vm.store.sources.find { it.id == p.folder.source }?.root ?: Location(PRIVATE))
         }
         p.items.isEmpty() && !p.loading && p.options.query.isNotBlank() ->
-            EmptyState("沒有符合的項目", "請嘗試其他檔名或關鍵字。", "清除搜尋") {
+            EmptyState(
+                stringResource(R.string.empty_no_matches_title),
+                stringResource(R.string.empty_no_matches_detail),
+                stringResource(R.string.empty_clear_search),
+            ) {
                 usePane()
                 vm.update(p.options.copy(query = ""))
             }
         p.items.isEmpty() && !p.loading && !vm.hasAccess && p.folder == Location(PRIVATE) ->
-            EmptyState("管理裝置上的檔案", "允許管理所有檔案，即可瀏覽手機和 SD 卡。\n也可直接在私人空間新增或匯入檔案。",
-                "允許檔案存取") { ctx.requestAccess() }
+            EmptyState(
+                stringResource(R.string.empty_access_title),
+                stringResource(R.string.empty_access_detail),
+                stringResource(R.string.empty_allow_access),
+            ) { ctx.requestAccess() }
         p.items.isEmpty() && !p.loading && archive != null ->
-            EmptyState("資料夾是空的", "這個 ZIP 資料夾沒有可顯示的項目。", "上一層") {
+            EmptyState(
+                stringResource(R.string.empty_folder_title),
+                stringResource(R.string.empty_zip_folder_detail),
+                stringResource(R.string.cd_parent_folder),
+            ) {
                 usePane()
                 vm.navigate(vm.parent(p.folder)!!)
             }
         p.items.isEmpty() && !p.loading ->
-            EmptyState("資料夾是空的", "在這裡建立資料夾，或從其他位置加入檔案。", "新增項目") {
+            EmptyState(
+                stringResource(R.string.empty_folder_title),
+                stringResource(R.string.empty_folder_detail),
+                stringResource(R.string.empty_add_item),
+            ) {
                 usePane()
                 dialogs.show(Menu.Add)
             }
@@ -142,7 +182,7 @@ import dev.ferro.commander.core.*
             ) {
                 items(p.items, key = { it.at.path }) { item ->
                     FileCell(vm, item, item.at in vm.selection && index == vm.active,
-                        if (p.options.query.isNotBlank()) vm.display(item.at.parent!!) else null,
+                        if (p.options.query.isNotBlank()) vm.display(item.at.parent!!).asString() else null,
                         tap = {
                             usePane()
                             when {
@@ -185,11 +225,12 @@ import dev.ferro.commander.core.*
                     progress = { 1f - capacity.first.toFloat() / capacity.second },
                     modifier = Modifier.size(20.dp), strokeWidth = 3.dp, trackColor = colors.outlineVariant
                 )
-                Text("可用 ${bytes(capacity.first)}  /  ${bytes(capacity.second)}", Modifier.weight(1f).padding(start = 10.dp),
-                    color = colors.onSurfaceVariant, fontSize = 13.sp)
+                Text(stringResource(R.string.capacity_available, bytes(capacity.first), bytes(capacity.second)),
+                    Modifier.weight(1f).padding(start = 10.dp),
+                    color = colors.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else Spacer(Modifier.weight(1f))
         } else {
-            IconAction(Icons.Rounded.ArrowUpward, "上一層", colors.primary) {
+            IconAction(Icons.Rounded.ArrowUpward, stringResource(R.string.cd_parent_folder), colors.primary) {
                 activate()
                 vm.navigate(vm.parent(p.folder)!!)
             }
@@ -202,7 +243,7 @@ import dev.ferro.commander.core.*
                         Modifier.size(20.dp), tint = colors.primary)
                     if (!at.root) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null,
                         Modifier.size(17.dp), tint = colors.onSurfaceVariant)
-                    Text(if (at.root) vm.label(at) else at.name, Modifier.clickable { activate(); vm.navigate(at) }
+                    Text(if (at.root) vm.label(at).asString() else at.name, Modifier.clickable { activate(); vm.navigate(at) }
                         .padding(horizontal = 4.dp, vertical = 12.dp),
                         fontSize = 14.sp, color = if (at == p.folder) colors.onSurface else colors.primary,
                         fontWeight = if (at == p.folder) FontWeight.Bold else FontWeight.Normal)
@@ -212,14 +253,17 @@ import dev.ferro.commander.core.*
         val saved = p.folder in vm.bookmarks
         if (archive != null) {
             Surface(shape = RoundedCornerShape(8.dp), color = colors.primaryContainer) {
-                Text("ZIP 唯讀", Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                Text(stringResource(R.string.zip_read_only_badge), Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
                     color = colors.onPrimaryContainer, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
-        } else IconAction(if (saved) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-            if (saved) "移除書籤" else "加入書籤", if (saved) colors.primary else colors.onSurfaceVariant) {
+        } else IconAction(
+            if (saved) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+            stringResource(if (saved) R.string.cd_remove_bookmark else R.string.cd_add_bookmark),
+            if (saved) colors.primary else colors.onSurfaceVariant,
+        ) {
             activate()
             vm.bookmark(p.folder)
-            vm.notify(if (saved) "已移除書籤" else "已加入書籤")
+            vm.notify(UiText.Resource(if (saved) R.string.msg_bookmark_removed else R.string.msg_bookmark_added))
         }
     }
 }
@@ -232,6 +276,7 @@ import dev.ferro.commander.core.*
     val modifier = Modifier.fillMaxWidth()
         .background(if (selected) colors.primaryContainer else colors.surface)
         .combinedClickable(onClick = tap, onLongClick = longPress)
+    val itemActionsDesc = stringResource(R.string.cd_item_actions, item.name)
     if (vm.grid) {
         Box(modifier) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 16.dp),
@@ -242,15 +287,16 @@ import dev.ferro.commander.core.*
                     minLines = vm.nameLines, maxLines = vm.nameLines, overflow = TextOverflow.Ellipsis)
             }
             IconButton(menu, Modifier.align(Alignment.TopEnd).size(33.dp)) {
-                Icon(Icons.Rounded.MoreVert, "${item.name} 的操作", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+                Icon(Icons.Rounded.MoreVert, itemActionsDesc, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
             }
         }
     } else {
+        val selectDesc = stringResource(R.string.cd_select_item, item.name)
         Column(modifier) {
             Row(Modifier.heightIn(min = 72.dp).padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(50.dp).clip(CircleShape)
-                    .semantics { contentDescription = "選取 ${item.name}" }
+                    .semantics { contentDescription = selectDesc }
                     .combinedClickable(onClick = select, onLongClick = longPress), Alignment.Center) {
                     EntryIcon(vm, item, 40.dp, selected)
                 }
@@ -258,11 +304,12 @@ import dev.ferro.commander.core.*
                     Text(item.name, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp,
                         maxLines = vm.nameLines, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(3.dp))
-                    val details = if (item.directory) dateText(item.modified) else "${bytes(item.size)}  ·  ${dateText(item.modified)}"
+                    val details = if (item.directory) dateText(item.modified)
+                    else stringResource(R.string.file_details_format, bytes(item.size), dateText(item.modified))
                     Text(location ?: details, fontSize = 13.sp, lineHeight = 18.sp, color = colors.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                IconAction(Icons.Rounded.MoreVert, "${item.name} 的操作", colors.onSurfaceVariant, menu)
+                IconAction(Icons.Rounded.MoreVert, itemActionsDesc, colors.onSurfaceVariant, menu)
             }
             HorizontalDivider(Modifier.padding(start = 74.dp, end = 16.dp), color = colors.outlineVariant, thickness = .5.dp)
         }
@@ -279,7 +326,7 @@ import dev.ferro.commander.core.*
             Spacer(Modifier.height(8.dp))
             Text(text, fontSize = 14.sp, color = colors.onSurfaceVariant, lineHeight = 23.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(22.dp))
-            Button(click, Modifier.heightIn(min = 48.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
+            Button(click, Modifier.heightIn(min = 48.dp), shape = RoundedCornerShape(14.dp)) {
                 Text(action, fontSize = 15.sp)
             }
         }

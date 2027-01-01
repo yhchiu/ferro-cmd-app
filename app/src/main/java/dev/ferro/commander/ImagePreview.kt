@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -102,15 +103,15 @@ private suspend fun Storage.decodeSample(item: Entry, maxEdge: Int): Bitmap {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.safeDrawingPadding()) {
                 Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconAction(Icons.Rounded.Close, "關閉圖片預覽", action = close)
+                    IconAction(Icons.Rounded.Close, stringResource(R.string.cd_close_image_preview), action = close)
                     Column(Modifier.weight(1f)) {
                         Text(picture.item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(bytes(picture.item.size), color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                Image(picture.bitmap.asImageBitmap(), "圖片預覽", Modifier.fillMaxWidth().weight(1f),
-                    contentScale = ContentScale.Fit)
+                Image(picture.bitmap.asImageBitmap(), stringResource(R.string.cd_image_preview),
+                    Modifier.fillMaxWidth().weight(1f), contentScale = ContentScale.Fit)
             }
         }
     }

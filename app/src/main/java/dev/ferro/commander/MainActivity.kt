@@ -27,9 +27,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -81,8 +83,8 @@ enum class Menu {
     LaunchedEffect(vm, context) {
         vm.fileRequests.collect { context.sendFiles(it.entries, it.share) { vm.discardExports(it.entries) } }
     }
-    LaunchedEffect(vm) {
-        vm.notices.collect { messages.showSnackbar(it, duration = SnackbarDuration.Short) }
+    LaunchedEffect(vm, context) {
+        vm.notices.collect { messages.showSnackbar(it.resolve(context), duration = SnackbarDuration.Short) }
     }
     val batch = vm.batch
     if (batch != null) {
@@ -121,7 +123,7 @@ enum class Menu {
                         Checkbox(checked = pane.options.contents, onCheckedChange = {
                             vm.update(pane.options.copy(contents = it))
                         })
-                        Text("搜尋 UTF-8 文字檔內容（略過大於 1 MiB 的檔案，ZIP 合計最多 16 MiB）。大檔請用分頁檢視搜尋。", fontSize = 13.sp)
+                        Text(stringResource(R.string.search_contents_hint), fontSize = 13.sp)
                     }
                 }
             }
@@ -150,11 +152,12 @@ enum class Menu {
                                         Text(if (index == 0) "A" else "B", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = fg)
                                     }
                                 }
-                                Text(if (p.folder.root) vm.label(p.folder) else p.folder.name,
+                                Text(if (p.folder.root) vm.label(p.folder).asString() else p.folder.name,
                                     Modifier.weight(1f).padding(horizontal = 8.dp), fontSize = 15.sp,
                                     color = fg, fontWeight = FontWeight.SemiBold,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (selected) Icon(Icons.Rounded.KeyboardArrowDown, "切換位置", Modifier.size(18.dp), tint = fg)
+                                if (selected) Icon(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.cd_switch_location),
+                                    Modifier.size(18.dp), tint = fg)
                             }
                         }
                     }
@@ -198,31 +201,37 @@ enum class Menu {
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
             vm.selection.isNotEmpty() -> {
-                IconAction(Icons.Rounded.Close, "取消選取") { vm.selection = emptySet() }
-                Text("已選取 ${vm.selection.size} 項", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                IconAction(Icons.Rounded.Close, stringResource(R.string.cd_cancel_selection)) { vm.selection = emptySet() }
+                Text(pluralStringResource(R.plurals.selected_count, vm.selection.size, vm.selection.size),
+                    Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 19.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 SelectionButtons(vm, dialogs, vm.active, toolbar = false)
-                IconAction(Icons.Rounded.MoreVert, "選取操作") { dialogs.show(Menu.Actions, vm.selected) }
+                IconAction(Icons.Rounded.MoreVert, stringResource(R.string.cd_selection_actions)) {
+                    dialogs.show(Menu.Actions, vm.selected)
+                }
             }
             p.search -> {
                 val focus = remember { FocusRequester() }
                 val keyboard = LocalFocusManager.current
                 LaunchedEffect(p) { focus.requestFocus() }
-                IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "關閉搜尋") { vm.navigate(p.folder) }
+                IconAction(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_close_search)) { vm.navigate(p.folder) }
                 TextField(p.options.query, { vm.update(p.options.copy(query = it), debounce = true) },
                     Modifier.weight(1f).focusRequester(focus), singleLine = true,
-                    placeholder = { Text("搜尋此處及子資料夾") },
+                    placeholder = { Text(stringResource(R.string.search_placeholder)) },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { keyboard.clearFocus() }),
                     colors = TextFieldDefaults.colors(focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent))
-                IconAction(Icons.Rounded.Clear, "清除搜尋") { vm.update(p.options.copy(query = "")) }
+                IconAction(Icons.Rounded.Clear, stringResource(R.string.cd_clear_search)) {
+                    vm.update(p.options.copy(query = ""))
+                }
             }
             else -> {
                 Spacer(Modifier.width(11.dp))
                 Image(painterResource(R.drawable.ic_launcher), null, Modifier.size(34.dp))
-                Text("Ferro Commander", Modifier.weight(1f).padding(start = 10.dp), fontSize = 21.sp, letterSpacing = (-.65).sp,
+                Text(stringResource(R.string.app_name), Modifier.weight(1f).padding(start = 10.dp), fontSize = 21.sp, letterSpacing = (-.65).sp,
                     fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconAction(Icons.Rounded.Search, "搜尋") { p.search = true }
-                IconAction(Icons.Rounded.MoreVert, "更多選項") { dialogs.show(Menu.Options) }
+                IconAction(Icons.Rounded.Search, stringResource(R.string.cd_search)) { p.search = true }
+                IconAction(Icons.Rounded.MoreVert, stringResource(R.string.cd_more_options)) { dialogs.show(Menu.Options) }
             }
         }
     }
@@ -231,12 +240,12 @@ enum class Menu {
 @Composable private fun RowScope.Tool(icon: ImageVector, label: String, danger: Boolean = false, click: () -> Unit) {
     val fg = if (danger) colors.error else colors.onSurface
     Column(
-        Modifier.weight(1f).clickable(onClick = click).padding(vertical = 10.dp),
+        Modifier.weight(1f).clickable(onClick = click).padding(vertical = 10.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(icon, null, Modifier.size(23.dp), tint = fg)
-        Text(label, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(label, color = fg, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -250,33 +259,56 @@ enum class Menu {
                 when {
                     vm.selection.isNotEmpty() -> {
                         val entries = vm.selected
-                        Tool(Icons.Rounded.ContentCopy, "複製") { vm.prepare(entries, false) }
-                        if (archive == null) Tool(Icons.AutoMirrored.Rounded.DriveFileMove, "移動") { vm.prepare(entries, true) }
-                        if (entries.size == 1 && vm.store[entries.first().at].supportsMove) Tool(Icons.Rounded.DriveFileRenameOutline, "重新命名") { dialogs.show(Menu.Rename, entries) }
-                        else if (entries.none { it.directory }) Tool(Icons.Rounded.Share, "分享") { vm.sendFiles(entries, true) }
-                        if (archive == null) Tool(Icons.Rounded.DeleteOutline, "刪除", true) { dialogs.show(Menu.Delete, entries) }
-                        Tool(Icons.Rounded.MoreHoriz, "更多") { dialogs.show(Menu.Actions, entries) }
+                        Tool(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy)) { vm.prepare(entries, false) }
+                        if (archive == null) Tool(Icons.AutoMirrored.Rounded.DriveFileMove, stringResource(R.string.action_move)) { vm.prepare(entries, true) }
+                        if (entries.size == 1 && vm.store[entries.first().at].supportsMove) {
+                            Tool(Icons.Rounded.DriveFileRenameOutline, stringResource(R.string.action_rename)) { dialogs.show(Menu.Rename, entries) }
+                        } else if (entries.none { it.directory }) {
+                            Tool(Icons.Rounded.Share, stringResource(R.string.action_share)) { vm.sendFiles(entries, true) }
+                        }
+                        if (archive == null) Tool(Icons.Rounded.DeleteOutline, stringResource(R.string.action_delete), true) {
+                            dialogs.show(Menu.Delete, entries)
+                        }
+                        Tool(Icons.Rounded.MoreHoriz, stringResource(R.string.action_more)) { dialogs.show(Menu.Actions, entries) }
                     }
                     pending != null -> {
-                        IconAction(Icons.Rounded.Close, "取消貼上", action = vm::cancelPaste)
-                        Text((if (pending.move) "移動" else "複製") + " ${pending.entries.size} 項",
-                            Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                        if (archive == null) IconAction(Icons.Rounded.CreateNewFolder, "新增資料夾") { dialogs.show(Menu.Folder) }
-                        else IconAction(Icons.Rounded.Dns, "切換目的地") { dialogs.show(Menu.Places) }
+                        IconAction(Icons.Rounded.Close, stringResource(R.string.cd_cancel_paste), action = vm::cancelPaste)
+                        Text(
+                            pluralStringResource(
+                                if (pending.move) R.plurals.pending_move_count else R.plurals.pending_copy_count,
+                                pending.entries.size,
+                                pending.entries.size,
+                            ),
+                            Modifier.weight(1f),
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (archive == null) IconAction(Icons.Rounded.CreateNewFolder, stringResource(R.string.cd_new_folder)) {
+                            dialogs.show(Menu.Folder)
+                        } else IconAction(Icons.Rounded.Dns, stringResource(R.string.cd_switch_destination)) {
+                            dialogs.show(Menu.Places)
+                        }
                         Button(onClick = { vm.paste() }, enabled = vm.pane.error == null && archive == null,
-                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 6.dp)) { Text("貼到這裡") }
+                            modifier = Modifier.padding(vertical = 6.dp, horizontal = 6.dp)) {
+                            Text(stringResource(R.string.paste_here))
+                        }
                     }
                     else -> {
-                        Tool(Icons.Rounded.Dns, "位置") { dialogs.show(Menu.Places) }
-                        Tool(Icons.Rounded.StarOutline, "書籤") { dialogs.show(Menu.Bookmarks) }
-                        Tool(Icons.Rounded.History, "歷程") { dialogs.show(Menu.History) }
-                        Tool(Icons.Rounded.Refresh, "重新整理") { vm.refresh() }
+                        Tool(Icons.Rounded.Dns, stringResource(R.string.nav_locations)) { dialogs.show(Menu.Places) }
+                        Tool(Icons.Rounded.StarOutline, stringResource(R.string.nav_bookmarks)) { dialogs.show(Menu.Bookmarks) }
+                        Tool(Icons.Rounded.History, stringResource(R.string.nav_history)) { dialogs.show(Menu.History) }
+                        Tool(Icons.Rounded.Refresh, stringResource(R.string.nav_refresh)) { vm.refresh() }
                         if (archive != null) {
-                            if (!archive.base.readOnly) Tool(Icons.Rounded.Unarchive, "全部解壓") {
+                            if (!archive.base.readOnly) Tool(Icons.Rounded.Unarchive, stringResource(R.string.action_extract_all)) {
                                 dialogs.show(Menu.Unzip, listOf(archive.archive))
-                            } else Tool(Icons.Rounded.Close, "離開 ZIP") { vm.navigate(archive.archive.at.parent!!) }
+                            } else Tool(Icons.Rounded.Close, stringResource(R.string.nav_exit_zip)) {
+                                vm.navigate(archive.archive.at.parent!!)
+                            }
                         } else FilledIconButton({ dialogs.show(Menu.Add) }, Modifier.padding(horizontal = 10.dp).size(52.dp),
-                            shape = RoundedCornerShape(17.dp)) { Icon(Icons.Rounded.Add, "新增", Modifier.size(28.dp)) }
+                            shape = RoundedCornerShape(17.dp)) {
+                            Icon(Icons.Rounded.Add, stringResource(R.string.cd_add), Modifier.size(28.dp))
+                        }
                     }
                 }
             }

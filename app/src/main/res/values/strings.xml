@@ -241,4 +241,391 @@
     <string name="err_nfs_mount_port_failed">Could not query NFSv3 mount port. Check rpcbind or specify the mount port manually.</string>
     <string name="err_nfs_auth_sys_unsupported">NFS export does not support AUTH_SYS.</string>
     <string name="err_nfs_invalid_path">Invalid NFS path.</string>
+
+    <!-- Common actions & labels -->
+    <string name="action_ok">OK</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+    <string name="action_save">Save</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_delete_permanently">Delete permanently</string>
+    <string name="action_restore">Restore</string>
+    <string name="action_skip">Skip</string>
+    <string name="action_skip_all">Skip all</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_overwrite">Overwrite</string>
+    <string name="action_overwrite_all">Overwrite all</string>
+    <string name="action_overwrite_older">Overwrite older</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_move">Move</string>
+    <string name="action_share">Share</string>
+    <string name="action_more">More</string>
+    <string name="action_extract">Extract</string>
+    <string name="action_extract_all">Extract all</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_generate">Generate</string>
+    <string name="action_select">Select</string>
+    <string name="action_remove_selection">Remove selection</string>
+    <string name="action_invert_selection">Invert selection</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_recheck">Check again</string>
+    <string name="action_reconnect">Reconnect</string>
+
+    <!-- Storage & locations -->
+    <string name="storage_internal">Internal storage</string>
+    <string name="storage_private">Private space</string>
+    <string name="storage_private_hint">Deleted when the app is uninstalled</string>
+    <string name="status_offline">Offline</string>
+    <string name="path_display_format">%1$s / %2$s</string>
+    <string name="capacity_available">%1$s free  /  %2$s</string>
+    <string name="file_details_format">%1$s  ·  %2$s</string>
+    <string name="file_type_folder">Folder</string>
+    <string name="size_unknown">Unknown size</string>
+    <string name="size_bytes_exact">%1$s B</string>
+    <string name="quick_downloads">Downloads</string>
+    <string name="quick_documents">Documents</string>
+    <string name="quick_camera">Camera</string>
+    <string name="quick_pictures">Pictures</string>
+    <string name="quick_music">Music</string>
+    <string name="quick_movies">Movies</string>
+
+    <!-- Main screen & navigation -->
+    <string name="cd_switch_location">Switch location</string>
+    <string name="cd_cancel_selection">Cancel selection</string>
+    <string name="cd_selection_actions">Selection actions</string>
+    <string name="cd_close_search">Close search</string>
+    <string name="cd_clear_search">Clear search</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_more_options">More options</string>
+    <string name="cd_cancel_paste">Cancel paste</string>
+    <string name="cd_new_folder">New folder</string>
+    <string name="cd_switch_destination">Switch destination</string>
+    <string name="cd_add">Add</string>
+    <string name="cd_stop_loading">Stop loading</string>
+    <string name="cd_sort_order">Sort order</string>
+    <string name="cd_sort_ascending">Switch to ascending</string>
+    <string name="cd_sort_descending">Switch to descending</string>
+    <string name="cd_view_list">List view</string>
+    <string name="cd_view_grid">Grid view</string>
+    <string name="cd_parent_folder">Up one level</string>
+    <string name="cd_add_bookmark">Add bookmark</string>
+    <string name="cd_remove_bookmark">Remove bookmark</string>
+    <string name="cd_item_actions">Actions for %1$s</string>
+    <string name="cd_select_item">Select %1$s</string>
+    <string name="cd_select_all">Select all</string>
+    <string name="cd_deselect_all">Deselect all</string>
+    <string name="cd_advanced_select">Advanced selection</string>
+    <string name="cd_list_select_all">List select all</string>
+    <string name="cd_list_deselect_all">List deselect all</string>
+    <string name="cd_list_advanced_select">List advanced selection</string>
+    <string name="cd_selection_history">Selection pattern history</string>
+
+    <string name="search_placeholder">Search here and subfolders</string>
+    <string name="search_contents_hint">Search UTF-8 text contents (skips files over 1 MiB; ZIP budget 16 MiB). Use paged viewer for large files.</string>
+    <string name="nav_locations">Locations</string>
+    <string name="nav_bookmarks">Bookmarks</string>
+    <string name="nav_history">History</string>
+    <string name="nav_refresh">Refresh</string>
+    <string name="nav_exit_zip">Exit ZIP</string>
+    <string name="paste_here">Paste here</string>
+    <string name="zip_read_only_badge">ZIP read-only</string>
+
+    <plurals name="selected_count">
+        <item quantity="one">%1$d selected</item>
+        <item quantity="other">%1$d selected</item>
+    </plurals>
+    <plurals name="selected_files_count">
+        <item quantity="one">%1$d file selected</item>
+        <item quantity="other">%1$d files selected</item>
+    </plurals>
+    <plurals name="pending_copy_count">
+        <item quantity="one">Copy %1$d item</item>
+        <item quantity="other">Copy %1$d items</item>
+    </plurals>
+    <plurals name="pending_move_count">
+        <item quantity="one">Move %1$d item</item>
+        <item quantity="other">Move %1$d items</item>
+    </plurals>
+    <plurals name="item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <plurals name="matching_items_count">
+        <item quantity="one">%1$d matching item</item>
+        <item quantity="other">%1$d matching items</item>
+    </plurals>
+
+    <!-- Empty & error states -->
+    <string name="empty_zip_error_title">Cannot read ZIP</string>
+    <string name="empty_remote_error_title">Cannot read %1$s folder</string>
+    <string name="empty_location_error_detail">This location may have been removed or is protected by the system.</string>
+    <string name="empty_return_to_storage">Return to storage</string>
+    <string name="empty_no_matches_title">No matching items</string>
+    <string name="empty_no_matches_detail">Try a different file name or keyword.</string>
+    <string name="empty_clear_search">Clear search</string>
+    <string name="empty_access_title">Manage files on this device</string>
+    <string name="empty_access_detail">Allow All files access to browse internal storage and SD cards.\nYou can also create or import files in private space.</string>
+    <string name="empty_allow_access">Allow file access</string>
+    <string name="empty_folder_title">Folder is empty</string>
+    <string name="empty_zip_folder_detail">This ZIP folder has no items to display.</string>
+    <string name="empty_folder_detail">Create a folder here or add files from another location.</string>
+    <string name="empty_add_item">Add item</string>
+
+    <!-- Menus & dialogs -->
+    <string name="menu_name_lines">Filename display lines</string>
+    <string name="menu_compress_zip">Compress to ZIP</string>
+    <string name="menu_extract_to_folder">Extract to new folder</string>
+    <string name="menu_storage_locations">Storage locations</string>
+    <string name="menu_browse_history">Browse history</string>
+    <string name="menu_bookmarks">Bookmarks</string>
+    <string name="menu_more_options">More options</string>
+    <string name="menu_download_warning">Download warning threshold</string>
+    <string name="menu_add_item">Add item</string>
+    <string name="menu_new_folder">New folder</string>
+    <string name="menu_new_file">New file</string>
+    <string name="menu_rename">Rename</string>
+    <string name="menu_delete_permanently">Delete permanently</string>
+    <string name="menu_sort_order">Sort by</string>
+    <string name="menu_advanced_select">Advanced selection</string>
+    <string name="menu_export_list">Export file list</string>
+    <string name="menu_undo_batch_rename">Undo batch rename</string>
+    <string name="menu_properties">Details</string>
+
+    <plurals name="name_lines_option">
+        <item quantity="one">%1$d line</item>
+        <item quantity="other">%1$d lines</item>
+    </plurals>
+    <plurals name="name_lines_summary">
+        <item quantity="one">Up to %1$d line in list and grid</item>
+        <item quantity="other">Up to %1$d lines in list and grid</item>
+    </plurals>
+
+    <string name="recovery_restore_title">Restore original from interrupted rename</string>
+    <string name="recovery_delete_title">Delete unfinished output?</string>
+    <string name="recovery_detail">Temporary file: %1$s\nTarget path: %2$s\nVerify the file first. Deletion cannot be undone.</string>
+    <string name="undo_batch_confirm">Undo the last batch rename? If a file was modified or its original name is taken, undo will stop.</string>
+
+    <string name="default_archive_name">Archive</string>
+    <string name="zip_limit_notice">Built-in full extraction and verification support up to 2 GiB, 10,000 items, and 64 levels.</string>
+    <string name="zip_allow_external">Allow over 2 GiB for external extraction</string>
+    <string name="delete_confirm_single">Delete “%1$s”? Any files inside folders will also be deleted. This cannot be undone.</string>
+    <plurals name="delete_confirm_multiple">
+        <item quantity="one">Delete %1$d item? Any files inside folders will also be deleted. This cannot be undone.</item>
+        <item quantity="other">Delete these %1$d items? Any files inside folders will also be deleted. This cannot be undone.</item>
+    </plurals>
+    <string name="properties_file_size">%1$s  ·  %2$s bytes</string>
+    <string name="properties_modified">Modified  %1$s</string>
+    <string name="field_name">Name</string>
+
+    <string name="action_import_files">Import files</string>
+    <string name="action_import_files_hint">Copy from the system file picker to this folder</string>
+    <string name="action_batch_rename">Batch rename</string>
+    <string name="archive_mode_stored">Stored seekable stream</string>
+    <string name="archive_mode_sequential">Requires sequential extraction</string>
+    <string name="archive_status_readable">Can be extracted or downloaded, subject to space and cache limits</string>
+    <string name="archive_status_unreadable">Exceeds safety limits or unsupported format; cannot extract or download</string>
+    <string name="archive_info_format">%1$s · %2$s</string>
+    <string name="action_copy_to_other_pane">Copy to other pane</string>
+    <string name="action_move_to_other_pane">Move to other pane</string>
+    <string name="action_browse_archive">Browse archive</string>
+    <string name="action_verify_zip">Verify ZIP integrity</string>
+    <string name="action_verify_zip_hint">Checks CRC of every entry; reads the entire archive (up to 2 GiB)</string>
+    <string name="action_paged_viewer">Paged viewer</string>
+    <string name="action_paged_viewer_hint">Text, hex, jump to end, and search</string>
+    <string name="action_preview_text">Preview text</string>
+    <string name="action_edit_text">Edit text</string>
+    <string name="viewer_non_seekable_hint">Not seekable. Copy or extract locally first to use paged viewer.</string>
+    <string name="action_open_with">Open with another app</string>
+    <string name="action_download_and_open">Download and open</string>
+    <string name="action_download_and_share">Download and share</string>
+    <string name="action_stream_open">Stream</string>
+    <string name="bookmarks_empty_hint">Tap the star next to a path to add a bookmark.</string>
+    <string name="history_empty_hint">No browsing history for this pane yet.</string>
+    <string name="action_check_interrupted">Check interrupted operations</string>
+    <string name="action_hide_hidden_files">Hide dotfiles</string>
+    <string name="action_show_hidden_files">Show hidden files</string>
+    <string name="action_select_all">Select all</string>
+    <string name="action_open_in_other_pane">Open current location in other pane</string>
+    <string name="download_warning_always">Ask before every download</string>
+    <string name="download_warning_over_mb">Ask when over %1$d MB</string>
+    <string name="action_manage_file_access">Manage file access permission</string>
+
+    <!-- Conflict dialog -->
+    <string name="conflict_title">File already exists</string>
+    <string name="conflict_source">Source</string>
+    <string name="conflict_destination">Destination</string>
+    <string name="conflict_not_replaceable">This item cannot be safely overwritten. Rename or skip it instead.</string>
+    <string name="conflict_overwrite_older_hint">“Overwrite older” only replaces files in this batch whose modified time is earlier than the source.</string>
+
+    <!-- Advanced selection dialog -->
+    <string name="selection_pattern_label">Name pattern</string>
+    <string name="selection_pattern_placeholder">e.g. *.txt or photo*</string>
+    <string name="selection_wildcard_hint">Case-insensitive. Use * to match any sequence of characters.</string>
+
+    <!-- File list export dialog -->
+    <string name="default_list_filename">list.txt</string>
+    <string name="list_filename_label">List file name</string>
+    <plurals name="list_format_header">
+        <item quantity="one">Format  ·  %1$d item</item>
+        <item quantity="other">Format  ·  %1$d items</item>
+    </plurals>
+    <string name="list_format_simple_hint">One name per line; folders end with /.</string>
+    <string name="list_format_detailed_hint">Path, size, and modified time per line, separated by tabs.</string>
+    <string name="list_destination_folder">Destination folder</string>
+
+    <!-- Download & cache dialogs -->
+    <string name="clear_cache_title">Clear share cache?</string>
+    <string name="clear_cache_message">Other apps may no longer be able to open previously shared copies. Original files are kept.</string>
+    <string name="download_warning_description">When opening or sharing remote files with another app, ask before downloading if the total size exceeds this threshold. Set to 0 to always ask.</string>
+    <string name="download_warning_label">Warning threshold</string>
+    <string name="download_warning_invalid">Please enter a valid non-negative integer.</string>
+    <string name="download_warning_unit_hint">1 MB = %1$s bytes</string>
+    <string name="share_cache_calculating">Calculating…</string>
+    <string name="share_cache_usage">Share cache: %1$s / 2 GiB</string>
+    <string name="action_clear_share_cache">Clear share cache</string>
+    <string name="download_warning_reset">Reset to default (%1$d MB)</string>
+    <string name="download_title_stream_only">Streaming only</string>
+    <string name="download_title_no_space">Not enough local storage</string>
+    <string name="download_title_confirm_extract">Confirm extraction</string>
+    <string name="download_title_choose_open">Choose how to open</string>
+    <string name="download_title_confirm_share">Download and share?</string>
+    <string name="download_title_confirm_open">Download and open?</string>
+    <string name="download_label_extracted_size">Extracted size</string>
+    <string name="download_label_file_size">File size</string>
+    <string name="download_label_total_size">Total download size</string>
+    <string name="download_label_free_space">Available local storage</string>
+    <string name="download_quota_hint">Quota excludes the 16 MiB reserve and existing cache. Share cache limit is 2 GiB and can be cleared in settings.</string>
+    <string name="download_stream_hint">Streaming reads on demand; keep the connection active. If another app cannot read it, use Download and open.</string>
+    <string name="download_extract_target">Destination folder  ·  %1$s</string>
+    <string name="download_copy_share_hint">The full file will be downloaded to local cache before sharing a read-only copy.</string>
+    <string name="download_copy_open_hint">The full file will be downloaded to local cache before opening with another app.</string>
+    <string name="download_threshold_always_note">Configured to ask before every download</string>
+    <string name="download_threshold_value_note">Download warning threshold: %1$d MB</string>
+    <string name="download_free_space_hint">Free up local storage space, then check again.</string>
+
+    <!-- Paged viewer -->
+    <string name="cd_close_viewer">Close paged viewer</string>
+    <string name="viewer_switch_text">Text</string>
+    <string name="viewer_switch_hex">Hex</string>
+    <string name="viewer_search_hex_label">Hex bytes, e.g. 41 42</string>
+    <string name="viewer_search_text_label">UTF-8 search, case-sensitive</string>
+    <string name="viewer_find_next">Find next</string>
+    <string name="viewer_not_found">No match before end of file. Jump to start to search again.</string>
+    <string name="viewer_found_at">Found at byte %,d</string>
+    <string name="viewer_read_cancelled">Read cancelled</string>
+    <string name="viewer_byte_range">Bytes %1$s to %2$s (exclusive) / %3$s</string>
+    <string name="viewer_start">Start</string>
+    <string name="viewer_previous_page">Prev</string>
+    <string name="viewer_next_page">Next</string>
+    <string name="viewer_end">End</string>
+
+    <!-- Text editor & image preview -->
+    <string name="cd_close_editor">Close editor</string>
+    <string name="cd_save_as">Save as</string>
+    <string name="cd_text_content">Text content</string>
+    <string name="editor_status_readonly">UTF-8  ·  Read-only preview</string>
+    <string name="editor_status_unsaved">UTF-8  ·  Unsaved</string>
+    <string name="editor_status_utf8" translatable="false">UTF-8</string>
+    <string name="msg_text_too_long">Text is too long</string>
+    <string name="editor_discard_title">Discard unsaved changes?</string>
+    <string name="editor_keep_editing">Keep editing</string>
+    <string name="editor_discard_changes">Discard</string>
+    <string name="editor_save_as_title">Save as</string>
+    <string name="cd_close_image_preview">Close image preview</string>
+    <string name="cd_image_preview">Image preview</string>
+
+    <!-- System intents & streams -->
+    <string name="msg_allow_all_files_in_settings">Allow All files access in system settings</string>
+    <string name="share_files_chooser">Share files</string>
+    <string name="msg_no_app_to_open">Cannot open file. Make sure an app supporting this file type is installed.</string>
+    <string name="msg_stream_revoked">Stream access was revoked</string>
+    <string name="msg_stream_interrupted">File stream was interrupted. Check connection and source, then open again.</string>
+
+    <!-- ViewModel notices, warnings & operations -->
+    <string name="msg_bookmark_added">Bookmark added</string>
+    <string name="msg_bookmark_removed">Bookmark removed</string>
+    <string name="msg_clearing_credentials_wait">Clearing credentials, please wait</string>
+    <string name="msg_credentials_cleared">Saved credentials cleared</string>
+    <string name="msg_loading_stopped">Loading stopped</string>
+    <string name="msg_no_matching_items">No matching items</string>
+    <string name="msg_listing_limited_warning">Items or paths exceeded the limit; showing partial results. Narrow your search.</string>
+    <plurals name="msg_listing_skipped_warning">
+        <item quantity="one">Skipped %1$d item due to size limit or read error</item>
+        <item quantity="other">Skipped %1$d items due to size limit or read error</item>
+    </plurals>
+    <string name="msg_no_pending_temp_files">No pending temporary files in connected locations</string>
+    <string name="msg_operation_cancelled">Cancelled. Completed items were kept.</string>
+
+    <!-- Operation progress & completion -->
+    <string name="op_progress_clear_cache">Clearing share cache…</string>
+    <string name="op_done_clear_cache">Share cache cleared</string>
+    <string name="op_progress_open_file">Opening file…</string>
+    <string name="op_progress_download_file">Downloading file…</string>
+    <string name="op_progress_read_zip">Reading ZIP index…</string>
+    <string name="op_progress_copy">Copying…</string>
+    <string name="op_done_copy">Copy completed</string>
+    <plurals name="op_done_copy_skipped">
+        <item quantity="one">Copy completed, %1$d item skipped</item>
+        <item quantity="other">Copy completed, %1$d items skipped</item>
+    </plurals>
+    <string name="op_progress_move">Moving…</string>
+    <string name="op_done_move">Move completed</string>
+    <plurals name="op_done_move_skipped">
+        <item quantity="one">Move completed, %1$d item skipped</item>
+        <item quantity="other">Move completed, %1$d items skipped</item>
+    </plurals>
+    <string name="op_progress_create_folder">Creating folder…</string>
+    <string name="op_done_create_folder">Folder created</string>
+    <string name="op_progress_create_file">Creating file…</string>
+    <string name="op_done_create_file">File created</string>
+    <string name="op_progress_rename">Renaming…</string>
+    <string name="op_done_rename">Renamed</string>
+    <plurals name="op_done_rename_skipped">
+        <item quantity="one">Rename completed, %1$d item skipped</item>
+        <item quantity="other">Rename completed, %1$d items skipped</item>
+    </plurals>
+    <string name="op_progress_delete">Deleting…</string>
+    <string name="op_done_delete">Deleted</string>
+    <string name="op_progress_import">Importing…</string>
+    <string name="op_done_import">Import completed</string>
+    <plurals name="op_done_import_skipped">
+        <item quantity="one">Import completed, %1$d item skipped</item>
+        <item quantity="other">Import completed, %1$d items skipped</item>
+    </plurals>
+    <string name="op_progress_preview_image">Loading image preview…</string>
+    <string name="op_progress_batch_rename">Batch renaming…</string>
+    <string name="op_done_batch_rename">Batch rename completed</string>
+    <string name="op_progress_undo_batch_rename">Undoing batch rename…</string>
+    <string name="op_done_undo_batch_rename">Batch rename undone</string>
+    <string name="op_progress_open_text">Opening text file…</string>
+    <string name="op_progress_save">Saving…</string>
+    <string name="op_done_save">Saved</string>
+    <plurals name="op_done_save_skipped">
+        <item quantity="one">Save completed, %1$d item skipped</item>
+        <item quantity="other">Save completed, %1$d items skipped</item>
+    </plurals>
+    <string name="op_progress_export_list">Exporting file list…</string>
+    <string name="op_done_export_list">File list exported</string>
+    <plurals name="op_done_export_list_skipped">
+        <item quantity="one">File list exported, %1$d item skipped</item>
+        <item quantity="other">File list exported, %1$d items skipped</item>
+    </plurals>
+    <string name="op_progress_compress">Compressing…</string>
+    <string name="op_done_compress">Compression completed</string>
+    <plurals name="op_done_compress_skipped">
+        <item quantity="one">Compression completed, %1$d item skipped</item>
+        <item quantity="other">Compression completed, %1$d items skipped</item>
+    </plurals>
+    <string name="op_progress_verify_zip">Verifying ZIP integrity…</string>
+    <string name="op_done_verify_zip">ZIP integrity verified</string>
+    <string name="op_progress_extract">Extracting…</string>
+    <string name="op_done_extract">Extraction completed</string>
+    <string name="op_progress_check_recovery">Checking interrupted operations…</string>
+    <string name="op_progress_recover">Handling interrupted operation…</string>
+    <string name="op_done_recover">Interrupted operation handled</string>
 </resources>

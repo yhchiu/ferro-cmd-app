@@ -17,6 +17,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -60,27 +61,33 @@ import dev.ferro.commander.core.*
         return
     }
     vm.work?.let { job ->
-        AlertDialog(onDismissRequest = {}, title = { Text("正在${job.title}") },
+        AlertDialog(onDismissRequest = {}, title = { Text(job.title.asString()) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(job.current, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (job.bytes > 0) Text(bytes(job.bytes))
                 }
-            }, confirmButton = { TextButton(vm::cancel) { Text("取消") } })
+            }, confirmButton = { TextButton(vm::cancel) { Text(stringResource(R.string.action_cancel)) } })
     }
 
     if (vm.work == null) vm.recovery.firstOrNull()?.let { item ->
         val restore = item.original != null
         val dismiss = { vm.recovery = emptyList<PendingFile>() }
-        AlertDialog(onDismissRequest = dismiss,
-            title = { Text(if (restore) "復原改名中的原件" else "刪除未完成的輸出？") },
-            text = { Text("暫存檔　${vm.display(item.temp)}\n原定路徑　${vm.display(item.target)}\n請先確認檔案，刪除後無法復原。") },
-            confirmButton = { TextButton({ vm.recover(item) }) { Text(if (restore) "復原" else "刪除") } },
+        AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text(stringResource(if (restore) R.string.recovery_restore_title else R.string.recovery_delete_title)) },
+            text = { Text(stringResource(R.string.recovery_detail, vm.display(item.temp).asString(), vm.display(item.target).asString())) },
+            confirmButton = {
+                TextButton({ vm.recover(item) }) {
+                    Text(stringResource(if (restore) R.string.action_restore else R.string.action_delete))
+                }
+            },
             dismissButton = {
-                TextButton({ vm.recovery = vm.recovery.drop(1) }) { Text("略過") }
-                TextButton(dismiss) { Text("關閉") }
-            })
+                TextButton({ vm.recovery = vm.recovery.drop(1) }) { Text(stringResource(R.string.action_skip)) }
+                TextButton(dismiss) { Text(stringResource(R.string.action_close)) }
+            },
+        )
         return
     }
     val menu = dialogs.menu ?: return
@@ -89,25 +96,25 @@ import dev.ferro.commander.core.*
     val close = { dialogs.menu = null }
     val go = { at: Location -> close(); vm.navigate(at) }
     val title = when (menu) {
-        Menu.NameLines -> "檔名顯示行數"
-        Menu.Zip -> "壓縮成 ZIP"
-        Menu.Unzip -> "解壓縮至新資料夾"
-        Menu.Places -> "儲存位置"
-        Menu.History -> "瀏覽歷程"
-        Menu.Bookmarks -> "書籤"
-        Menu.Options -> "更多選項"
-        Menu.DownloadWarning -> "下載警告門檻"
-        Menu.Add -> "新增項目"
-        Menu.Folder -> "新增資料夾"
-        Menu.File -> "新增檔案"
-        Menu.Rename -> "重新命名"
-        Menu.Delete -> "永久刪除"
-        Menu.Sort -> "排序方式"
-        Menu.Select -> "進階選取"
-        Menu.ExportList -> "產生清單"
-        Menu.UndoBatch -> "復原批次重新命名"
-        Menu.Properties -> "詳細資訊"
-        Menu.Actions -> one?.name ?: "已選取 ${entries.size} 項"
+        Menu.NameLines -> stringResource(R.string.menu_name_lines)
+        Menu.Zip -> stringResource(R.string.menu_compress_zip)
+        Menu.Unzip -> stringResource(R.string.menu_extract_to_folder)
+        Menu.Places -> stringResource(R.string.menu_storage_locations)
+        Menu.History -> stringResource(R.string.menu_browse_history)
+        Menu.Bookmarks -> stringResource(R.string.menu_bookmarks)
+        Menu.Options -> stringResource(R.string.menu_more_options)
+        Menu.DownloadWarning -> stringResource(R.string.menu_download_warning)
+        Menu.Add -> stringResource(R.string.menu_add_item)
+        Menu.Folder -> stringResource(R.string.menu_new_folder)
+        Menu.File -> stringResource(R.string.menu_new_file)
+        Menu.Rename -> stringResource(R.string.menu_rename)
+        Menu.Delete -> stringResource(R.string.menu_delete_permanently)
+        Menu.Sort -> stringResource(R.string.menu_sort_order)
+        Menu.Select -> stringResource(R.string.menu_advanced_select)
+        Menu.ExportList -> stringResource(R.string.menu_export_list)
+        Menu.UndoBatch -> stringResource(R.string.menu_undo_batch_rename)
+        Menu.Properties -> stringResource(R.string.menu_properties)
+        Menu.Actions -> one?.name ?: pluralStringResource(R.plurals.selected_count, entries.size, entries.size)
     }
     when (menu) {
         Menu.NameLines -> AlertDialog(onDismissRequest = close, title = { Text(title) },
@@ -117,34 +124,38 @@ import dev.ferro.commander.core.*
                         Row(Modifier.fillMaxWidth().clickable { vm.changeNameLines(count); close() }.heightIn(min = 48.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(vm.nameLines == count, onClick = null)
-                            Text("$count 行", Modifier.padding(start = 12.dp))
+                            Text(pluralStringResource(R.plurals.name_lines_option, count, count), Modifier.padding(start = 12.dp))
                         }
                     }
                 }
-            }, confirmButton = { TextButton(close) { Text("取消") } })
+            }, confirmButton = { TextButton(close) { Text(stringResource(R.string.action_cancel)) } })
         Menu.DownloadWarning -> DownloadWarningDialog(vm, close)
         Menu.UndoBatch -> AlertDialog(onDismissRequest = close, title = { Text(title) },
-            text = { Text("要復原上一次批次重新命名嗎？若檔案已變更或原名已被占用，將停止復原。") },
-            confirmButton = { TextButton({ close(); vm.undoBatch() }) { Text("復原") } },
-            dismissButton = { TextButton(close) { Text("取消") } })
+            text = { Text(stringResource(R.string.undo_batch_confirm)) },
+            confirmButton = { TextButton({ close(); vm.undoBatch() }) { Text(stringResource(R.string.action_undo)) } },
+            dismissButton = { TextButton(close) { Text(stringResource(R.string.action_cancel)) } })
         Menu.Select -> SelectionDialog(vm, close)
         Menu.ExportList -> FileListDialog(vm, entries, close)
         Menu.Zip -> {
             var external by rememberSaveable { mutableStateOf(false) }
-            NameDialog(title, (one?.name ?: "Archive") + ".zip", close, extra = {
-                Text("內建整包解壓與驗證上限為 2 GiB，最多 10,000 項、64 層。")
+            val defaultArchive = stringResource(R.string.default_archive_name)
+            NameDialog(title, (one?.name ?: defaultArchive) + ".zip", close, extra = {
+                Text(stringResource(R.string.zip_limit_notice))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(external, { external = it })
-                    Text("允許超過 2 GiB，由其他工具解壓")
+                    Text(stringResource(R.string.zip_allow_external))
                 }
             }) {
                 close()
                 vm.zip(entries, it, external)
             }
         }
-        Menu.Unzip -> if (one != null) NameDialog(title, one.name.dropLast(4).ifBlank { "Archive" }, close) {
-            close()
-            vm.unzip(one, it)
+        Menu.Unzip -> if (one != null) {
+            val defaultArchive = stringResource(R.string.default_archive_name)
+            NameDialog(title, one.name.dropLast(4).ifBlank { defaultArchive }, close) {
+                close()
+                vm.unzip(one, it)
+            }
         }
         Menu.Folder, Menu.File, Menu.Rename -> NameDialog(title, one?.name ?: "", close) { value ->
             close()
@@ -152,21 +163,30 @@ import dev.ferro.commander.core.*
         }
         Menu.Delete -> AlertDialog(onDismissRequest = close, title = { Text(title) },
             text = {
-                val name = one?.let { "「${it.name}」" } ?: "這 ${entries.size} 個項目"
-                Text("確定刪除$name？資料夾內的所有檔案也會一併刪除，這項操作無法復原。")
+                Text(
+                    if (one != null) stringResource(R.string.delete_confirm_single, one.name)
+                    else pluralStringResource(R.plurals.delete_confirm_multiple, entries.size, entries.size)
+                )
             },
-            confirmButton = { TextButton({ close(); vm.delete(entries) }) { Text("永久刪除", color = colors.error) } },
-            dismissButton = { TextButton(close) { Text("取消") } })
+            confirmButton = {
+                TextButton({ close(); vm.delete(entries) }) {
+                    Text(stringResource(R.string.action_delete_permanently), color = colors.error)
+                }
+            },
+            dismissButton = { TextButton(close) { Text(stringResource(R.string.action_cancel)) } })
         Menu.Properties -> if (one != null) AlertDialog(onDismissRequest = close, title = { Text(title) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     EntryIcon(vm, one, 48.dp)
                     Text(one.name, fontWeight = FontWeight.Bold)
-                    Text(vm.display(one.at))
-                    Text(if (one.directory) "資料夾" else "${bytes(one.size)}  ·  ${one.size} 位元組")
-                    Text("修改時間  ${dateText(one.modified)}")
+                    Text(vm.display(one.at).asString())
+                    Text(
+                        if (one.directory) stringResource(R.string.file_type_folder)
+                        else stringResource(R.string.properties_file_size, bytes(one.size), numberText(one.size))
+                    )
+                    Text(stringResource(R.string.properties_modified, dateText(one.modified)))
                 }
-            }, confirmButton = { TextButton(close) { Text("關閉") } })
+            }, confirmButton = { TextButton(close) { Text(stringResource(R.string.action_close)) } })
         else -> ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             containerColor = colors.surface) {
             Text(title, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp), maxLines = 2,
@@ -174,9 +194,10 @@ import dev.ferro.commander.core.*
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 20.dp)) {
                 when (menu) {
                     Menu.Add -> {
-                        Choice(Icons.Rounded.CreateNewFolder, "新增資料夾") { dialogs.show(Menu.Folder) }
-                        Choice(Icons.AutoMirrored.Rounded.NoteAdd, "新增檔案") { dialogs.show(Menu.File) }
-                        Choice(Icons.Rounded.FileDownload, "匯入檔案", "從系統檔案選擇器複製到目前位置") {
+                        Choice(Icons.Rounded.CreateNewFolder, stringResource(R.string.menu_new_folder)) { dialogs.show(Menu.Folder) }
+                        Choice(Icons.AutoMirrored.Rounded.NoteAdd, stringResource(R.string.menu_new_file)) { dialogs.show(Menu.File) }
+                        Choice(Icons.Rounded.FileDownload, stringResource(R.string.action_import_files),
+                            stringResource(R.string.action_import_files_hint)) {
                             close()
                             picker.launch(arrayOf("*/*"))
                         }
@@ -184,74 +205,90 @@ import dev.ferro.commander.core.*
                     Menu.Actions -> {
                         val readOnly = entries.any { vm.store[it.at].readOnly }
                         if (entries.isNotEmpty() && entries.all { vm.store[it.at].supportsMove }) {
-                            Choice(Icons.Rounded.DriveFileRenameOutline, "批次重新命名") {
+                            Choice(Icons.Rounded.DriveFileRenameOutline, stringResource(R.string.action_batch_rename)) {
                                 close()
                                 vm.batch = RenameSession(entries)
                             }
                         }
                         if (one != null && !one.directory && vm.store[one.at] is ArchiveStorage) {
                             val source = vm.store[one.at] as ArchiveStorage
-                            val mode = if (source.canSeek(one.at)) "Stored 可定位串流" else "需循序解壓"
-                            val limit = try {
+                            val mode = stringResource(
+                                if (source.canSeek(one.at)) R.string.archive_mode_stored else R.string.archive_mode_sequential
+                            )
+                            val readable = try {
                                 source.checkRead(one.at)
-                                "可解壓或下載，另受空間及快取上限限制"
-                            } catch (_: StorageError) { "超出安全限制或格式不支援，無法解壓或下載" }
-                            Text("$mode · $limit", Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodySmall)
+                                true
+                            } catch (_: StorageError) { false }
+                            val limit = stringResource(
+                                if (readable) R.string.archive_status_readable else R.string.archive_status_unreadable
+                            )
+                            Text(stringResource(R.string.archive_info_format, mode, limit),
+                                Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodySmall)
                         }
-                        Choice(Icons.Rounded.ContentCopy, "複製到另一個窗格") { close(); vm.prepare(entries, false) }
+                        Choice(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy_to_other_pane)) { close(); vm.prepare(entries, false) }
                         if (!readOnly) {
-                            Choice(Icons.AutoMirrored.Rounded.DriveFileMove, "移動到另一個窗格") { close(); vm.prepare(entries, true) }
-                            Choice(Icons.Rounded.FolderZip, "壓縮成 ZIP") { dialogs.show(Menu.Zip, entries) }
+                            Choice(Icons.AutoMirrored.Rounded.DriveFileMove, stringResource(R.string.action_move_to_other_pane)) { close(); vm.prepare(entries, true) }
+                            Choice(Icons.Rounded.FolderZip, stringResource(R.string.menu_compress_zip)) { dialogs.show(Menu.Zip, entries) }
                         }
-                        Choice(Icons.AutoMirrored.Rounded.List, "產生清單") { dialogs.show(Menu.ExportList, entries) }
+                        Choice(Icons.AutoMirrored.Rounded.List, stringResource(R.string.menu_export_list)) { dialogs.show(Menu.ExportList, entries) }
                         if (one != null) {
                             if (!one.directory) {
-                                if (ArchiveStorage.supports(one)) Choice(Icons.Rounded.FolderZip, "瀏覽壓縮檔") {
+                                if (ArchiveStorage.supports(one)) Choice(Icons.Rounded.FolderZip, stringResource(R.string.action_browse_archive)) {
                                     close()
                                     vm.browse(one)
                                 }
-                                if (ArchiveStorage.supports(one)) Choice(Icons.Rounded.Check, "驗證 ZIP 完整性",
-                                    "逐項檢查 CRC，會讀取整包內容，上限 2 GiB") {
+                                if (ArchiveStorage.supports(one)) Choice(Icons.Rounded.Check, stringResource(R.string.action_verify_zip),
+                                    stringResource(R.string.action_verify_zip_hint)) {
                                     close()
                                     vm.verifyZip(one)
                                 }
-                                if (!readOnly && one.extension == "zip") Choice(Icons.Rounded.Unarchive, "解壓縮") {
+                                if (!readOnly && one.extension == "zip") Choice(Icons.Rounded.Unarchive, stringResource(R.string.action_extract)) {
                                     dialogs.show(Menu.Unzip, entries)
                                 }
                                 if (vm.store[one.at].canSeek(one.at)) {
-                                    Choice(Icons.AutoMirrored.Rounded.List, "分頁檢視", "文字、十六進位、跳到檔尾與搜尋") {
+                                    Choice(Icons.AutoMirrored.Rounded.List, stringResource(R.string.action_paged_viewer),
+                                        stringResource(R.string.action_paged_viewer_hint)) {
                                         close()
                                         vm.viewer = one
                                     }
                                 }
                                 if (one.size <= TEXT_LIMIT) {
-                                    Choice(Icons.Rounded.EditNote, if (readOnly) "預覽文字" else "編輯文字") { close(); vm.edit(one.at) }
+                                    Choice(Icons.Rounded.EditNote,
+                                        stringResource(if (readOnly) R.string.action_preview_text else R.string.action_edit_text)) {
+                                        close()
+                                        vm.edit(one.at)
+                                    }
                                 } else if (!vm.store[one.at].canSeek(one.at)) {
-                                    Text("無法定位，請先複製或解壓至本機再分頁檢視", Modifier.padding(horizontal = 24.dp))
+                                    Text(stringResource(R.string.viewer_non_seekable_hint), Modifier.padding(horizontal = 24.dp))
                                 }
-                                Choice(Icons.AutoMirrored.Rounded.OpenInNew, "使用其他應用程式開啟") {
+                                Choice(Icons.AutoMirrored.Rounded.OpenInNew, stringResource(R.string.action_open_with)) {
                                     close()
                                     vm.sendFiles(entries, false)
                                 }
                                 val source = vm.store[one.at]
                                 if (source !is LocalStorage && source.canSeek(one.at)) {
-                                    Choice(Icons.Rounded.CloudDownload, "下載後開啟") {
+                                    Choice(Icons.Rounded.CloudDownload, stringResource(R.string.action_download_and_open)) {
                                         close()
                                         vm.sendFiles(entries, false, forceCopy = true)
                                     }
                                 }
                             }
                             if (vm.store[one.at].supportsMove) Choice(Icons.Rounded.DriveFileRenameOutline,
-                                "重新命名") { dialogs.show(Menu.Rename, entries) }
+                                stringResource(R.string.action_rename)) { dialogs.show(Menu.Rename, entries) }
                             if (one.directory && !readOnly) Choice(Icons.Rounded.StarOutline,
-                                if (one.at in vm.bookmarks) "移除書籤" else "加入書籤") { close(); vm.bookmark(one.at) }
-                            Choice(Icons.Rounded.Info, "詳細資訊") { dialogs.show(Menu.Properties, entries) }
+                                stringResource(if (one.at in vm.bookmarks) R.string.cd_remove_bookmark else R.string.cd_add_bookmark)) {
+                                close()
+                                vm.bookmark(one.at)
+                            }
+                            Choice(Icons.Rounded.Info, stringResource(R.string.menu_properties)) { dialogs.show(Menu.Properties, entries) }
                         }
-                        if (entries.none { it.directory }) Choice(Icons.Rounded.Share, "分享") {
+                        if (entries.none { it.directory }) Choice(Icons.Rounded.Share, stringResource(R.string.action_share)) {
                             close()
                             vm.sendFiles(entries, true)
                         }
-                        if (!readOnly) Choice(Icons.Rounded.DeleteOutline, "刪除", danger = true) { dialogs.show(Menu.Delete, entries) }
+                        if (!readOnly) Choice(Icons.Rounded.DeleteOutline, stringResource(R.string.action_delete), danger = true) {
+                            dialogs.show(Menu.Delete, entries)
+                        }
                     }
                     Menu.Places -> {
                         vm.store.sources.filterIsInstance<LocalStorage>().forEach { source ->
@@ -260,70 +297,84 @@ import dev.ferro.commander.core.*
                                 INTERNAL -> Icons.Rounded.PhoneAndroid
                                 else -> Icons.Rounded.SdCard
                             }
-                            val hint = if (source.id == PRIVATE) "移除應用程式時會一併刪除" else null
-                            Choice(icon, source.label, hint) { go(source.root) }
+                            val hint = if (source.id == PRIVATE) stringResource(R.string.storage_private_hint) else null
+                            Choice(icon, vm.label(source.root).asString(), hint) { go(source.root) }
                         }
-                        if (!vm.hasAccess) Choice(Icons.Rounded.PhoneAndroid, "允許檔案存取") { close(); ctx.requestAccess() }
+                        if (!vm.hasAccess) Choice(Icons.Rounded.PhoneAndroid, stringResource(R.string.empty_allow_access)) {
+                            close()
+                            ctx.requestAccess()
+                        }
                         NetworkPlaces(vm, close)
                         if (vm.hasAccess) {
                             HorizontalDivider(color = colors.outlineVariant)
                             listOf(
-                                Triple("Download", "下載", Icons.Rounded.Download),
-                                Triple("Documents", "文件", Icons.Rounded.Description),
-                                Triple("DCIM", "相機", Icons.Rounded.PhotoCamera),
-                                Triple("Pictures", "圖片", Icons.Rounded.Image),
-                                Triple("Music", "音樂", Icons.Rounded.MusicNote),
-                                Triple("Movies", "影片", Icons.Rounded.Movie),
-                            ).forEach { (dir, label, quick) ->
-                                Choice(quick, label) { go(Location(INTERNAL, dir)) }
+                                Triple("Download", R.string.quick_downloads, Icons.Rounded.Download),
+                                Triple("Documents", R.string.quick_documents, Icons.Rounded.Description),
+                                Triple("DCIM", R.string.quick_camera, Icons.Rounded.PhotoCamera),
+                                Triple("Pictures", R.string.quick_pictures, Icons.Rounded.Image),
+                                Triple("Music", R.string.quick_music, Icons.Rounded.MusicNote),
+                                Triple("Movies", R.string.quick_movies, Icons.Rounded.Movie),
+                            ).forEach { (dir, labelRes, quick) ->
+                                Choice(quick, stringResource(labelRes)) { go(Location(INTERNAL, dir)) }
                             }
                         }
                     }
                     Menu.Bookmarks, Menu.History -> {
                         val bookmarks = menu == Menu.Bookmarks
                         val paths = if (bookmarks) vm.bookmarks else vm.pane.history
-                        if (paths.isEmpty()) Text(if (bookmarks) "點選路徑旁的星號，即可加入書籤。" else "這個窗格尚無瀏覽歷程。",
-                            Modifier.padding(horizontal = 24.dp, vertical = 20.dp))
+                        if (paths.isEmpty()) Text(
+                            stringResource(if (bookmarks) R.string.bookmarks_empty_hint else R.string.history_empty_hint),
+                            Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                        )
                         paths.forEach { at ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) {
-                                    Choice(if (bookmarks) Icons.Rounded.Star else Icons.Rounded.History,
-                                        at.name.ifEmpty { vm.label(at) }, if (at.root) null else vm.display(at)) { go(at) }
+                                    Choice(
+                                        if (bookmarks) Icons.Rounded.Star else Icons.Rounded.History,
+                                        at.name.ifEmpty { vm.label(at).asString() },
+                                        if (at.root) null else vm.display(at).asString(),
+                                    ) { go(at) }
                                 }
-                                if (bookmarks) IconAction(Icons.Rounded.Close, "移除書籤") { vm.bookmark(at) }
+                                if (bookmarks) IconAction(Icons.Rounded.Close, stringResource(R.string.cd_remove_bookmark)) {
+                                    vm.bookmark(at)
+                                }
                             }
                         }
                     }
                     Menu.Options -> {
                         val options = vm.pane.options
                         vm.archive(vm.pane.folder)?.let { archive ->
-                            Choice(Icons.Rounded.Check, "驗證 ZIP 完整性", "逐項檢查 CRC，會讀取整包內容，上限 2 GiB") {
+                            Choice(Icons.Rounded.Check, stringResource(R.string.action_verify_zip),
+                                stringResource(R.string.action_verify_zip_hint)) {
                                 close()
                                 vm.verifyZip(archive.archive)
                             }
                         }
-                        Choice(Icons.Rounded.TextFields, "檔名顯示行數", "清單與格狀最多 ${vm.nameLines} 行") {
+                        Choice(Icons.Rounded.TextFields, stringResource(R.string.menu_name_lines),
+                            pluralStringResource(R.plurals.name_lines_summary, vm.nameLines, vm.nameLines)) {
                             dialogs.show(Menu.NameLines)
                         }
-                        Choice(Icons.Rounded.Restore, "檢查中斷作業") { close(); vm.inspectRecovery() }
-                        if (vm.renameLibrary.canUndo) Choice(Icons.AutoMirrored.Rounded.Undo, "復原批次重新命名") {
+                        Choice(Icons.Rounded.Restore, stringResource(R.string.action_check_interrupted)) { close(); vm.inspectRecovery() }
+                        if (vm.renameLibrary.canUndo) Choice(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.menu_undo_batch_rename)) {
                             dialogs.show(Menu.UndoBatch)
                         }
-                        Choice(Icons.Rounded.Visibility, if (options.hidden) "隱藏點開頭的檔案" else "顯示隱藏檔案") {
+                        Choice(Icons.Rounded.Visibility,
+                            stringResource(if (options.hidden) R.string.action_hide_hidden_files else R.string.action_show_hidden_files)) {
                             close()
                             vm.update(options.copy(hidden = !options.hidden))
                         }
-                        Choice(Icons.Rounded.SelectAll, "全選") { close(); vm.toggleAll() }
-                        Choice(Icons.Rounded.FilterAlt, "進階選取") { dialogs.show(Menu.Select) }
-                        Choice(Icons.AutoMirrored.Rounded.CompareArrows, "在另一個窗格開啟目前位置") {
+                        Choice(Icons.Rounded.SelectAll, stringResource(R.string.action_select_all)) { close(); vm.toggleAll() }
+                        Choice(Icons.Rounded.FilterAlt, stringResource(R.string.menu_advanced_select)) { dialogs.show(Menu.Select) }
+                        Choice(Icons.AutoMirrored.Rounded.CompareArrows, stringResource(R.string.action_open_in_other_pane)) {
                             close()
                             vm.navigate(vm.pane.folder, vm.panes[1 - vm.active])
                         }
-                        Choice(Icons.Rounded.CloudDownload, "下載警告門檻",
-                            if (vm.warningMb == 0) "每次下載前詢問" else "超過 ${vm.warningMb} MB 時詢問") {
+                        Choice(Icons.Rounded.CloudDownload, stringResource(R.string.menu_download_warning),
+                            if (vm.warningMb == 0) stringResource(R.string.download_warning_always)
+                            else stringResource(R.string.download_warning_over_mb, vm.warningMb)) {
                             dialogs.show(Menu.DownloadWarning)
                         }
-                        Choice(Icons.Rounded.AdminPanelSettings, "管理檔案存取權限") { close(); ctx.requestAccess() }
+                        Choice(Icons.Rounded.AdminPanelSettings, stringResource(R.string.action_manage_file_access)) { close(); ctx.requestAccess() }
                     }
                     Menu.Sort -> {
                         val options = vm.pane.options
@@ -348,12 +399,13 @@ import dev.ferro.commander.core.*
         text = {
             LaunchedEffect(Unit) { focus.requestFocus() }
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("名稱") },
+                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().focusRequester(focus),
+                    label = { Text(stringResource(R.string.field_name)) },
                     singleLine = true, isError = name.isNotEmpty() && !valid,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (valid) confirm(name) }))
                 extra()
             }
-        }, confirmButton = { TextButton({ confirm(name) }, enabled = valid) { Text("確定") } },
-        dismissButton = { TextButton(close) { Text("取消") } })
+        }, confirmButton = { TextButton({ confirm(name) }, enabled = valid) { Text(stringResource(R.string.action_ok)) } },
+        dismissButton = { TextButton(close) { Text(stringResource(R.string.action_cancel)) } })
 }

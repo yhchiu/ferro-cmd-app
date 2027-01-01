@@ -2,8 +2,10 @@ package dev.ferro.commander
 
 import android.app.Application
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import androidx.annotation.PluralsRes
+import androidx.annotation.StringRes
 import androidx.compose.runtime.*
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
@@ -12,7 +14,6 @@ import dev.ferro.commander.core.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
-import java.io.IOException
 import org.json.JSONArray
 
 class Pane(start: Location, options: Listing) {
@@ -21,8 +22,8 @@ class Pane(start: Location, options: Listing) {
     var items by mutableStateOf(emptyList<Entry>())
     var loading by mutableStateOf(true)
     var refreshing by mutableStateOf(false)
-    var warning by mutableStateOf<String?>(null)
-    var error by mutableStateOf<String?>(null)
+    var warning by mutableStateOf<UiText?>(null)
+    var error by mutableStateOf<UiText?>(null)
     var capacity by mutableStateOf<Pair<Long, Long>?>(null)
     var search by mutableStateOf(false)
     val history = mutableStateListOf<Location>()
@@ -36,9 +37,9 @@ data class DownloadRequest(
     val space: DownloadSpace,
     val answer: CompletableDeferred<DownloadAction>,
     val streamable: Boolean = false,
-    val extractionTarget: String? = null,
+    val extractionTarget: UiText? = null,
 )
-data class Work(val title: String, val current: String = "", val bytes: Long = 0)
+data class Work(val title: UiText, val current: String = "", val bytes: Long = 0)
 data class ConflictRequest(val conflict: Conflict, val answer: CompletableDeferred<Decision>)
 
 class Draft(val file: Location, val original: String) {
@@ -47,9 +48,9 @@ class Draft(val file: Location, val original: String) {
 
 class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("browser", 0)
-    private val messages = Channel<String>(Channel.BUFFERED)
+    private val messages = Channel<UiText>(Channel.BUFFERED)
     val notices = messages.receiveAsFlow()
-    fun notify(message: String) { messages.trySend(message) }
+    fun notify(message: UiText) { messages.trySend(message) }
     private val external = Channel<ExternalFiles>(Channel.BUFFERED)
     val fileRequests = external.receiveAsFlow()
     var downloadRequest by mutableStateOf<DownloadRequest?>(null)
@@ -64,7 +65,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun askDownload(
-        files: ExternalFiles, space: DownloadSpace, streamable: Boolean, target: String? = null,
+        files: ExternalFiles, space: DownloadSpace, streamable: Boolean, target: UiText? = null,
     ): DownloadAction =
         withContext(Dispatchers.Main.immediate) {
             val request = DownloadRequest(files, space, CompletableDeferred(), streamable, target)
@@ -84,7 +85,9 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { runCatching { app.exportCache.discard(items) } }
     }
 
-    fun clearExports() = operate("清除分享快取") { _, _ -> app.exportCache.clean(all = true) }
+    fun clearExports() = operate(R.string.op_progress_clear_cache, R.string.op_done_clear_cache) { _, _ ->
+        app.exportCache.clean(all = true)
+    }
 
     fun sendFiles(items: List<Entry>, share: Boolean, forceCopy: Boolean = false) {
         if (items.isEmpty() || items.any { it.directory }) return
@@ -97,9 +100,14 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         val one = items.singleOrNull()
         val streamable = !share && !forceCopy && one != null && store[one.at].canSeek(one.at)
         val media = streamable && mime(one!!.name).substringBefore('/') in setOf("audio", "video")
-        operate(if (streamable) "開啟檔案" else "下載檔案", announce = false, success = {
-            if (external.trySend(ExternalFiles(copies, share)).isFailure) discardExports(copies)
-        }, cancelled = { discardExports(copies) }) { files, progress ->
+        operate(
+            if (streamable) R.string.op_progress_open_file else R.string.op_progress_download_file,
+            doneRes = null,
+            success = {
+                if (external.trySend(ExternalFiles(copies, share)).isFailure) discardExports(copies)
+            },
+            cancelled = { discardExports(copies) },
+        ) { files, progress ->
             app.expireExports()
             val blocked = try {
                 files.checkExport(items)
@@ -130,7 +138,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     fun browse(item: Entry) {
         val target = pane
         var mounted: ArchiveStorage? = null
-        operate("讀取 ZIP 索引", announce = false, success = {
+        operate(R.string.op_progress_read_zip, doneRes = null, success = {
             val source = checkNotNull(mounted)
             store = snapshot(store.sources + source)
             navigate(source.root, target)
@@ -167,6 +175,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
         removeArchives(layers)
     }
+
     internal val credentials: CredentialStore = KeystoreCredentials(app)
     private val removing = mutableSetOf<String>()
 
@@ -174,7 +183,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         private set
 
     fun showLogin(profile: RemoteProfile? = null, at: Location? = null, protocol: Protocol = Protocol.SMB) {
-        if (profile?.id in removing) return notify("正在清除憑證，請稍候")
+        if (profile?.id in removing) return notify(UiText.Resource(R.string.msg_clearing_credentials_wait))
         login?.cancel()
         login = RemoteLogin(profile, at, profile?.protocol ?: protocol)
     }
@@ -217,10 +226,10 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                     }
                 } else {
                     credentials.remove(id)
-                    notify("已清除儲存的憑證")
+                    notify(UiText.Resource(R.string.msg_credentials_cleared))
                 }
             } catch (e: StorageError) {
-                notify(describe(e))
+                notify(describeUiText(e))
             } finally {
                 removing.remove(id)
             }
@@ -315,9 +324,9 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun report(title: String, batch: TransferBatch) {
-        val suffix = if (batch.skipped > 0) "，略過 ${batch.skipped} 項" else ""
-        notify("已完成$title$suffix")
+    private fun report(@StringRes doneRes: Int, @PluralsRes skippedPluralsRes: Int, batch: TransferBatch) {
+        if (batch.skipped > 0) notify(UiText.Plural(skippedPluralsRes, batch.skipped))
+        else notify(UiText.Resource(doneRes))
     }
 
     fun resume() {
@@ -338,7 +347,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         p.job?.cancel()
         p.loading = false
         p.refreshing = false
-        p.warning = "已停止讀取"
+        p.warning = UiText.Resource(R.string.msg_loading_stopped)
         p.items = emptyList()
         if (p === pane) selection = emptySet()
     }
@@ -369,7 +378,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         patterns = recentPatterns(pattern, patterns)
         prefs.edit { putString("patterns", JSONArray(patterns).toString()) }
         selection = applySelection(selection, matches, action)
-        if (matches.isEmpty()) notify("沒有符合的項目")
+        if (matches.isEmpty()) notify(UiText.Resource(R.string.msg_no_matching_items))
     }
 
     fun navigate(at: Location, p: Pane = pane) {
@@ -421,9 +430,16 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         prefs.edit { putStringSet("bookmarks", bookmarks.map { it.encode() }.toSet()) }
     }
 
-    fun label(at: Location) = store.sources.find { it.id == at.source }?.label
-        ?: remotes[at.source]?.label ?: "已離線"
-    fun display(at: Location) = if (at.root) label(at) else "${label(at)} / ${at.path}"
+    fun label(at: Location): UiText = when (at.source) {
+        PRIVATE -> UiText.Resource(R.string.storage_private)
+        INTERNAL -> UiText.Resource(R.string.storage_internal)
+        else -> store.sources.find { it.id == at.source }?.label?.let(UiText::Dynamic)
+            ?: remotes[at.source]?.label?.let(UiText::Dynamic)
+            ?: UiText.Resource(R.string.status_offline)
+    }
+
+    fun display(at: Location): UiText =
+        if (at.root) label(at) else UiText.Resource(R.string.path_display_format, label(at), at.path)
 
     private fun load(p: Pane, debounce: Boolean = false) {
         p.job?.cancel()
@@ -443,8 +459,8 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                 }
                 val items = result.entries
                 p.warning = when {
-                    result.limited -> "項目或路徑超過上限，只顯示部分結果。請縮小搜尋範圍"
-                    result.skipped > 0 -> "因容量限制或無法讀取，略過 ${result.skipped} 項"
+                    result.limited -> UiText.Resource(R.string.msg_listing_limited_warning)
+                    result.skipped > 0 -> UiText.Plural(R.plurals.msg_listing_skipped_warning, result.skipped)
                     else -> null
                 }
                 p.items = items
@@ -454,7 +470,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: Exception) {
                 p.items = emptyList()
-                p.error = describe(e)
+                p.error = describeUiText(e)
                 if (p === pane) selection = emptySet()
             } finally {
                 if (isActive) {
@@ -481,8 +497,10 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     fun paste() {
         val pending = clipboard ?: return
         val target = pane.folder
-        val title = if (pending.move) "移動" else "複製"
-        operate(title, announce = false, success = { clipboard = null; pruneArchives() }, cancelled = ::cancelPaste) { files, progress ->
+        val progressRes = if (pending.move) R.string.op_progress_move else R.string.op_progress_copy
+        val doneRes = if (pending.move) R.string.op_done_move else R.string.op_done_copy
+        val skippedRes = if (pending.move) R.plurals.op_done_move_skipped else R.plurals.op_done_copy_skipped
+        operate(progressRes, doneRes = null, success = { clipboard = null; pruneArchives() }, cancelled = ::cancelPaste) { files, progress ->
             val source = files[pending.entries.first().at] as? ArchiveStorage
             if (source != null) {
                 val size = source.extractionSize(pending.entries.map { it.at })
@@ -490,32 +508,37 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
             }
             val batch = TransferBatch(files, ::ask, progress)
             batch.transfer(pending.entries.map { it.at }, target, pending.move)
-            report(title, batch)
+            report(doneRes, skippedRes, batch)
         }
     }
 
     fun create(name: String, folder: Boolean) {
         val parent = pane.folder
-        operate(if (folder) "新增資料夾" else "新增檔案") { files, _ -> files.create(parent.child(name), folder) }
+        operate(
+            if (folder) R.string.op_progress_create_folder else R.string.op_progress_create_file,
+            if (folder) R.string.op_done_create_folder else R.string.op_done_create_file,
+        ) { files, _ -> files.create(parent.child(name), folder) }
     }
 
     fun rename(item: Entry, name: String) {
-        operate("重新命名", announce = false) { files, progress ->
+        operate(R.string.op_progress_rename, doneRes = null) { files, progress ->
             val batch = TransferBatch(files, ::ask, progress)
             batch.rename(item, name)
-            report("重新命名", batch)
+            report(R.string.op_done_rename, R.plurals.op_done_rename_skipped, batch)
         }
     }
 
     fun delete(items: List<Entry>) {
-        operate("刪除") { files, progress -> files.delete(items.map { it.at }, progress) }
+        operate(R.string.op_progress_delete, R.string.op_done_delete) { files, progress ->
+            files.delete(items.map { it.at }, progress)
+        }
     }
 
     fun import(uris: List<Uri>) {
         if (uris.isEmpty()) return
         val parent = pane.folder
         val resolver = app.contentResolver
-        operate("匯入", announce = false) { files, progress ->
+        operate(R.string.op_progress_import, doneRes = null) { files, progress ->
             val batch = TransferBatch(files, ::ask, progress)
             val budget = ListingBudget()
             val items = uris.map { uri ->
@@ -533,7 +556,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
             batch.importFiles(items, parent) { index ->
                 resolver.openInputStream(uris[index]) ?: throw StorageError(ErrorCode.IMPORT_OPEN_FAILED)
             }
-            report("匯入", batch)
+            report(R.string.op_done_import, R.plurals.op_done_import_skipped, batch)
         }
     }
 
@@ -543,10 +566,11 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     fun preview(item: Entry) {
         var result: Picture? = null
-        operate("預覽圖片", announce = false, success = { picture = result }) { files, _ ->
+        operate(R.string.op_progress_preview_image, doneRes = null, success = { picture = result }) { files, _ ->
             result = Picture(item, files[item.at].decodePicture(item, 1600))
         }
     }
+
     val renameLibrary = RenameLibrary(app.getSharedPreferences("batchRename", 0))
     var batch by mutableStateOf<RenameSession?>(null)
 
@@ -554,14 +578,14 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         if (session.pending || session.error != null) return
         val rules = session.rules
         val plan = session.preview
-        operate("批次重新命名", success = { batch = null }) { files, progress ->
+        operate(R.string.op_progress_batch_rename, R.string.op_done_batch_rename, success = { batch = null }) { files, progress ->
             val undo = files.batchRename(plan, progress)
             renameLibrary.record(rules, undo)
         }
     }
 
     fun undoBatch() {
-        operate("復原批次重新命名", success = { batch = null }) { files, progress ->
+        operate(R.string.op_progress_undo_batch_rename, R.string.op_done_undo_batch_rename, success = { batch = null }) { files, progress ->
             files.undoRename(renameLibrary.previous(), progress)
             renameLibrary.clearUndo()
         }
@@ -569,7 +593,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     fun edit(file: Location) {
         var text = ""
-        operate("開啟文字檔", announce = false, success = { draft = Draft(file, text) }) { files, _ ->
+        operate(R.string.op_progress_open_text, doneRes = null, success = { draft = Draft(file, text) }) { files, _ ->
             text = files.readText(file)
         }
     }
@@ -578,7 +602,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         val doc = draft ?: return
         val content = doc.text
         var saved = false
-        operate("儲存", announce = false, success = { if (saved) draft = null }) { files, progress ->
+        operate(R.string.op_progress_save, doneRes = null, success = { if (saved) draft = null }) { files, progress ->
             val batch = TransferBatch(files, ::ask, progress)
             if (name == null) files.saveText(doc.file, doc.original, content)
             else {
@@ -589,26 +613,26 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                 }
             }
             saved = batch.skipped == 0
-            report("儲存", batch)
+            report(R.string.op_done_save, R.plurals.op_done_save_skipped, batch)
         }
     }
 
     fun exportList(items: List<Entry>, target: Location, format: ListFormat) {
-        operate("產生清單", announce = false) { files, progress ->
+        operate(R.string.op_progress_export_list, doneRes = null) { files, progress ->
             val batch = TransferBatch(files, ::ask, progress)
             batch.generate(target, items.map { it.at }) { files.writeFileList(items, it, format, progress) }
-            report("產生清單", batch)
+            report(R.string.op_done_export_list, R.plurals.op_done_export_list_skipped, batch)
         }
     }
 
     fun zip(items: List<Entry>, name: String, allowExternal: Boolean) {
         val folder = pane.folder
         val filename = if (name.endsWith(".zip", true)) name else "$name.zip"
-        operate("壓縮", announce = false) { files, progress ->
+        operate(R.string.op_progress_compress, doneRes = null) { files, progress ->
             val batch = TransferBatch(files, ::ask, progress)
             val inputs = items.map { it.at }
             batch.generate(folder.child(filename), inputs) { files.compress(inputs, it, progress, allowExternal) }
-            report("壓縮", batch)
+            report(R.string.op_done_compress, R.plurals.op_done_compress_skipped, batch)
         }
     }
 
@@ -623,14 +647,14 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun verifyZip(item: Entry) {
-        operate("ZIP 完整性驗證") { files, progress ->
+        operate(R.string.op_progress_verify_zip, R.string.op_done_verify_zip) { files, progress ->
             files.mountArchive(item) { progress(item.at, 0) }.verify(progress)
         }
     }
 
     fun unzip(item: Entry, name: String) {
         val folder = item.at.parent ?: return
-        operate("解壓縮") { files, progress ->
+        operate(R.string.op_progress_extract, R.string.op_done_extract) { files, progress ->
             val source = files.mountArchive(item) { progress(item.at, 0) }
             checkExtraction(files, folder, listOf(item), source.extractionSize(listOf(source.root)))
             files.extract(source, folder.child(name), progress)
@@ -641,28 +665,29 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     fun inspectRecovery() {
         var pending = emptyList<PendingFile>()
-        operate("檢查中斷作業", announce = false, success = {
+        operate(R.string.op_progress_check_recovery, doneRes = null, success = {
             recovery = pending
-            if (pending.isEmpty()) notify("已連線的位置沒有待處理的暫存檔")
+            if (pending.isEmpty()) notify(UiText.Resource(R.string.msg_no_pending_temp_files))
         }) { files, _ -> pending = journal.pending(files) }
     }
 
     fun recover(item: PendingFile) {
         recovery = recovery.drop(1)
-        operate("處理中斷作業") { files, _ -> journal.recover(files, item) }
+        operate(R.string.op_progress_recover, R.string.op_done_recover) { files, _ -> journal.recover(files, item) }
     }
 
     fun cancel() = operation?.cancel()
 
     private fun operate(
-        title: String,
-        announce: Boolean = true,
+        @StringRes progressRes: Int,
+        @StringRes doneRes: Int?,
         success: () -> Unit = {},
         cancelled: () -> Unit = {},
         action: suspend (FileStore, Progress) -> Unit,
     ) {
         if (work != null) return
         val files = store
+        val title = UiText.Resource(progressRes)
         operation = viewModelScope.launch {
             work = Work(title)
             try {
@@ -681,12 +706,12 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                 }
                 selection = emptySet()
                 success()
-                if (announce) notify("已完成$title")
+                if (doneRes != null) notify(UiText.Resource(doneRes))
             } catch (_: CancellationException) {
                 cancelled()
-                notify("已取消，已完成的項目會保留")
+                notify(UiText.Resource(R.string.msg_operation_cancelled))
             } catch (e: Exception) {
-                notify(describe(e))
+                notify(describeUiText(e))
             } finally {
                 work = null
                 refresh()
@@ -695,11 +720,8 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     }
 }
 
-fun describe(e: Exception) = when (e) {
-    is StorageError -> e.message ?: "操作失敗"
-    is SecurityException -> "權限不足，請確認儲存空間存取設定"
-    is IOException -> if (generateSequence<Throwable>(e) { it.cause }.any {
-        it.message?.contains("ENOSPC") == true || it.message?.contains("No space left") == true
-    }) "本機空間不足，已停止寫入" else "讀寫失敗，請確認權限、檔名及可用空間"
-    else -> "無法完成操作，請重試"
+// Temporary bridge for RemoteConnections until Task 3 converts RemoteLogin.error to UiText.
+internal fun describe(e: Exception): String = when (e) {
+    is StorageError -> e.message ?: ErrorCode.OPERATION_FAILED.english
+    else -> e.message ?: ErrorCode.OPERATION_FAILED.english
 }

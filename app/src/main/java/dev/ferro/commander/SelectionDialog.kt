@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -18,23 +19,33 @@ import dev.ferro.commander.core.*
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable fun SelectionButtons(vm: CommanderModel, dialogs: Dialogs, index: Int, toolbar: Boolean) {
-    val prefix = if (toolbar && vm.selection.isNotEmpty()) "清單" else ""
+    val inListToolbar = toolbar && vm.selection.isNotEmpty()
     val advanced = {
         vm.activate(index)
         dialogs.show(Menu.Select)
     }
     val all = vm.active == index && vm.selection.isNotEmpty() && vm.selection.size == vm.pane.items.size
+    val toggleDesc = stringResource(
+        when {
+            inListToolbar && all -> R.string.cd_list_deselect_all
+            inListToolbar -> R.string.cd_list_select_all
+            all -> R.string.cd_deselect_all
+            else -> R.string.cd_select_all
+        }
+    )
+    val advancedDesc = stringResource(
+        if (inListToolbar) R.string.cd_list_advanced_select else R.string.cd_advanced_select
+    )
     Box(
         Modifier.size(44.dp).clip(CircleShape).combinedClickable(
-            onLongClickLabel = "進階選取", onLongClick = advanced,
+            onLongClickLabel = stringResource(R.string.cd_advanced_select), onLongClick = advanced,
             onClick = { vm.activate(index); vm.toggleAll() }
         ),
         contentAlignment = Alignment.Center
     ) {
-        Icon(if (all) Icons.Rounded.Deselect else Icons.Rounded.SelectAll,
-            prefix + if (all) "取消全選" else "全選", tint = colors.onSurfaceVariant)
+        Icon(if (all) Icons.Rounded.Deselect else Icons.Rounded.SelectAll, toggleDesc, tint = colors.onSurfaceVariant)
     }
-    IconAction(Icons.Rounded.FilterAlt, prefix + "進階選取", colors.onSurfaceVariant, advanced)
+    IconAction(Icons.Rounded.FilterAlt, advancedDesc, colors.onSurfaceVariant, advanced)
 }
 
 @Composable fun SelectionDialog(vm: CommanderModel, close: () -> Unit) {
@@ -54,16 +65,17 @@ import dev.ferro.commander.core.*
     }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("進階選取") },
+        title = { Text(stringResource(R.string.menu_advanced_select)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box {
                     OutlinedTextField(pattern, { pattern = it }, Modifier.fillMaxWidth(),
-                        label = { Text("名稱條件") }, placeholder = { Text("例如 *.txt 或 照片*") },
+                        label = { Text(stringResource(R.string.selection_pattern_label)) },
+                        placeholder = { Text(stringResource(R.string.selection_pattern_placeholder)) },
                         singleLine = true,
                         trailingIcon = {
                             IconButton({ history = true }, enabled = vm.patterns.isNotEmpty()) {
-                                Icon(Icons.Rounded.History, "選取條件歷程")
+                                Icon(Icons.Rounded.History, stringResource(R.string.cd_selection_history))
                             }
                         })
                     DropdownMenu(history, { history = false }, Modifier.heightIn(max = 240.dp)) {
@@ -73,7 +85,7 @@ import dev.ferro.commander.core.*
                         }
                     }
                 }
-                Text("不分大小寫，* 可代表任意長度的文字。", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.selection_wildcard_hint), style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SelectionScope.entries.forEach { option ->
                         FilterChip(scope == option, { scope = option }, label = { Text(stringResource(option.labelRes())) },
@@ -82,18 +94,22 @@ import dev.ferro.commander.core.*
                             } else null)
                     }
                 }
-                Text("符合 ${matches.size} 個項目", color = colors.primary)
+                Text(pluralStringResource(R.plurals.matching_items_count, matches.size, matches.size), color = colors.primary)
                 Button({ apply(SelectionAction.Select) }, Modifier.fillMaxWidth(), enabled = pattern.isNotBlank()) {
-                    Text("選取")
+                    Text(stringResource(R.string.action_select))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton({ apply(SelectionAction.Remove) }, Modifier.weight(1f),
-                        enabled = pattern.isNotBlank(), contentPadding = PaddingValues(8.dp)) { Text("移除選取") }
+                        enabled = pattern.isNotBlank(), contentPadding = PaddingValues(8.dp)) {
+                        Text(stringResource(R.string.action_remove_selection), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     OutlinedButton({ apply(SelectionAction.Invert) }, Modifier.weight(1f),
-                        enabled = pattern.isNotBlank(), contentPadding = PaddingValues(8.dp)) { Text("反向選取") }
+                        enabled = pattern.isNotBlank(), contentPadding = PaddingValues(8.dp)) {
+                        Text(stringResource(R.string.action_invert_selection), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         },
-        confirmButton = { TextButton(close) { Text("取消") } }
+        confirmButton = { TextButton(close) { Text(stringResource(R.string.action_cancel)) } }
     )
 }

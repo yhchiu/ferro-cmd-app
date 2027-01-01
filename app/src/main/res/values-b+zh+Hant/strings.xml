@@ -239,4 +239,371 @@
     <string name="err_nfs_mount_port_failed">無法查詢 NFSv3 掛載埠，請確認 rpcbind 或手動指定掛載埠</string>
     <string name="err_nfs_auth_sys_unsupported">NFS 匯出不支援 AUTH_SYS</string>
     <string name="err_nfs_invalid_path">無效的 NFS 路徑</string>
+
+    <!-- Common actions & labels -->
+    <string name="action_ok">確定</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_close">關閉</string>
+    <string name="action_save">儲存</string>
+    <string name="action_clear">清除</string>
+    <string name="action_delete">刪除</string>
+    <string name="action_delete_permanently">永久刪除</string>
+    <string name="action_restore">復原</string>
+    <string name="action_skip">略過</string>
+    <string name="action_skip_all">全部略過</string>
+    <string name="action_rename">重新命名</string>
+    <string name="action_overwrite">覆寫</string>
+    <string name="action_overwrite_all">全部覆寫</string>
+    <string name="action_overwrite_older">覆寫較舊</string>
+    <string name="action_copy">複製</string>
+    <string name="action_move">移動</string>
+    <string name="action_share">分享</string>
+    <string name="action_more">更多</string>
+    <string name="action_extract">解壓縮</string>
+    <string name="action_extract_all">全部解壓</string>
+    <string name="action_stop">停止</string>
+    <string name="action_generate">產生</string>
+    <string name="action_select">選取</string>
+    <string name="action_remove_selection">移除選取</string>
+    <string name="action_invert_selection">反向選取</string>
+    <string name="action_undo">復原</string>
+    <string name="action_recheck">重新檢查</string>
+    <string name="action_reconnect">重新連線</string>
+
+    <!-- Storage & locations -->
+    <string name="storage_internal">內部儲存空間</string>
+    <string name="storage_private">私人空間</string>
+    <string name="storage_private_hint">移除應用程式時會一併刪除</string>
+    <string name="status_offline">已離線</string>
+    <string name="path_display_format">%1$s / %2$s</string>
+    <string name="capacity_available">可用 %1$s  /  %2$s</string>
+    <string name="file_details_format">%1$s  ·  %2$s</string>
+    <string name="file_type_folder">資料夾</string>
+    <string name="size_unknown">大小不明</string>
+    <string name="size_bytes_exact">%1$s B</string>
+    <string name="quick_downloads">下載</string>
+    <string name="quick_documents">文件</string>
+    <string name="quick_camera">相機</string>
+    <string name="quick_pictures">圖片</string>
+    <string name="quick_music">音樂</string>
+    <string name="quick_movies">影片</string>
+
+    <!-- Main screen & navigation -->
+    <string name="cd_switch_location">切換位置</string>
+    <string name="cd_cancel_selection">取消選取</string>
+    <string name="cd_selection_actions">選取操作</string>
+    <string name="cd_close_search">關閉搜尋</string>
+    <string name="cd_clear_search">清除搜尋</string>
+    <string name="cd_search">搜尋</string>
+    <string name="cd_more_options">更多選項</string>
+    <string name="cd_cancel_paste">取消貼上</string>
+    <string name="cd_new_folder">新增資料夾</string>
+    <string name="cd_switch_destination">切換目的地</string>
+    <string name="cd_add">新增</string>
+    <string name="cd_stop_loading">停止讀取</string>
+    <string name="cd_sort_order">排序方式</string>
+    <string name="cd_sort_ascending">切換為遞增</string>
+    <string name="cd_sort_descending">切換為遞減</string>
+    <string name="cd_view_list">清單檢視</string>
+    <string name="cd_view_grid">格狀檢視</string>
+    <string name="cd_parent_folder">上一層</string>
+    <string name="cd_add_bookmark">加入書籤</string>
+    <string name="cd_remove_bookmark">移除書籤</string>
+    <string name="cd_item_actions">%1$s 的操作</string>
+    <string name="cd_select_item">選取 %1$s</string>
+    <string name="cd_select_all">全選</string>
+    <string name="cd_deselect_all">取消全選</string>
+    <string name="cd_advanced_select">進階選取</string>
+    <string name="cd_list_select_all">清單全選</string>
+    <string name="cd_list_deselect_all">清單取消全選</string>
+    <string name="cd_list_advanced_select">清單進階選取</string>
+    <string name="cd_selection_history">選取條件歷程</string>
+
+    <string name="search_placeholder">搜尋此處及子資料夾</string>
+    <string name="search_contents_hint">搜尋 UTF-8 文字檔內容（略過大於 1 MiB 的檔案，ZIP 合計最多 16 MiB）。大檔請用分頁檢視搜尋。</string>
+    <string name="nav_locations">位置</string>
+    <string name="nav_bookmarks">書籤</string>
+    <string name="nav_history">歷程</string>
+    <string name="nav_refresh">重新整理</string>
+    <string name="nav_exit_zip">離開 ZIP</string>
+    <string name="paste_here">貼到這裡</string>
+    <string name="zip_read_only_badge">ZIP 唯讀</string>
+
+    <plurals name="selected_count">
+        <item quantity="other">已選取 %1$d 項</item>
+    </plurals>
+    <plurals name="selected_files_count">
+        <item quantity="other">已選取 %1$d 個檔案</item>
+    </plurals>
+    <plurals name="pending_copy_count">
+        <item quantity="other">複製 %1$d 項</item>
+    </plurals>
+    <plurals name="pending_move_count">
+        <item quantity="other">移動 %1$d 項</item>
+    </plurals>
+    <plurals name="item_count">
+        <item quantity="other">%1$d 個項目</item>
+    </plurals>
+    <plurals name="search_result_count">
+        <item quantity="other">%1$d 個結果</item>
+    </plurals>
+    <plurals name="matching_items_count">
+        <item quantity="other">符合 %1$d 個項目</item>
+    </plurals>
+
+    <!-- Empty & error states -->
+    <string name="empty_zip_error_title">無法讀取 ZIP</string>
+    <string name="empty_remote_error_title">無法讀取 %1$s 資料夾</string>
+    <string name="empty_location_error_detail">此位置可能已移除或受到系統保護。</string>
+    <string name="empty_return_to_storage">回到儲存空間</string>
+    <string name="empty_no_matches_title">沒有符合的項目</string>
+    <string name="empty_no_matches_detail">請嘗試其他檔名或關鍵字。</string>
+    <string name="empty_clear_search">清除搜尋</string>
+    <string name="empty_access_title">管理裝置上的檔案</string>
+    <string name="empty_access_detail">允許管理所有檔案，即可瀏覽手機和 SD 卡。\n也可直接在私人空間新增或匯入檔案。</string>
+    <string name="empty_allow_access">允許檔案存取</string>
+    <string name="empty_folder_title">資料夾是空的</string>
+    <string name="empty_zip_folder_detail">這個 ZIP 資料夾沒有可顯示的項目。</string>
+    <string name="empty_folder_detail">在這裡建立資料夾，或從其他位置加入檔案。</string>
+    <string name="empty_add_item">新增項目</string>
+
+    <!-- Menus & dialogs -->
+    <string name="menu_name_lines">檔名顯示行數</string>
+    <string name="menu_compress_zip">壓縮成 ZIP</string>
+    <string name="menu_extract_to_folder">解壓縮至新資料夾</string>
+    <string name="menu_storage_locations">儲存位置</string>
+    <string name="menu_browse_history">瀏覽歷程</string>
+    <string name="menu_bookmarks">書籤</string>
+    <string name="menu_more_options">更多選項</string>
+    <string name="menu_download_warning">下載警告門檻</string>
+    <string name="menu_add_item">新增項目</string>
+    <string name="menu_new_folder">新增資料夾</string>
+    <string name="menu_new_file">新增檔案</string>
+    <string name="menu_rename">重新命名</string>
+    <string name="menu_delete_permanently">永久刪除</string>
+    <string name="menu_sort_order">排序方式</string>
+    <string name="menu_advanced_select">進階選取</string>
+    <string name="menu_export_list">產生清單</string>
+    <string name="menu_undo_batch_rename">復原批次重新命名</string>
+    <string name="menu_properties">詳細資訊</string>
+
+    <plurals name="name_lines_option">
+        <item quantity="other">%1$d 行</item>
+    </plurals>
+    <plurals name="name_lines_summary">
+        <item quantity="other">清單與格狀最多 %1$d 行</item>
+    </plurals>
+
+    <string name="recovery_restore_title">復原改名中的原件</string>
+    <string name="recovery_delete_title">刪除未完成的輸出？</string>
+    <string name="recovery_detail">暫存檔　%1$s\n原定路徑　%2$s\n請先確認檔案，刪除後無法復原。</string>
+    <string name="undo_batch_confirm">要復原上一次批次重新命名嗎？若檔案已變更或原名已被占用，將停止復原。</string>
+
+    <string name="default_archive_name">Archive</string>
+    <string name="zip_limit_notice">內建整包解壓與驗證上限為 2 GiB，最多 10,000 項、64 層。</string>
+    <string name="zip_allow_external">允許超過 2 GiB，由其他工具解壓</string>
+    <string name="delete_confirm_single">確定刪除「%1$s」？資料夾內的所有檔案也會一併刪除，這項操作無法復原。</string>
+    <plurals name="delete_confirm_multiple">
+        <item quantity="other">確定刪除這 %1$d 個項目？資料夾內的所有檔案也會一併刪除，這項操作無法復原。</item>
+    </plurals>
+    <string name="properties_file_size">%1$s  ·  %2$s 位元組</string>
+    <string name="properties_modified">修改時間  %1$s</string>
+    <string name="field_name">名稱</string>
+
+    <string name="action_import_files">匯入檔案</string>
+    <string name="action_import_files_hint">從系統檔案選擇器複製到目前位置</string>
+    <string name="action_batch_rename">批次重新命名</string>
+    <string name="archive_mode_stored">Stored 可定位串流</string>
+    <string name="archive_mode_sequential">需循序解壓</string>
+    <string name="archive_status_readable">可解壓或下載，另受空間及快取上限限制</string>
+    <string name="archive_status_unreadable">超出安全限制或格式不支援，無法解壓或下載</string>
+    <string name="archive_info_format">%1$s · %2$s</string>
+    <string name="action_copy_to_other_pane">複製到另一個窗格</string>
+    <string name="action_move_to_other_pane">移動到另一個窗格</string>
+    <string name="action_browse_archive">瀏覽壓縮檔</string>
+    <string name="action_verify_zip">驗證 ZIP 完整性</string>
+    <string name="action_verify_zip_hint">逐項檢查 CRC，會讀取整包內容，上限 2 GiB</string>
+    <string name="action_paged_viewer">分頁檢視</string>
+    <string name="action_paged_viewer_hint">文字、十六進位、跳到檔尾與搜尋</string>
+    <string name="action_preview_text">預覽文字</string>
+    <string name="action_edit_text">編輯文字</string>
+    <string name="viewer_non_seekable_hint">無法定位，請先複製或解壓至本機再分頁檢視</string>
+    <string name="action_open_with">使用其他應用程式開啟</string>
+    <string name="action_download_and_open">下載後開啟</string>
+    <string name="action_download_and_share">下載後分享</string>
+    <string name="action_stream_open">串流開啟</string>
+    <string name="bookmarks_empty_hint">點選路徑旁的星號，即可加入書籤。</string>
+    <string name="history_empty_hint">這個窗格尚無瀏覽歷程。</string>
+    <string name="action_check_interrupted">檢查中斷作業</string>
+    <string name="action_hide_hidden_files">隱藏點開頭的檔案</string>
+    <string name="action_show_hidden_files">顯示隱藏檔案</string>
+    <string name="action_select_all">全選</string>
+    <string name="action_open_in_other_pane">在另一個窗格開啟目前位置</string>
+    <string name="download_warning_always">每次下載前詢問</string>
+    <string name="download_warning_over_mb">超過 %1$d MB 時詢問</string>
+    <string name="action_manage_file_access">管理檔案存取權限</string>
+
+    <!-- Conflict dialog -->
+    <string name="conflict_title">檔案已存在</string>
+    <string name="conflict_source">來源</string>
+    <string name="conflict_destination">目的地</string>
+    <string name="conflict_not_replaceable">無法安全覆寫此項目，請重新命名或略過。</string>
+    <string name="conflict_overwrite_older_hint">「覆寫較舊」只會取代本批次中修改時間早於來源的檔案。</string>
+
+    <!-- Advanced selection dialog -->
+    <string name="selection_pattern_label">名稱條件</string>
+    <string name="selection_pattern_placeholder">例如 *.txt 或 照片*</string>
+    <string name="selection_wildcard_hint">不分大小寫，* 可代表任意長度的文字。</string>
+
+    <!-- File list export dialog -->
+    <string name="default_list_filename">清單.txt</string>
+    <string name="list_filename_label">清單檔名</string>
+    <plurals name="list_format_header">
+        <item quantity="other">格式  ·  共 %1$d 項</item>
+    </plurals>
+    <string name="list_format_simple_hint">每行一個名稱，資料夾以 / 結尾。</string>
+    <string name="list_format_detailed_hint">每行列出路徑、大小與修改時間，以定位字元分隔。</string>
+    <string name="list_destination_folder">目的資料夾</string>
+
+    <!-- Download & cache dialogs -->
+    <string name="clear_cache_title">清除分享快取？</string>
+    <string name="clear_cache_message">其他應用程式可能無法再開啟先前分享的副本。原始檔案會保留。</string>
+    <string name="download_warning_description">以其他 App 開啟或分享遠端檔案時，下載總量超過門檻才詢問。設為 0 可每次詢問。</string>
+    <string name="download_warning_label">警告門檻</string>
+    <string name="download_warning_invalid">請輸入有效的非負整數</string>
+    <string name="download_warning_unit_hint">1 MB = %1$s 位元組</string>
+    <string name="share_cache_calculating">計算中</string>
+    <string name="share_cache_usage">分享快取　%1$s / 2 GiB</string>
+    <string name="action_clear_share_cache">清除分享快取</string>
+    <string name="download_warning_reset">恢復預設值（%1$d MB）</string>
+    <string name="download_title_stream_only">僅支援串流</string>
+    <string name="download_title_no_space">本機空間不足</string>
+    <string name="download_title_confirm_extract">確認解壓縮</string>
+    <string name="download_title_choose_open">選擇開啟方式</string>
+    <string name="download_title_confirm_share">下載後分享？</string>
+    <string name="download_title_confirm_open">下載後開啟？</string>
+    <string name="download_label_extracted_size">解壓後大小</string>
+    <string name="download_label_file_size">檔案大小</string>
+    <string name="download_label_total_size">下載總大小</string>
+    <string name="download_label_free_space">本機剩餘空間</string>
+    <string name="download_quota_hint">額度已扣除保留的 16 MiB 與現有快取。分享快取上限 2 GiB，可從設定中清除。</string>
+    <string name="download_stream_hint">串流會按需讀取，請保持連線。若其他應用程式無法讀取，可改用下載後開啟。</string>
+    <string name="download_extract_target">目的資料夾  ·  %1$s</string>
+    <string name="download_copy_share_hint">會先將完整檔案下載到本機快取，再分享唯讀副本。</string>
+    <string name="download_copy_open_hint">會先將完整檔案下載到本機快取，再用其他應用程式開啟。</string>
+    <string name="download_threshold_always_note">已設定每次下載前詢問</string>
+    <string name="download_threshold_value_note">下載警告門檻為 %1$d MB</string>
+    <string name="download_free_space_hint">請先釋放本機儲存空間，再重新檢查。</string>
+
+    <!-- Paged viewer -->
+    <string name="cd_close_viewer">關閉分頁檢視</string>
+    <string name="viewer_switch_text">切換文字</string>
+    <string name="viewer_switch_hex">切換十六進位</string>
+    <string name="viewer_search_hex_label">十六進位，例如 41 42</string>
+    <string name="viewer_search_text_label">UTF-8 搜尋，區分大小寫</string>
+    <string name="viewer_find_next">找下一個</string>
+    <string name="viewer_not_found">往後到檔尾沒有符合項目，可回檔首再搜尋</string>
+    <string name="viewer_found_at">找到於位元組 %,d</string>
+    <string name="viewer_read_cancelled">已取消讀取</string>
+    <string name="viewer_byte_range">位元組 %1$s 至 %2$s（不含） / %3$s</string>
+    <string name="viewer_start">檔首</string>
+    <string name="viewer_previous_page">上一頁</string>
+    <string name="viewer_next_page">下一頁</string>
+    <string name="viewer_end">檔尾</string>
+
+    <!-- Text editor & image preview -->
+    <string name="cd_close_editor">關閉編輯器</string>
+    <string name="cd_save_as">另存新檔</string>
+    <string name="cd_text_content">文字內容</string>
+    <string name="editor_status_readonly">UTF-8  ·  唯讀預覽</string>
+    <string name="editor_status_unsaved">UTF-8  ·  尚未儲存</string>
+    <string name="msg_text_too_long">文字過長</string>
+    <string name="editor_discard_title">放棄尚未儲存的變更？</string>
+    <string name="editor_keep_editing">繼續編輯</string>
+    <string name="editor_discard_changes">放棄變更</string>
+    <string name="editor_save_as_title">另存新檔</string>
+    <string name="cd_close_image_preview">關閉圖片預覽</string>
+    <string name="cd_image_preview">圖片預覽</string>
+
+    <!-- System intents & streams -->
+    <string name="msg_allow_all_files_in_settings">請在系統設定中允許管理所有檔案</string>
+    <string name="share_files_chooser">分享檔案</string>
+    <string name="msg_no_app_to_open">無法開啟，請確認已安裝支援此類型的應用程式</string>
+    <string name="msg_stream_revoked">串流授權已撤銷</string>
+    <string name="msg_stream_interrupted">檔案串流中斷，請檢查連線與來源後重新開啟</string>
+
+    <!-- ViewModel notices, warnings & operations -->
+    <string name="msg_bookmark_added">已加入書籤</string>
+    <string name="msg_bookmark_removed">已移除書籤</string>
+    <string name="msg_clearing_credentials_wait">正在清除憑證，請稍候</string>
+    <string name="msg_credentials_cleared">已清除儲存的憑證</string>
+    <string name="msg_loading_stopped">已停止讀取</string>
+    <string name="msg_no_matching_items">沒有符合的項目</string>
+    <string name="msg_listing_limited_warning">項目或路徑超過上限，只顯示部分結果。請縮小搜尋範圍</string>
+    <plurals name="msg_listing_skipped_warning">
+        <item quantity="other">因容量限制或無法讀取，略過 %1$d 項</item>
+    </plurals>
+    <string name="msg_no_pending_temp_files">已連線的位置沒有待處理的暫存檔</string>
+    <string name="msg_operation_cancelled">已取消，已完成的項目會保留</string>
+
+    <!-- Operation progress & completion -->
+    <string name="op_progress_clear_cache">正在清除分享快取</string>
+    <string name="op_done_clear_cache">已完成清除分享快取</string>
+    <string name="op_progress_open_file">正在開啟檔案</string>
+    <string name="op_progress_download_file">正在下載檔案</string>
+    <string name="op_progress_read_zip">正在讀取 ZIP 索引</string>
+    <string name="op_progress_copy">正在複製</string>
+    <string name="op_done_copy">已完成複製</string>
+    <plurals name="op_done_copy_skipped">
+        <item quantity="other">已完成複製，略過 %1$d 項</item>
+    </plurals>
+    <string name="op_progress_move">正在移動</string>
+    <string name="op_done_move">已完成移動</string>
+    <plurals name="op_done_move_skipped">
+        <item quantity="other">已完成移動，略過 %1$d 項</item>
+    </plurals>
+    <string name="op_progress_create_folder">正在新增資料夾</string>
+    <string name="op_done_create_folder">已完成新增資料夾</string>
+    <string name="op_progress_create_file">正在新增檔案</string>
+    <string name="op_done_create_file">已完成新增檔案</string>
+    <string name="op_progress_rename">正在重新命名</string>
+    <string name="op_done_rename">已完成重新命名</string>
+    <plurals name="op_done_rename_skipped">
+        <item quantity="other">已完成重新命名，略過 %1$d 項</item>
+    </plurals>
+    <string name="op_progress_delete">正在刪除</string>
+    <string name="op_done_delete">已完成刪除</string>
+    <string name="op_progress_import">正在匯入</string>
+    <string name="op_done_import">已完成匯入</string>
+    <plurals name="op_done_import_skipped">
+        <item quantity="other">已完成匯入，略過 %1$d 項</item>
+    </plurals>
+    <string name="op_progress_preview_image">正在預覽圖片</string>
+    <string name="op_progress_batch_rename">正在批次重新命名</string>
+    <string name="op_done_batch_rename">已完成批次重新命名</string>
+    <string name="op_progress_undo_batch_rename">正在復原批次重新命名</string>
+    <string name="op_done_undo_batch_rename">已完成復原批次重新命名</string>
+    <string name="op_progress_open_text">正在開啟文字檔</string>
+    <string name="op_progress_save">正在儲存</string>
+    <string name="op_done_save">已完成儲存</string>
+    <plurals name="op_done_save_skipped">
+        <item quantity="other">已完成儲存，略過 %1$d 項</item>
+    </plurals>
+    <string name="op_progress_export_list">正在產生清單</string>
+    <string name="op_done_export_list">已完成產生清單</string>
+    <plurals name="op_done_export_list_skipped">
+        <item quantity="other">已完成產生清單，略過 %1$d 項</item>
+    </plurals>
+    <string name="op_progress_compress">正在壓縮</string>
+    <string name="op_done_compress">已完成壓縮</string>
+    <plurals name="op_done_compress_skipped">
+        <item quantity="other">已完成壓縮，略過 %1$d 項</item>
+    </plurals>
+    <string name="op_progress_verify_zip">正在驗證 ZIP 完整性</string>
+    <string name="op_done_verify_zip">已完成 ZIP 完整性驗證</string>
+    <string name="op_progress_extract">正在解壓縮</string>
+    <string name="op_done_extract">已完成解壓縮</string>
+    <string name="op_progress_check_recovery">正在檢查中斷作業</string>
+    <string name="op_progress_recover">正在處理中斷作業</string>
+    <string name="op_done_recover">已完成處理中斷作業</string>
 </resources>

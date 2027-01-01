@@ -24,29 +24,31 @@ const val INTERNAL = "primary"
 internal val Context.exportCache get() = ExportCache(File(cacheDir, EXPORTS))
 
 fun Context.mountedStorage(): List<LocalStorage> = buildList {
+    val localized = localizedContext()
     if (Environment.isExternalStorageManager()) {
         for (volume in getSystemService(StorageManager::class.java).storageVolumes) {
             val base = volume.directory ?: continue
             val id = if (volume.isPrimary) INTERNAL else volume.uuid ?: continue
-            val label = if (volume.isPrimary) "內部儲存空間" else volume.getDescription(this@mountedStorage)
+            val label = if (volume.isPrimary) localized.getString(R.string.storage_internal)
+            else volume.getDescription(localized)
             add(LocalStorage(id, label, base))
         }
     }
-    add(LocalStorage(PRIVATE, "私人空間", File(filesDir, PRIVATE).apply { mkdirs() }))
+    add(LocalStorage(PRIVATE, localized.getString(R.string.storage_private), File(filesDir, PRIVATE).apply { mkdirs() }))
 }
 
 fun Context.requestAccess() {
     val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, "package:$packageName".toUri())
     runCatching { startActivity(intent) }.recoverCatching {
         startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-    }.onFailure { Toast.makeText(this, "請在系統設定中允許管理所有檔案", Toast.LENGTH_LONG).show() }
+    }.onFailure { Toast.makeText(this, localizedContext().getString(R.string.msg_allow_all_files_in_settings), Toast.LENGTH_LONG).show() }
 }
 
 internal fun mime(name: String): String =
     MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.').lowercase())
         ?: "application/octet-stream"
 
-private fun Context.exports() = LocalStorage(EXPORTS, "分享暫存", File(cacheDir, EXPORTS).apply { mkdirs() })
+private fun Context.exports() = LocalStorage(EXPORTS, EXPORTS, File(cacheDir, EXPORTS).apply { mkdirs() })
 
 internal fun Context.expireExports() = exportCache.clean()
 
@@ -69,10 +71,11 @@ fun Context.sendFiles(items: List<Entry>, share: Boolean, failed: () -> Unit = {
     }
     intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     runCatching {
-        startActivity(if (share) Intent.createChooser(intent, "分享檔案") else intent)
+        val localized = localizedContext()
+        startActivity(if (share) Intent.createChooser(intent, localized.getString(R.string.share_files_chooser)) else intent)
     }.onFailure {
         failed()
-        Toast.makeText(this, "無法開啟，請確認已安裝支援此類型的應用程式", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, localizedContext().getString(R.string.msg_no_app_to_open), Toast.LENGTH_LONG).show()
     }
 }
 

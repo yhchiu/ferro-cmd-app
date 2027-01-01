@@ -134,7 +134,7 @@ private enum class Popup { Library, Save, Codes }
         Popup.Save -> NameDialog("儲存預設", "", { popup = null }) { label ->
             library.preset(label, session.rules)
             popup = null
-            vm.notify("已儲存預設「$label」")
+            vm.notify(UiText.Dynamic("已儲存預設「$label」"))
         }
         Popup.Library -> RenamePresets(library, { popup = null }) {
             session.rules = it

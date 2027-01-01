@@ -20,23 +20,10 @@ class LocalizationGuardTest {
 
     // Files pending UI localization; shrinks to empty once localization completes.
     private val pendingUiFiles = setOf(
-        "AndroidStorage.kt",
         "BatchRenameScreen.kt",
-        "Browser.kt",
-        "CommanderModel.kt",
-        "ConflictDialog.kt",
-        "Dialogs.kt",
-        "DownloadDialog.kt",
-        "FileListDialog.kt",
-        "FileViewer.kt",
-        "ImagePreview.kt",
         "KeystoreCredentials.kt",
-        "MainActivity.kt",
         "RemoteDialog.kt",
         "RenameSettings.kt",
-        "SelectionDialog.kt",
-        "StreamFiles.kt",
-        "TextEditor.kt",
     )
 
     @Test fun coreHasNoCjkStringsOrAndroidImports() {
