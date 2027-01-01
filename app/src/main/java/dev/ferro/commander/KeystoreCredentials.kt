@@ -192,7 +192,7 @@ internal suspend fun Activity.requestUnlock(cipher: Cipher) = withContext(Dispat
         val cancel = CancellationSignal()
         result.invokeOnCancellation { cancel.cancel() }
         val prompt = BiometricPrompt.Builder(this@requestUnlock)
-            .setTitle("解鎖網路連線憑證")
+            .setTitle(localizedContext().getString(R.string.biometric_unlock_title))
             .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
             .build()
         prompt.authenticate(BiometricPrompt.CryptoObject(cipher), cancel, mainExecutor,

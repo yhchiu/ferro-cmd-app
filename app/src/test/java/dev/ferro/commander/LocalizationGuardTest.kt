@@ -18,13 +18,8 @@ class LocalizationGuardTest {
     private val mainJavaDir get() = File(projectRoot, "app/src/main/java/dev/ferro/commander")
     private val resDir get() = File(projectRoot, "app/src/main/res")
 
-    // Files pending UI localization; shrinks to empty once localization completes.
-    private val pendingUiFiles = setOf(
-        "BatchRenameScreen.kt",
-        "KeystoreCredentials.kt",
-        "RemoteDialog.kt",
-        "RenameSettings.kt",
-    )
+    // Empty: every production Kotlin source file must use string resources instead of CJK literals.
+    private val pendingUiFiles = emptySet<String>()
 
     @Test fun coreHasNoCjkStringsOrAndroidImports() {
         val coreDir = File(mainJavaDir, "core")

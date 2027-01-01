@@ -719,9 +719,3 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 }
-
-// Temporary bridge for RemoteConnections until Task 3 converts RemoteLogin.error to UiText.
-internal fun describe(e: Exception): String = when (e) {
-    is StorageError -> e.message ?: ErrorCode.OPERATION_FAILED.english
-    else -> e.message ?: ErrorCode.OPERATION_FAILED.english
-}

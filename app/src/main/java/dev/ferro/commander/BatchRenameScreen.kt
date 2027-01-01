@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,13 +51,14 @@ private enum class Popup { Library, Save, Codes }
         topBar = {
             Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 60.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "關閉批次重新命名", action = close)
-                Text("批次重新命名", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                if (library.canUndo) IconAction(Icons.AutoMirrored.Rounded.Undo, "復原批次重新命名") {
+                IconAction(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.cd_close_batch_rename), action = close)
+                Text(stringResource(R.string.batch_rename_title), Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (library.canUndo) IconAction(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.menu_undo_batch_rename)) {
                     dialogs.show(Menu.UndoBatch)
                 }
-                IconAction(Icons.Rounded.RestartAlt, "重設規則") { session.rules = RenameRules(); page = 0 }
-                IconAction(Icons.Rounded.Bookmarks, "預設與歷程") { popup = Popup.Library }
+                IconAction(Icons.Rounded.RestartAlt, stringResource(R.string.cd_reset_rules)) { session.rules = RenameRules(); page = 0 }
+                IconAction(Icons.Rounded.Bookmarks, stringResource(R.string.cd_presets_and_history)) { popup = Popup.Library }
             }
         },
         bottomBar = {
@@ -68,14 +70,14 @@ private enum class Popup { Library, Save, Codes }
                         TextButton({ popup = Popup.Save }) {
                             Icon(Icons.Rounded.BookmarkAdd, null, Modifier.size(19.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("儲存預設")
+                            Text(stringResource(R.string.action_save_preset))
                         }
                         Spacer(Modifier.weight(1f))
                         Button(
                             onClick = { focus.clearFocus(); vm.applyBatch(session) },
                             enabled = !session.pending && session.error == null && count > 0,
                             shape = RoundedCornerShape(14.dp), modifier = Modifier.heightIn(min = 48.dp)
-                        ) { Text("開始重新命名") }
+                        ) { Text(stringResource(R.string.action_start_rename)) }
                     }
                 }
             }
@@ -83,18 +85,24 @@ private enum class Popup { Library, Save, Codes }
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding), state = list) {
             item {
+                val tabs = listOf(
+                    stringResource(R.string.rename_tab_name),
+                    stringResource(R.string.rename_tab_replace),
+                    stringResource(R.string.rename_tab_counter),
+                )
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("名稱", "搜尋取代", "編號").forEachIndexed { index, label ->
+                    tabs.forEachIndexed { index, label ->
                         val active = page == index
                         Surface(
                             onClick = { focus.clearFocus(); page = index },
                             shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f),
                             color = if (active) colors.primary else colors.surfaceContainer,
                         ) {
-                            Box(Modifier.heightIn(min = 44.dp), Alignment.Center) {
-                                Text(label, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-                                    color = if (active) colors.onPrimary else colors.onSurfaceVariant)
+                            Box(Modifier.heightIn(min = 44.dp).padding(horizontal = 6.dp), Alignment.Center) {
+                                Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                                    color = if (active) colors.onPrimary else colors.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -112,8 +120,9 @@ private enum class Popup { Library, Save, Codes }
                     Column {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically) {
-                            Text("改名預覽", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                            Text("變更 $count / ${session.entries.size} 項", color = colors.primary, fontSize = 14.sp)
+                            Text(stringResource(R.string.rename_preview_header), Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.rename_preview_changed, count, session.entries.size),
+                                color = colors.primary, fontSize = 14.sp)
                         }
                         if (session.pending) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
                         else HorizontalDivider(color = colors.outlineVariant)
@@ -131,10 +140,10 @@ private enum class Popup { Library, Save, Codes }
         }
     }
     when (popup) {
-        Popup.Save -> NameDialog("儲存預設", "", { popup = null }) { label ->
+        Popup.Save -> NameDialog(stringResource(R.string.action_save_preset), "", { popup = null }) { label ->
             library.preset(label, session.rules)
             popup = null
-            vm.notify(UiText.Dynamic("已儲存預設「$label」"))
+            vm.notify(UiText.Resource(R.string.msg_preset_saved, label))
         }
         Popup.Library -> RenamePresets(library, { popup = null }) {
             session.rules = it
@@ -156,6 +165,8 @@ private enum class Popup { Library, Save, Codes }
     }
     val error = row?.error
     val changed = row?.changed == true
+    val moveUpLabel = stringResource(R.string.a11y_move_up)
+    val moveDownLabel = stringResource(R.string.a11y_move_down)
     Row(
         Modifier.fillMaxWidth().zIndex(if (dragging) 1f else 0f)
             .graphicsLayer { translationY = offset }
@@ -179,11 +190,11 @@ private enum class Popup { Library, Save, Codes }
             }
             if (error != null) Text(error.toUiText().asString(), color = colors.error, fontSize = 13.sp)
         }
-        Icon(Icons.Rounded.DragHandle, "調整 ${item.name} 的順序",
+        Icon(Icons.Rounded.DragHandle, stringResource(R.string.cd_reorder_item, item.name),
             Modifier.size(48.dp).semantics {
                 customActions = listOf(
-                    CustomAccessibilityAction("上移") { shift(-1) },
-                    CustomAccessibilityAction("下移") { shift(1) }
+                    CustomAccessibilityAction(moveUpLabel) { shift(-1) },
+                    CustomAccessibilityAction(moveDownLabel) { shift(1) }
                 )
             }.pointerInput(item.at) {
                 val distance = 72.dp.toPx()
@@ -204,21 +215,23 @@ private enum class Popup { Library, Save, Codes }
 }
 
 @Composable private fun RenamePresets(library: RenameLibrary, close: () -> Unit, choose: (RenameRules) -> Unit) {
-    AlertDialog(onDismissRequest = close, title = { Text("預設與歷程") }, confirmButton = {
-        TextButton(close) { Text("關閉") }
+    AlertDialog(onDismissRequest = close, title = { Text(stringResource(R.string.rename_presets_title)) }, confirmButton = {
+        TextButton(close) { Text(stringResource(R.string.action_close)) }
     }, text = {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            if (library.presets.isEmpty()) Text("按「儲存預設」保留常用規則。")
+            if (library.presets.isEmpty()) Text(stringResource(R.string.rename_presets_empty))
             library.presets.forEach { (label, rule) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(label, Modifier.weight(1f).clickable { choose(rule) }.padding(vertical = 14.dp),
                         fontWeight = FontWeight.Medium)
-                    IconAction(Icons.Rounded.DeleteOutline, "刪除預設 $label") { library.preset(label, null) }
+                    IconAction(Icons.Rounded.DeleteOutline, stringResource(R.string.cd_delete_preset, label)) {
+                        library.preset(label, null)
+                    }
                 }
             }
             Spacer(Modifier.height(18.dp))
-            Text("最近使用", fontWeight = FontWeight.Bold, color = colors.primary)
-            if (library.history.isEmpty()) Text("尚無改名紀錄", Modifier.padding(top = 12.dp))
+            Text(stringResource(R.string.rename_recent_title), fontWeight = FontWeight.Bold, color = colors.primary)
+            if (library.history.isEmpty()) Text(stringResource(R.string.rename_history_empty), Modifier.padding(top = 12.dp))
             library.history.forEach { rule ->
                 val search = if (rule.find.isEmpty()) "" else "\n${rule.find} → ${rule.replacement}"
                 Text("${rule.name}.${rule.extension}$search",

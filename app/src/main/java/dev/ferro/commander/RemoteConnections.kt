@@ -11,12 +11,12 @@ import org.json.JSONObject
 
 class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val protocol: Protocol) {
     var useKey by mutableStateOf(saved?.privateKeyLogin == true)
-    var importError by mutableStateOf<String?>(null)
+    var importError by mutableStateOf<UiText?>(null)
     var challenge by mutableStateOf<RemoteProfile?>(null)
         private set
     var busy by mutableStateOf(false)
         private set
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiText?>(null)
         private set
     private var job: Job? = null
 
@@ -106,7 +106,7 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
             } catch (e: HostKeyRequired) {
                 challenge = attempted?.copy(hostKey = e.fingerprint)
             } catch (e: Exception) {
-                error = describe(e)
+                error = describeUiText(e)
             } finally {
                 input.close()
                 pending?.let {
