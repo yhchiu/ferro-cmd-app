@@ -76,6 +76,7 @@ Detailed user guides, developer references, and architecture notes are organized
 | Storage Scopes, Permissions & Limitations | [docs/storage-and-permissions.md](docs/storage-and-permissions.md) | [docs/zh-TW/storage-and-permissions.md](docs/zh-TW/storage-and-permissions.md) |
 | Building from Source | [docs/building.md](docs/building.md) | [docs/zh-TW/building.md](docs/zh-TW/building.md) |
 | Testing & Integration Fixtures | [docs/testing.md](docs/testing.md) | [docs/zh-TW/testing.md](docs/zh-TW/testing.md) |
+| Release Process & GitHub Actions | [docs/releasing.md](docs/releasing.md) | [docs/zh-TW/releasing.md](docs/zh-TW/releasing.md) |
 
 - **Architecture Decision Records (ADRs):** [0001 Storage](docs/adr/0001-storage.md) · [0002 Archive VFS](docs/adr/0002-archive-vfs.md) · [0003 i18n & Errors](docs/adr/0003-i18n-and-errors.md) · [0004 Theme System](docs/adr/0004-theme-system.md)
 - **Roadmap / Streaming TODO:** [TODO.md](TODO.md)

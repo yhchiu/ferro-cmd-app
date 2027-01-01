@@ -52,7 +52,7 @@ The `preview` build applies the same R8 minification and resource shrinking as `
 ./gradlew assembleRelease
 ```
 
-Sign the resulting release artifact with your own release keystore before distribution.
+Provide signing credentials via environment variables (`RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`) to generate a signed APK, or use the automated GitHub Actions workflow. See [Release Process & GitHub Actions](releasing.md) for full details.
 
 ## Build Performance & Memory Notes
 

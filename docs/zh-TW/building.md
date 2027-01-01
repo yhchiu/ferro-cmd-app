@@ -52,7 +52,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ./gradlew assembleRelease
 ```
 
-發行前請以您自己的發行金鑰進行簽署。
+透過環境變數（`RELEASE_STORE_FILE`、`RELEASE_STORE_PASSWORD`、`RELEASE_KEY_ALIAS`、`RELEASE_KEY_PASSWORD`）即可直接產出已簽章 APK，或透過 GitHub Actions 自動發布；詳細設定見 [發布流程與 GitHub Actions](releasing.md)。
 
 ## 記憶體與建置效能建議
 

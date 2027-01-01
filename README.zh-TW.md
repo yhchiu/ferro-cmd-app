@@ -76,6 +76,7 @@
 | 儲存範圍、權限與限制 | [docs/zh-TW/storage-and-permissions.md](docs/zh-TW/storage-and-permissions.md) | [docs/storage-and-permissions.md](docs/storage-and-permissions.md) |
 | 自行建置指南 | [docs/zh-TW/building.md](docs/zh-TW/building.md) | [docs/building.md](docs/building.md) |
 | 測試與整合驗證指南 | [docs/zh-TW/testing.md](docs/zh-TW/testing.md) | [docs/testing.md](docs/testing.md) |
+| 發布流程與 GitHub Actions | [docs/zh-TW/releasing.md](docs/zh-TW/releasing.md) | [docs/releasing.md](docs/releasing.md) |
 
 - **架構決策紀錄（ADR）：** [0001 儲存介面](docs/adr/0001-storage.md) · [0002 壓縮檔與按需讀取](docs/adr/0002-archive-vfs.md) · [0003 多國語系與錯誤代碼](docs/adr/0003-i18n-and-errors.md) · [0004 主題系統](docs/adr/0004-theme-system.md)
 - **後續計畫與串流待辦：** [TODO.md](TODO.md)
