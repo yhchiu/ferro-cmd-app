@@ -1,178 +1,89 @@
+English | [繁體中文](README.zh-TW.md)
+
 # Ferro Commander
 
-以 Kotlin 和 Jetpack Compose 開發的雙窗格 Android 檔案管理員，支援繁體中文、簡體中文與英文，以及可自訂的 Material 3 主題系統。支援 Android 11（API 30）以上版本，目標平台為 Android 16（API 36）。
+A dual-pane Android file manager built with Kotlin and Jetpack Compose, supporting local storage, on-demand ZIP browsing, Samba/SFTP/FTP/NFSv3 network shares, batch rename, multi-language UI, and a customizable Material 3 theme system.
 
-## 操作
+Requires **Android 11 (API 30)** or later (targets Android 16 / API 36).
 
-- 點選 A 或 B 切換工作位置，也可在檔案區向左滑到 B，向右滑回 A。手機上的頁面會跟隨手勢滑動，寬度達 680 dp 時，兩個窗格並排顯示。清單到頂時下拉可重新整理該窗格。點目前窗格的標頭或底部「位置」可切換儲存空間。
-- 點資料夾進入，點路徑返回任一層。星號可將目前目錄加入書籤，兩個窗格各自保留本次瀏覽歷程。
-- 長按項目或在清單中點圖示即可多選。點工具列「全選」切換全部選取，長按或點旁邊的「進階選取」可指定條件。輸入純文字時比對名稱中包含的文字，使用 `*` 時比對完整樣式，例如 `*.txt`、`IMG*2026*`。比對不分大小寫，可限定檔案、資料夾或兩者。選取、移除選取及反向選取只影響符合條件的項目，歷程保留最近 20 個條件。
-- 選「複製」或「移動」會切換到另一窗格，按「×」取消可回到來源窗格。確認目的資料夾後再按「貼到這裡」。
-- 同名資料夾會合併內容。同名檔案會顯示兩邊的修改時間與大小，可略過、全部略過、重新命名、覆寫、全部覆寫、覆寫較舊或取消。批次選擇只適用本次傳輸。「覆寫較舊」只取代修改時間明確早於來源的檔案。移動時略過的項目會留在來源，取消會保留已完成的項目。
-- 選取後點「更多」→「產生清單」，可選擇目的窗格及檔名，預設輸出至另一窗格的「清單.txt」。依畫面順序輸出 UTF-8 文字，每個選取項目一行。簡潔版列出名稱，詳細版列出儲存空間內的相對路徑、位元組數與本地修改時間，欄位以定位字元分隔。資料夾以 `/` 結尾，不展開子項目。
-- 按「＋」新增資料夾、建立空白檔案或從系統選擇器匯入。個別項目的選單提供重新命名、詳細資訊、分享、壓縮等操作。**刪除會永久移除檔案，沒有資源回收筒。**
-- 可切換清單與格狀檢視，依名稱、日期、大小或類型排序，點排序欄位旁的箭頭切換遞增或遞減。「更多選項」提供「設定」與常用窗格操作；可在設定頁面調整外觀主題、語言、隱藏檔案、檔名顯示行數（1 至 5 行，預設為 1 行）、下載警告門檻與分享快取。搜尋會包含子資料夾，可選擇同時比對常見文字檔的內容。無法讀取的子資料夾會略過。
-- 點選 UTF-8 文字檔可編輯、儲存或另存新檔，大小上限 1 MiB。儲存前會比對原文，偵測到變更就保留編輯內容並提示另存。
-- 可多選檔案和資料夾建立 ZIP。點 ZIP 檔直接瀏覽，或從檔案旁的「⋮」選擇「解壓縮」。
+## Screenshots
 
-## 設定、多國語系與主題
+<table>
+  <tr>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/browser-light.png" alt="Dual-pane file browser in Light Ferro Green theme" width="220" /><br />
+      <sub>Dual-pane browser (Light · Ferro Green)</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/browser-dark-zh-tw.png" alt="File browser in Dark Ocean Blue theme (Traditional Chinese)" width="220" /><br />
+      <sub>Dark mode · Ocean Blue (繁體中文)</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/settings-theme-light.png" alt="Settings with live theme preview" width="220" /><br />
+      <sub>Settings &amp; live theme preview</sub>
+    </td>
+    <td align="center" width="25%">
+      <img src="docs/screenshots/settings-oled-zh-tw.png" alt="OLED Pure Black Violet theme in Settings" width="220" /><br />
+      <sub>OLED Pure Black · Violet</sub>
+    </td>
+  </tr>
+</table>
 
-從右上角「更多選項」→「設定」可統一管理外觀、語言、瀏覽顯示、下載門檻、分享快取與檔案存取權限。
+<p align="center">
+  <img src="docs/screenshots/browser-dual-pane-wide.png" alt="Side-by-side dual-pane layout on wide screens (680dp+)" width="760" /><br />
+  <sub>Side-by-side dual-pane layout on tablets and landscape screens (680 dp+)</sub>
+</p>
 
-- **多國語系**　支援跟隨系統或獨立切換繁體中文、簡體中文與英文（預設回退語系為英文）。Android 13 以上亦與系統的「應用程式語言」設定同步。日期、時間與數字格式隨語系調整；批次重新命名的 `[d]`、`[t]` 代碼會依目前應用程式語系格式化。
-- **主題系統**　採用 Material 3 架構，外觀模式（跟隨系統、淺色、深色、OLED 純黑）與主題配色獨立設定。預設提供 Ferro 綠、海洋藍、石墨灰、紫羅蘭、琥珀橘，並於 Android 12 以上支援 Material You 動態配色。設定頁提供即時預覽並立即保存。架構設計見 [ADR 0003](docs/adr/0003-i18n-and-errors.md) 與 [ADR 0004](docs/adr/0004-theme-system.md)。
+## Features
 
-## 大檔與空間管理
+- **Dual-Pane Browsing:** Independent A / B panes with swipe gestures on phones and automatic side-by-side split view on screens 680 dp and wider, each with its own navigation history and bookmarks.
+- **Network Storage:** Native **Samba (SMB 2/3)**, **SFTP** (password & OpenSSH/PEM private key), **FTP**, and **NFSv3** clients with Android Keystore AES-GCM credential encryption, optional biometric/screen-lock protection, and on-demand read-only streaming.
+- **On-Demand ZIP Archives:** Browse ZIP and ZIP64 archives directly—even over network shares—without extracting first. Supports selective extraction, full extraction, ZIP creation, in-memory preview, and CRC integrity verification.
+- **Power File Tools:** Multi-select with wildcard filtering and selection history, smart conflict resolution, file list export, built-in UTF-8 text editor (up to 1 MiB), paged UTF-8/Hex viewer for multi-gigabyte files, and a full-featured **Batch Rename** tool with live preview, EXIF dates, regex replace, presets, and undo.
+- **Material 3 Theme System:** Independent appearance modes (**Follow system**, **Light**, **Dark**, **OLED pure black**) and color palettes (**Ferro Green**, **Ocean Blue**, **Graphite Gray**, **Violet**, **Amber Orange**, plus **Material You** dynamic colors on Android 12+) with live preview.
+- **Multi-Language UI:** Supports **English**, **Traditional Chinese**, and **Simplified Chinese** with follow-system or independent per-app switching and locale-aware date, time, and size formatting.
+- **Privacy First:** Works immediately in app-private space without granting *All files access*; optional permission unlocks shared internal storage and mounted volumes.
 
-- **分頁檢視**　點超過 1 MiB 且可定位的文字檔，或從檔案的「⋮」選「分頁檢視」。每頁讀取 16 KiB 的 UTF-8 文字或 1 KiB 的十六進位資料。可跳至檔首、檔尾、前後翻頁，或從目前頁往後找。文字搜尋區分大小寫，十六進位搜尋接受空格分隔的位元組。搜尋最多輸入 1,024 個字元，可按「停止」。找不到時可能讀到整個檔尾，遠端流量取決於掃描長度。分頁檢視不建立本機副本。Deflate 和未支援定位的 FTP 需要先複製或解壓。
-- **目錄和搜尋**　每個窗格一次最多保留 10,000 個項目或 1,048,576 個 UTF-16 路徑字元，包含待搜尋的資料夾。超限會提示清單不完整，可縮小範圍或停止讀取。檔名搜尋不掃內容，資料夾的文字搜尋略過大於 1 MiB 的檔案，ZIP 另有 16 MiB 內容預算。需要完整清單的複製、改名或刪除會在超限時停止。
-- **寫入與復原**　本機複製、匯入、覆寫和解壓會檢查已知容量。寫入中持續檢查並預留 16 MiB。覆寫需要完整新檔的空間，同磁碟移動可直接改名。未知長度、壓縮後大小或其他程式占用空間可能造成中途停止。遠端容量以伺服器回覆為準。強制結束後，先連回原位置，再從「更多選項」→「檢查中斷作業」逐一確認原件復原或清除輸出。若原名被占用、檔案已變更或連線已移除，請核對暫存檔後手動處理。
-- **圖片**　預覽和本機縮圖的來源上限 8 MiB，遠端格狀縮圖另限 256 KiB。最多同時解碼兩張，來源單邊上限 32,768 像素，JPEG、PNG 和 WebP 最多一億像素，其他格式最多 1,600 萬像素。每張取樣後點陣圖上限 12 MiB，旋轉可能短暫保留兩份。解碼器內部及畫面仍會使用額外記憶體。批次改名的 EXIF 日期與縮圖方向只讀取前 256 KiB 內可解析的中繼資料。
+## Installation
 
-## 瀏覽 ZIP 壓縮檔
+### Download from GitHub Releases (Recommended)
 
-在本機、Samba、NFS、SFTP 或支援定位讀取的 FTP 窗格點 ZIP 檔，進入標有「ZIP 唯讀」的資料夾。可逐層進入、排序、搜尋及多選。在根目錄按「上一層」或系統返回鍵會回到壓縮檔所在位置。
+1. Open the [**GitHub Releases**](https://github.com/yhchiu/ferro-cmd-app/releases) page.
+2. Download the latest signed `.apk` asset on your Android device (Android 11 / API 30 or newer).
+3. Tap the downloaded APK and allow installation from your browser or files app when prompted.
 
-- **選擇性解壓**　選取檔案或資料夾，按「複製」，在另一個可寫入的窗格按「貼到這裡」。只有選取的內容會寫入目的地，遇到同名項目會沿用原有的衝突選項。
-- **整包解壓**　在一般 ZIP 瀏覽畫面按「全部解壓」，指定壓縮檔旁的新資料夾名稱。在子目錄中執行也會解壓整個 ZIP。兩種解壓都會按解壓後的總量判斷是否先詢問，寫入本機前會檢查目的磁碟空間。
-- **建立及驗證**　預設拒絕建立解壓後超過 2 GiB 的 ZIP。若要交給外部工具處理，可明確勾選允許超限。此選項不會提高內建解壓或驗證上限。在 ZIP 檔案選單或瀏覽中的「更多選項」選「驗證 ZIP 完整性」，會逐一讀完該層的項目並檢查長度與 CRC。可中途取消，不產生解壓副本。只跳讀 Stored 項目時不檢查完整 CRC。
-- **預覽**　點 UTF-8 文字檔（最多 1 MiB）或圖片（最多 8 MiB）在記憶體預覽。圖片先檢查尺寸，再縮小取樣到長邊最多約 1,600 像素。過大的檔案可用其他 App 開啟。ZIP 內的文字內容搜尋每次最多讀取 16 MiB，檔名搜尋不讀檔案內容。
-- **按需讀取**　先讀取 ZIP 尾端及中央目錄，再依選擇讀取個別檔頭和內容。未壓縮的 Stored 項目可直接定位，Deflate 項目可循序解壓。內層 ZIP 若以 Stored 儲存，可繼續瀏覽，包含最外層在內最多三層。其餘內層 ZIP 請先複製到一般資料夾。
+> Want to compile from source instead? See [Building from Source](docs/building.md).
 
-目前支援單卷 ZIP 和 ZIP64、UTF-8 檔名、Stored 和 Deflate。索引上限 4 MiB，最多 10,000 個項目、64 層目錄，每次解壓合計最多 2 GiB。拒絕路徑穿越、符號連結、衝突路徑及異常膨脹的內容。完整讀取會核對長度與 CRC。加密 ZIP、分卷、7z、RAR、TAR 尚未支援。
+## Usage
 
-## 網路連線與憑證
+- **Switch Panes & Locations:** Tap **A** or **B** at the top—or swipe horizontally across the file list on phones—to switch between panes. Pull down to refresh. Tap the active pane header or **Locations** in the bottom bar to switch between local storage, mounted volumes, or network shares.
+- **Navigate & Bookmark:** Tap a folder to enter it and tap any breadcrumb segment to jump back. Tap the star icon to bookmark the current directory.
+- **Select & Transfer:** Long-press an item or tap its leading icon to enter multi-select mode. Tap **Select all** to toggle selection, or open **Advanced selection** to match substrings or `*` wildcards (for example, `*.txt`, `IMG*2027*`) restricted to files, folders, or both. Choose **Copy** or **Move** to switch to the opposite pane, navigate to your destination, and tap **Paste here** (tap `×` to cancel and return).
+- **Create, Edit & Compress:** Tap `+` to create a folder, create a blank file, or import via the system picker. Tap UTF-8 text files (up to 1 MiB) to edit in place or save as a new file. Multi-select items and open **More** to compress into a ZIP, generate a file list, or launch **Batch rename**. **Deleting items is permanent—there is no recycle bin.**
+- **Views, Search & Settings:** Switch between list and grid views, sort by name/date/size/type, and run recursive filename or text-content searches. Open **More options (⋮) → Settings** to customize appearance mode, color theme, app language, hidden files, filename display lines (1–5), download warning threshold, share cache, and storage permissions.
 
-- 新增 Samba、FTP、SFTP 連線時，「記住密碼」預設關閉。連線設定及書籤仍可保留。勾選的憑證只在登入並確認能瀏覽目錄後才會更新。
-- SFTP 可選「密碼」或「私鑰」。點「匯入私鑰」從系統檔案選擇器讀取 OpenSSH 或 PEM 檔案，大小上限 128 KiB。支援 RSA、ECDSA、Ed25519 與加密私鑰。需要解密時請輸入 Passphrase。私鑰驗證失敗會中止登入。
-- 「記住私鑰」和「記住 Passphrase」可分開選擇。重連時，提示「留空沿用」的欄位不用重填。取消勾選並成功重連即可停止保存該項。若遺失原始檔案，無法從 App 匯出私鑰，請另行安全備份。
-- Android Keystore 管理每筆連線的 AES-GCM 金鑰。可勾選「使用生物辨識或螢幕鎖定解鎖」，在保存及取用時進行強生物辨識或裝置憑證驗證。使用此選項前請先設定螢幕鎖定。若金鑰失效，從「位置」的「⋮」清除憑證後重新輸入。
-- 「清除已儲存的憑證」保留連線設定與目前的工作階段。要結束已登入的工作階段，另選「中斷連線」。移除連線會一起清除已儲存的憑證和相關書籤。
+## Documentation
 
-## Samba 網路共享
+Detailed user guides, developer references, and architecture notes are organized by topic under `docs/`:
 
-1. 選擇要瀏覽共享的窗格，點「位置」→「新增 Samba 連線」。
-2. 分別輸入主機名稱或 IP、連接埠（預設為 `445`）及共享名稱。例如要開啟 `smb://nas.example/Documents/Reports`，主機填 `nas.example`，共享名稱填 `Documents`，連線後再進入 `Reports`。
-3. 輸入使用者名稱、密碼和選填的網域。若伺服器允許訪客存取，可開啟「訪客登入」。可為連線取名，然後點「連線」。
-4. 在另一個窗格開啟手機目錄或其他共享，即可雙向複製、移動及處理同名衝突。搜尋、編輯文字、壓縮、批次重新命名及刪除等操作受伺服器權限限制。刪除會直接作用於共享。
-
-兩個窗格可共用連線。成功登入後會在 App 私有設定中保留主機、連接埠、共享名稱、連線名稱和登入身分，預設不儲存密碼。在「位置」點連線旁的「⋮」可編輯登入資料、中斷或移除連線。中斷後仍可從書籤重新登入，移除連線會一併移除相關書籤。連線中斷時請先檢查已完成的項目，再決定是否重試傳輸。
-
-使用 [SMBJ](https://github.com/hierynomus/smbj) 支援 SMB 2 和 SMB 3，帳密登入要求 SMB 簽章，失敗時不會自動改用訪客。訪客模式在 SMB 2 使用匿名登入，在 SMB 3 使用 Guest。簽章不保證傳輸內容加密，請使用信任的網路或 VPN。需手動指定共享，未提供區網掃描、SMB 1、DFS 轉介或 Kerberos 登入。使用 Samba 不需要手機的「管理所有檔案」權限。
-
-## SFTP、FTP 與 NFS
-
-點「位置」選擇要新增的連線。主機填入主機名稱或 IP，連接埠與路徑分開輸入。請使用絕對路徑，例如 `/data`。登入後可以在兩個窗格之間傳輸檔案，也可加入書籤。未勾選記住的憑證在中斷後需要重新提供。
-
-| 協定 | 預設 TCP 埠 | 設定與限制 |
+| Topic | English | 繁體中文 |
 | --- | --- | --- |
-| SFTP | 22 | 使用 SSH 密碼或私鑰登入，起始路徑預設為 `/`。首次連線請透過可信管道向管理員核對 SHA-256 主機金鑰指紋，相符才按「信任並連線」。 |
-| FTP | 21 | 使用被動模式、二進位傳輸和 UTF-8 檔名。支援帳密或匿名登入。伺服器的被動資料埠必須可連線。 |
-| NFSv3 | 2049 | 填寫伺服器匯出路徑、UID 和 GID（預設皆為 1000）。掛載埠留空時經 TCP 111 查詢 mountd，也可手動指定。 |
+| Network Storage, Credentials & Streaming | [docs/network-storage.md](docs/network-storage.md) | [docs/zh-TW/network-storage.md](docs/zh-TW/network-storage.md) |
+| ZIP Archives | [docs/zip-archives.md](docs/zip-archives.md) | [docs/zh-TW/zip-archives.md](docs/zh-TW/zip-archives.md) |
+| Large Files, Paged Viewer & Space Management | [docs/large-files.md](docs/large-files.md) | [docs/zh-TW/large-files.md](docs/zh-TW/large-files.md) |
+| Batch Rename | [docs/batch-rename.md](docs/batch-rename.md) | [docs/zh-TW/batch-rename.md](docs/zh-TW/batch-rename.md) |
+| Themes & Localization | [docs/themes-and-localization.md](docs/themes-and-localization.md) | [docs/zh-TW/themes-and-localization.md](docs/zh-TW/themes-and-localization.md) |
+| Storage Scopes, Permissions & Limitations | [docs/storage-and-permissions.md](docs/storage-and-permissions.md) | [docs/zh-TW/storage-and-permissions.md](docs/zh-TW/storage-and-permissions.md) |
+| Building from Source | [docs/building.md](docs/building.md) | [docs/zh-TW/building.md](docs/zh-TW/building.md) |
+| Testing & Integration Fixtures | [docs/testing.md](docs/testing.md) | [docs/zh-TW/testing.md](docs/zh-TW/testing.md) |
 
-**FTP 和 NFSv3 均未加密**，FTP 會明文傳送密碼。只在可信任的網路或 VPN 使用。NFS 以 AUTH_SYS 傳送數字身分，伺服器須允許手機從非特權來源埠連入。手機不需 root。
+- **Architecture Decision Records (ADRs):** [0001 Storage](docs/adr/0001-storage.md) · [0002 Archive VFS](docs/adr/0002-archive-vfs.md) · [0003 i18n & Errors](docs/adr/0003-i18n-and-errors.md) · [0004 Theme System](docs/adr/0004-theme-system.md)
+- **Roadmap / Streaming TODO:** [TODO.md](TODO.md)
 
-- SFTP 使用 [SSHJ](https://github.com/hierynomus/sshj)。同一主機和埠會沿用已儲存的指紋。指紋不符會中止連線，請先核實主機換鑰，再移除該端點的舊設定並重新建立。支援 ECDSA、RSA SHA-2、Ed25519 主機金鑰與 ECDH SHA-2 金鑰交換。私鑰讀取搭配 Bouncy Castle。
-- FTP 使用 [Apache Commons Net](https://commons.apache.org/proper/commons-net/)。伺服器宣告 `REST STREAM` 才提供定位讀取，否則請先複製 ZIP 到本機。FTP 每次跳讀須另開資料傳輸，實際流量可能包含額外資料。上傳會另開連線，寫完暫存檔才更名，伺服器需允許同一帳號多條連線及重新命名。尚未支援 FTPS。
-- NFS 支援 [NFSv3](https://www.rfc-editor.org/rfc/rfc1813) 的 TCP 匯出，未支援 NFSv4、UDP 或 Kerberos。NFS 與支援 OpenSSH POSIX 更名的 SFTP 伺服器可覆寫檔案。在 FTP 或無此擴充的 SFTP 請另存新檔。
-- 避免在不同連線間將資料夾複製到自己或子目錄，尤其是同一儲存空間同時透過多個協定匯出時。重新命名時避免其他用戶端同時寫入相同名稱。中斷或斷線後請檢查目的地及未完成的暫存檔。
+## License
 
-## 開啟遠端檔案
+Copyright (C) Yu-Hsiung Chiu
 
-以其他 App 開啟可定位的遠端檔案或 ZIP 內的 Stored 項目時，預設透過唯讀串流按位置讀取。影音和超過警告門檻的項目會提供「串流開啟」、「下載後開啟」、「取消」。讀取時請保持連線。若接收端無法使用串流，可從檔案旁的「⋮」改選「下載後開啟」。Deflate 項目只會解壓所選檔案至私人快取。
+Ferro Commander is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License** as published by the Free Software Foundation, either **version 3** of the License, or (at your option) any later version.
 
-「設定」→「下載警告門檻」可設定整數 MB，預設超過 **100 MB** 時詢問，設為 0 代表一律詢問。多檔分享以總大小判斷。此處沿用檔案清單的容量換算，1 MB 為 1,048,576 位元組。點「下載後開啟」或「下載後分享」會再次確認快取所在磁碟的可用空間。空間不足時會停用下載，釋放空間後可點「重新檢查」。可定位串流不需預留完整檔案的容量。
-
-遠端與壓縮檔內容的下載副本存放在私人快取的 `exports` 資料夾，累計上限 2 GiB。本機檔案直接授予唯讀存取。取消或交付失敗會嘗試移除本次副本。啟動 App 或準備下一次下載時會清理未完成及超過一天的分享快取，系統也可能提早回收。請等接收端使用完畢再從設定頁面手動清除。串流中斷或授權撤銷後的讀取會傳回錯誤並顯示提示。後續計畫見[串流開啟待辦事項](TODO.md)。
-
-## 批次重新命名
-
-先選取檔案或資料夾，再點「更多」→「批次重新命名」。進入選取模式後，長按檔名、圖示或格狀項目也會開啟整組選取項目的「更多」選單。點一下仍可增減選取。
-
-「名稱」頁預設使用 `[N]` 和 `[E]` 保留原檔名與副檔名。點代碼按鈕即可插入游標所在位置。常用寫法如下，操作參考 [Total Commander Android 官方說明](https://www.ghisler.com/android/help.htm)。
-
-| 檔名規則 | 用途 |
-| --- | --- |
-| `旅行_[C:3]` | 依預覽順序產生旅行_001、旅行_002 等名稱 |
-| `[YMD]_[hms]_[N]` | 在原名加上修改日期和 24 小時制時間 |
-| `[T4][Y]-[M]/[N]` | 依 EXIF 拍攝年月建立子資料夾，沒有可讀日期時提示錯誤 |
-| `[P]_[N1-3]_[N-2-]` | 結合上層資料夾、原名前三字和最後兩字 |
-| `[U][N][n]` | 檔名大寫，副檔名保留原本大小寫 |
-| `[C+1/10]/[N]` | 每十個項目放進同一個編號子資料夾 |
-
-「編號」頁可調整起始值、增量、位數和每組數量，並以預覽列右側的把手拖曳排序。歷程保留最近 20 組成功執行的規則。「儲存預設」可以命名常用規則，右上角的「預設與歷程」可載入或刪除預設。
-
-「搜尋取代」在套用名稱規則後執行。一般模式支援 `*`、`?`，可用 `|` 分隔多組條件。正規表示式模式可搭配 `$1`、`$2` 等擷取群組。另可選擇區分大小寫、僅取代第一個、包含副檔名或取代整個名稱。
-
-按「開始重新命名」前只會預覽。工具會阻擋重複目的地、外部同名項目、無效路徑與已變更的來源，允許選取項目之間互換名稱。操作只限同一儲存來源，不能使用絕對路徑、`..`，或同時選取資料夾及其內容。
-
-可從瀏覽器的「更多選項」或改名工具復原上一次成功的批次改名。若原名被占用或偵測到檔案變更，會停止復原。檔案比對使用大小、類型與修改時間。改名過程若取消或遇到錯誤會嘗試回復，強制終止程序或卸載儲存裝置可能留下以 `.ferro-` 開頭的暫存檔。
-
-## 儲存範圍與限制
-
-不授權也能操作私人空間或匯入檔案。**清除應用程式資料或解除安裝時，私人空間會一併刪除。** 務必先將要保留的檔案移到共用儲存空間。
-
-透過「允許檔案存取」前往 Android 設定，授權後可管理共用儲存空間與系統掛載的可用儲存卷。Android 仍會限制其他 App 的私人資料。上架 Google Play 前須處理[所有檔案存取權的申報與審查](https://developer.android.com/training/data-storage/manage-all-files)。開啟與分享檔案只提供個別唯讀 URI。
-
-長時間傳輸期間請保持 App 開啟。傳輸可取消，完成的項目不會回復，程序終止後不會自動續傳。擴充方式見[儲存介面決策](docs/adr/0001-storage.md)。
-
-## 建置與驗證
-
-使用 JDK 17、Android SDK Platform 36、Build Tools 35.0.0，並設定 `ANDROID_HOME` 或由 Android Studio 開啟專案。Gradle Wrapper 會下載指定版本的 Gradle。
-
-```sh
-./gradlew assembleDebug
-./gradlew testDebugUnitTest lintDebug
-./gradlew connectedDebugAndroidTest
-./gradlew assemblePreview testPreviewUnitTest lintPreview
-```
-
-開發測試 APK 位於 `app/build/outputs/apk/debug/app-debug.apk`。使用 `adb install -r app/build/outputs/apk/debug/app-debug.apk` 安裝到測試裝置。裝置測試請使用乾淨的手機尺寸模擬器，保持預設未授予所有檔案存取權的狀態，以便驗證私人空間的操作。
-
-預覽版位於 `app/build/outputs/apk/preview/app-preview.apk`，套用與正式版相同的 R8 最佳化和資源縮減，使用建置環境的除錯簽章，適合側載測試。不同環境的除錯金鑰可能不同，若需移除舊版請先匯出私人空間內的資料。正式發行時請另行建置 `assembleRelease` 並使用自己的發行金鑰簽署。
-
-單元測試涵蓋跨來源傳輸、衝突決策、取消、搜尋、進階選取、清單格式、ZIP 邊界與文字儲存。Compose 裝置測試涵蓋手勢、排序、選取歷程、清單匯出、跨窗格貼上、同名衝突、刪除確認、文字編輯和 ZIP 往返。
-
-### 選用的 Samba 整合測試
-
-一般裝置測試會驗證連線表單及本機 ZIP 操作，並略過需要伺服器的案例。完整測試請用隔離的測試共享與乾淨模擬器，測試會建立和刪除檔案。
-
-- 建立可寫的訪客共享 `Public` 和僅允許測試帳號 `tester` 的可寫共享 `Files`，每次產生新的測試密碼。用 `adb reverse` 將模擬器的本機埠轉至僅供測試的伺服器。
-- 安裝 Debug APK 和 AndroidTest APK。用 `adb reverse` 將裝置的 TCP 2625 轉送到隔離主機的測試資料服務。每次請求先送出一個位元組表示長度，再送出 1 至 128 個可列印的非空白 ASCII 密碼位元組。密碼僅在記憶體產生，請勿放入檔案、命令列、日誌或測試參數。
-- 使用 AndroidJUnitRunner 執行 `SmbIntegrationTest` 和 `SmbBrowserTest`，以 `-e smbPort` 指定模擬器上轉送的埠。測試涵蓋帳密和訪客登入、串流傳輸、取消、同名保護、唯讀分享、書籤重連及移除連線。
-- 預覽版啟用 R8，另以實際共享驗證登入、列目錄和讀取文字檔，確認執行時透過反射載入的事件處理器可用。
-
-### 選用的 NFS、FTP 與 SFTP 整合測試
-
-使用隔離環境，將下節的 `Library.zip` 放在測試帳號可寫入的 `/srv/storage`。FTP 根目錄指向該目錄，同時提供唯讀匿名登入。OpenSSH 啟用 SFTP 密碼登入，NFSv3 匯出該目錄供 UID/GID 1000 使用。透過 `adb reverse` 將模擬器的 2121、2222、1111 和 2049 分別轉送至 FTP、SSH、rpcbind 及共用埠的 mountd/NFS。FTP 被動資料埠也要逐一轉送。
-
-依上節方法透過 TCP 2625 取得一次性測試帳號 `tester` 的密碼。以 AndroidJUnitRunner 搭配 `-e networkFixture true` **分別執行** `NetworkIntegrationTest#ftp`、`NetworkIntegrationTest#sftp`、`NetworkIntegrationTest#nfs` 和 `NetworkBrowserTest#browseNetworkLocationsAndConfirmFirstSftpConnection`。同時提供 Samba（1446）、FTP、SFTP 時，加上 `-e rememberedPasswords true` 執行 `NetworkBrowserTest#rememberAndForgetPasswordsOnAllThreeProtocols`，驗證重新登入及取消記住。自動確認主機金鑰的測試只適用隔離測試伺服器。
-
-上述三種協定都會透過 Android 檔案描述元測試跳讀與撤銷授權。另可準備未啟用 REST、MLST、MLSD 的匿名 FTP 服務，根目錄放置 `Library.zip` 及內容為 `Ferro Commander`（無換行）的 `Example.txt`。以 `-e basicFtpPort` 指定轉送埠執行 `NetworkIntegrationTest#ftpWithoutRestartOrMachineListings`，確認傳統 LIST 與循序下載可用，並且不會嘗試整包讀取 ZIP。
-
-### 選用的 OpenSSH 私鑰測試
-
-在隔離的 Linux 測試虛擬機準備 OpenSSH、OpenSSL、Python cryptography 與乾淨模擬器，安裝 Debug 和 AndroidTest APK。由於夾具會執行 sshd 與 chroot，需要 root、自根目錄起由 root 擁有且不可由其他使用者寫入的工作目錄，以及既有的 `nobody` 帳號和 `/run/sshd`。僅在專用環境使用，測試期間本機程序也能向資料服務取得一次性測試私鑰。
-
-```sh
-for port in 2622 2623 2624; do adb reverse tcp:$port tcp:$port; done
-python3 tools/ssh_key_fixture.py adb shell am instrument -w -e sshKeyFixture true \
-  -e class dev.ferro.commander.SftpKeyTest,dev.ferro.commander.SavedLoginTest \
-  dev.ferro.commander.test/androidx.test.runner.AndroidJUnitRunner
-```
-
-兩個不同主機金鑰的伺服器僅允許唯讀 SFTP，測試以記憶體傳送私鑰。另可讓同一夾具連續執行三次 `SavedLoginTest`，依序傳入 `-e lockPhase create`、`-e lockPhase cancel`、`-e lockPhase restart`，每次結束後強制停止 App。測試裝置須有鎖屏，依序完成、取消、再完成系統驗證。實測紀錄見[裝置與網路驗證](docs/plans/20261231_connections/verification.md)。
-
-### 大型 ZIP 讀取量測
-
-在空目錄執行 [create_zip_fixture.py](tools/create_zip_fixture.py)，將產生的 `Library.zip` 放在測試用 `Public` 共享根目錄。此測試檔約需 512 MiB 磁碟空間，文字檔在前，大型 Stored 檔案在後。以下指令假設已將模擬器的 1446 埠轉送至測試 SMB 服務。
-
-```sh
-adb shell am instrument -w -e zipPort 1446 -e class dev.ferro.commander.RemoteZipTest dev.ferro.commander.test/androidx.test.runner.AndroidJUnitRunner
-```
-
-`RemoteZipTest` 會禁止整包循序讀取，分別統計列目錄與開啟 `Samples/Tiny.txt` 時 SMB 檔案讀取實際回傳的位元組數。Android 11 實測 ZIP 為 536,879,811 B，索引 325 B，讀取文字檔再取 101 B。測試另以迴路 TCP 轉送器統計同一連線，自登入到關閉，含 SMB 訊息共收到 3,984 B。協定與網路環境會影響通訊開銷。
-
-用同樣的 `zipPort` 參數分別執行 `ArchiveOpenTest` 與 `ArchiveBrowserTest`，可驗證大型 Stored 檔案非連續讀取、只暫存單一 Deflate 項目、預覽圖片、解壓取消及窗格操作。
-
-在支援稀疏檔和 64 位元 zlib 的 Linux 測試目錄執行 [create_big_zip.py](tools/create_big_zip.py)，會建立 20 GiB 的 ZIP64 測資 `Big.zip`，內含 5 GiB 的 Stored 記錄檔。請直接在測試共享中建立，複製到其他檔案系統可能展開稀疏檔。將它和 `Library.zip` 放在同一個測試共享，用相同的 `zipPort` 與 `largeZipPort` 執行 `ArchiveBrowserTest` 和 `LargeFileTest`。測試涵蓋跳到檔尾、回捲、切換十六進位、傳給測試 APK 的獨立接收程序、撤銷授權和關閉連線。
+See [LICENSE](LICENSE) for the full license text.
