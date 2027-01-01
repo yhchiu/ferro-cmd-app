@@ -3,6 +3,8 @@ package dev.ferro.commander
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ferro.commander.core.DEFAULT_WARNING_MB
+import dev.ferro.commander.core.ErrorCode
 import dev.ferro.commander.core.RemoteProfile
 import dev.ferro.commander.core.SmbStorage
 import java.io.File
@@ -22,28 +24,31 @@ class SmbBrowserTest {
     }
 
     private fun add() {
-        text("位置").performClick()
-        text("新增 Samba 連線").performClick()
+        text(ui.str(R.string.nav_locations)).performClick()
+        text(ui.str(R.string.network_add_connection, "Samba")).performClick()
     }
 
-    private fun warning() {
-        icon("更多選項").performClick()
-        text("下載警告門檻").performClick()
+    private fun openWarningDialog() {
+        icon(ui.str(R.string.cd_more_options)).performClick()
+        text(ui.str(R.string.menu_settings)).performClick()
+        ui.onNodeWithTag("settingsDownloadWarning").performScrollTo().performClick()
     }
 
     @Test fun warningSettingValidatesPersistsAndResets() {
         val input = ui.onNodeWithTag("warningMb")
-        warning()
+        openWarningDialog()
         input.performTextReplacement("-1")
-        text("儲存").assertIsNotEnabled()
+        text(ui.str(R.string.action_save)).assertIsNotEnabled()
         input.performTextReplacement("42")
-        text("儲存").performClick()
+        text(ui.str(R.string.action_save)).performClick()
+        icon(ui.str(R.string.cd_close_settings)).performClick()
         ui.activityRule.scenario.recreate()
-        warning()
+        openWarningDialog()
         input.assertTextContains("42")
-        text("恢復預設值（100 MB）").performClick()
+        text(ui.str(R.string.download_warning_reset, DEFAULT_WARNING_MB)).performClick()
         input.assertTextContains("100")
-        text("儲存").performClick()
+        text(ui.str(R.string.action_save)).performClick()
+        icon(ui.str(R.string.cd_close_settings)).performClick()
         assertEquals(100, ui.activity.getSharedPreferences("browser", 0).getInt("warningMb", -1))
     }
 
@@ -57,13 +62,13 @@ class SmbBrowserTest {
         field("Password").assertExists()
         field("Guest").performClick()
         field("Password").assertDoesNotExist()
-        text("連線").performClick()
-        waitFor("請輸入單一共享名稱，不含路徑")
+        text(ui.str(R.string.action_connect)).performClick()
+        waitFor(ui.errText(ErrorCode.REMOTE_SMB_SHARE_INVALID))
         field("Port").performTextReplacement("0")
-        text("連線").performClick()
-        waitFor("連接埠須介於 1 到 65535")
-        text("取消").performClick()
-        text("位置").assertExists()
+        text(ui.str(R.string.action_connect)).performClick()
+        waitFor(ui.errText(ErrorCode.REMOTE_PORT_INVALID))
+        text(ui.str(R.string.action_cancel)).performClick()
+        text(ui.str(R.string.nav_locations)).assertExists()
         assertEquals(before, RemoteProfiles(prefs).saved)
     }
 
@@ -76,7 +81,7 @@ class SmbBrowserTest {
         val label = "Test NAS"
         input.writeText("round trip")
         try {
-            text("重新整理").performClick()
+            text(ui.str(R.string.nav_refresh)).performClick()
             waitFor(input.name)
             text("B").performClick()
             add()
@@ -85,46 +90,48 @@ class SmbBrowserTest {
             field("Port").performTextReplacement(profile.port.toString())
             field("Guest").performClick()
             field("Name").performTextReplacement(label)
-            text("連線").performClick()
+            text(ui.str(R.string.action_connect)).performClick()
             // The name field already contains the label while authentication is in progress.
             waitFor("SMB  ·  localhost/Public")
             val saved = RemoteProfiles(prefs).saved.single { it.name == label }
             assertTrue(saved.guest && saved.sameShare(profile))
             assertFalse(prefs.getString("shares", "")!!.contains("password", true))
-            icon("加入書籤").performClick()
+            icon(ui.str(R.string.cd_add_bookmark)).performClick()
             text("A").performClick()
-            icon("選取 " + input.name).performClick()
-            text("複製").performClick()
-            text("貼到這裡").performClick()
+            icon(ui.str(R.string.cd_select_item, input.name)).performClick()
+            text(ui.str(R.string.action_copy)).performClick()
+            text(ui.str(R.string.paste_here)).performClick()
             waitFor(input.name)
             ui.activityRule.scenario.recreate()
             waitFor("SMB  ·  localhost/Public")
             waitFor(input.name)
-            warning()
+            openWarningDialog()
             ui.onNodeWithTag("warningMb").performTextReplacement("0")
-            text("儲存").performClick()
+            text(ui.str(R.string.action_save)).performClick()
+            icon(ui.str(R.string.cd_close_settings)).performClick()
             text(input.name).performClick()
-            waitFor("選擇開啟方式")
-            text("串流開啟").assertIsEnabled()
-            text("下載後開啟").assertIsEnabled()
-            text("取消").performClick()
-            warning()
-            text("恢復預設值（100 MB）").performClick()
-            text("儲存").performClick()
-            text("位置").performClick()
-            icon("管理連線 " + label).performClick()
-            text("中斷連線").performClick()
-            ui.onNodeWithText("未連線", substring = true).assertExists()
-            ui.onAllNodesWithText("私人空間").filter(hasAnyAncestor(isDialog())).onFirst().performClick()
-            text("書籤").performClick()
+            waitFor(ui.str(R.string.download_title_choose_open))
+            text(ui.str(R.string.action_stream_open)).assertIsEnabled()
+            text(ui.str(R.string.action_download_and_open)).assertIsEnabled()
+            text(ui.str(R.string.action_cancel)).performClick()
+            openWarningDialog()
+            text(ui.str(R.string.download_warning_reset, DEFAULT_WARNING_MB)).performClick()
+            text(ui.str(R.string.action_save)).performClick()
+            icon(ui.str(R.string.cd_close_settings)).performClick()
+            text(ui.str(R.string.nav_locations)).performClick()
+            icon(ui.str(R.string.cd_manage_connection, label)).performClick()
+            text(ui.str(R.string.network_disconnect)).performClick()
+            ui.onNodeWithText(ui.str(R.string.network_status_disconnected), substring = true).assertExists()
+            ui.onAllNodesWithText(ui.str(R.string.storage_private)).filter(hasAnyAncestor(isDialog())).onFirst().performClick()
+            text(ui.str(R.string.nav_bookmarks)).performClick()
             text(label).performClick()
-            text("連線").performClick()
+            text(ui.str(R.string.action_connect)).performClick()
             waitFor("SMB  ·  localhost/Public")
             waitFor(input.name)
-            text("位置").performClick()
-            icon("管理連線 " + label).performClick()
-            text("移除連線").performClick()
-            text("移除").performClick()
+            text(ui.str(R.string.nav_locations)).performClick()
+            icon(ui.str(R.string.cd_manage_connection, label)).performClick()
+            text(ui.str(R.string.network_remove_connection)).performClick()
+            text(ui.str(R.string.action_remove)).performClick()
             ui.waitUntil(5_000) { RemoteProfiles(prefs)[saved.id] == null }
         } finally {
             input.delete()

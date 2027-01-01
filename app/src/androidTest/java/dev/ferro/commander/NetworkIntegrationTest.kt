@@ -59,7 +59,7 @@ class NetworkIntegrationTest {
         assertTrue(challenge.fingerprint.startsWith("SHA256:"))
         val mismatch = profile.copy(hostKey = challenge.fingerprint.reversed())
         val failure = assertThrows(StorageError::class.java) { SftpStorage.connect(mismatch, password).close() }
-        assertTrue(failure.message!!.contains("不符"))
+        assertEquals(ErrorCode.SFTP_HOST_KEY_MISMATCH, failure.code)
         SftpStorage.connect(profile.copy(hostKey = challenge.fingerprint), password).use {
             assertTrue(it.supportsReplace)
             exercise(it)

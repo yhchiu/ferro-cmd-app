@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.exifinterface.media.ExifInterface
+import dev.ferro.commander.core.ErrorCode
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Rule
@@ -30,14 +31,14 @@ class BrowserTest {
                 setAttribute(ExifInterface.TAG_DATETIME_ORIGINAL, "2020:05:07 16:38:42")
                 saveAttributes()
             }
-            text("重新整理").performClick()
+            text(ui.str(R.string.nav_refresh)).performClick()
             waitFor(photo.name)
-            icon("選取 photo.jpg").performClick()
-            text("更多").performClick()
-            text("批次重新命名").performClick()
+            icon(ui.str(R.string.cd_select_item, photo.name)).performClick()
+            text(ui.str(R.string.action_more)).performClick()
+            text(ui.str(R.string.action_batch_rename)).performClick()
             ui.onNodeWithTag("nameMask").performTextReplacement("[T4][YMD]_[hms]_[N]")
             waitFor("20200507_163842_photo.jpg")
-            text("開始重新命名").assertIsEnabled()
+            text(ui.str(R.string.action_start_rename)).assertIsEnabled()
         } finally {
             photo.delete()
         }
@@ -50,29 +51,29 @@ class BrowserTest {
         assertFalse((originals + outputs).any { it.exists() })
         try {
             originals.forEach { it.writeText(it.name) }
-            text("重新整理").performClick()
+            text(ui.str(R.string.nav_refresh)).performClick()
             waitFor("first.txt")
-            icon("全選").performClick()
-            text("更多").performClick()
-            text("批次重新命名").performClick()
+            icon(ui.str(R.string.cd_select_all)).performClick()
+            text(ui.str(R.string.action_more)).performClick()
+            text(ui.str(R.string.action_batch_rename)).performClick()
             ui.onNodeWithTag("nameMask").performTextReplacement("same")
-            waitFor("有重複的目的名稱")
-            text("開始重新命名").assertIsNotEnabled()
+            waitFor(ui.errText(ErrorCode.RENAME_DUPLICATE_TARGET))
+            text(ui.str(R.string.action_start_rename)).assertIsNotEnabled()
             ui.onNodeWithTag("nameMask").performTextReplacement("img-[C:2]")
             waitFor("img-02.txt")
             assertTrue(originals.all { it.exists() })
-            text("儲存預設").performClick()
+            text(ui.str(R.string.action_save_preset)).performClick()
             ui.onNode(hasAnyAncestor(isDialog()) and hasSetTextAction()).performTextInput("photos")
-            text("確定").performClick()
-            icon("重設規則").performClick()
-            icon("預設與歷程").performClick()
+            text(ui.str(R.string.action_ok)).performClick()
+            icon(ui.str(R.string.cd_reset_rules)).performClick()
+            icon(ui.str(R.string.cd_presets_and_history)).performClick()
             text("photos").performClick()
             waitFor("img-02.txt")
-            text("開始重新命名").assertIsEnabled().performClick()
+            text(ui.str(R.string.action_start_rename)).assertIsEnabled().performClick()
             ui.waitUntil(10_000) { outputs.all { it.isFile } }
-            icon("更多選項").performClick()
-            text("復原批次重新命名").performClick()
-            text("復原").performClick()
+            icon(ui.str(R.string.cd_more_options)).performClick()
+            text(ui.str(R.string.menu_undo_batch_rename)).performClick()
+            text(ui.str(R.string.action_undo)).performClick()
             ui.waitUntil(10_000) { originals.all { it.isFile } }
             originals.forEach { assertEquals(it.name, it.readText()) }
             assertTrue(outputs.none { it.exists() })
@@ -87,24 +88,24 @@ class BrowserTest {
         assertFalse(originals.any { it.exists() })
         try {
             originals.forEach { it.writeText(it.name) }
-            text("重新整理").performClick()
+            text(ui.str(R.string.nav_refresh)).performClick()
             waitFor("p2.jpg")
-            icon("全選").performClick()
+            icon(ui.str(R.string.cd_select_all)).performClick()
             text("p1.jpg").performTouchInput { longClick() }
-            text("批次重新命名").performClick()
-            text("編號").performClick()
-            text("將編號加到檔名末尾").performClick()
+            text(ui.str(R.string.action_batch_rename)).performClick()
+            text(ui.str(R.string.rename_tab_counter)).performClick()
+            text(ui.str(R.string.action_append_counter)).performClick()
             waitFor("p1_1.jpg")
-            icon("調整 p1.jpg 的順序").performTouchInput {
+            icon(ui.str(R.string.cd_reorder_item, "p1.jpg")).performTouchInput {
                 swipe(center, center.copy(y = center.y + height * 1.65f))
             }
             waitFor("p1_2.jpg")
-            text("搜尋取代").performClick()
+            text(ui.str(R.string.rename_tab_replace)).performClick()
             ui.onNodeWithTag("find").performTextInput("p")
             ui.onNodeWithTag("replacement").performTextInput("photo")
             waitFor("photo2_1.jpg")
-            icon("關閉批次重新命名").performClick()
-            text("已選取 2 項").assertExists()
+            icon(ui.str(R.string.cd_close_batch_rename)).performClick()
+            text(ui.plural(R.plurals.selected_count, 2)).assertExists()
             assertTrue(originals.all { it.isFile })
         } finally {
             originals.forEach { it.delete() }
@@ -117,14 +118,14 @@ class BrowserTest {
         assertFalse(input.any { it.exists() })
         try {
             input.forEach { it.writeText("test") }
-            text("重新整理").performClick()
+            text(ui.str(R.string.nav_refresh)).performClick()
             waitFor("one.txt")
             text("one.txt").performTouchInput { longClick() }
-            text("已選取 1 項").assertExists()
+            text(ui.plural(R.plurals.selected_count, 1)).assertExists()
             text("two.txt").performClick()
-            icon("選取 one.txt").performTouchInput { longClick() }
-            text("複製到另一個窗格").assertExists()
-            ui.onAllNodesWithText("已選取 2 項").assertCountEquals(2)
+            icon(ui.str(R.string.cd_select_item, "one.txt")).performTouchInput { longClick() }
+            text(ui.str(R.string.action_copy_to_other_pane)).assertExists()
+            ui.onAllNodesWithText(ui.plural(R.plurals.selected_count, 2)).assertCountEquals(2)
         } finally {
             input.forEach { it.delete() }
         }
@@ -134,25 +135,25 @@ class BrowserTest {
         val root = File(ui.activity.filesDir, PRIVATE)
         val input = listOf(File(root, "b.txt"), File(root, "a.txt"))
         val folder = File(root, "lists")
-        val output = File(folder, "清單.txt")
+        val output = File(folder, ui.str(R.string.default_list_filename))
         assertFalse(folder.exists() || input.any { it.exists() })
         try {
             input.forEach { it.writeText("test") }
             folder.mkdir()
-            text("重新整理").performClick()
+            text(ui.str(R.string.nav_refresh)).performClick()
             text("B").performClick()
             waitFor(folder.name)
             text(folder.name).performClick()
             text("A").performClick()
-            input.forEach { icon("選取 ${it.name}").performClick() }
-            text("更多").performClick()
-            text("產生清單").performClick()
-            text("產生").performClick()
+            input.forEach { icon(ui.str(R.string.cd_select_item, it.name)).performClick() }
+            text(ui.str(R.string.action_more)).performClick()
+            text(ui.str(R.string.menu_export_list)).performClick()
+            text(ui.str(R.string.action_generate)).performClick()
             ui.waitUntil(10_000) { output.exists() && output.length() > 0 }
             assertEquals("a.txt\nb.txt\n", output.readText())
             text("B").performClick()
             waitFor(output.name)
-            icon("上一層").performClick()
+            icon(ui.str(R.string.cd_parent_folder)).performClick()
         } finally {
             input.forEach { it.delete() }
             output.delete()
@@ -171,30 +172,30 @@ class BrowserTest {
             input.writeText("incoming")
             folder.mkdir()
             old.writeText("old")
-            text("重新整理").performClick()
+            text(ui.str(R.string.nav_refresh)).performClick()
             waitFor(input.name)
-            icon("選取 conflict.txt").performClick()
-            text("複製").performClick()
+            icon(ui.str(R.string.cd_select_item, input.name)).performClick()
+            text(ui.str(R.string.action_copy)).performClick()
             text(folder.name).performClick()
             waitFor(input.name)
-            text("貼到這裡").performClick()
-            waitFor("檔案已存在")
-            ui.onNode(hasAnyAncestor(isDialog()) and hasText("8 B", substring = true)).assertExists()
-            ui.onNode(hasAnyAncestor(isDialog()) and hasText("3 B", substring = true)).assertExists()
-            text("重新命名").performClick()
-            text("確定").performClick()
+            text(ui.str(R.string.paste_here)).performClick()
+            waitFor(ui.str(R.string.conflict_title))
+            ui.onNode(hasAnyAncestor(isDialog()) and hasText(ui.str(R.string.size_bytes_exact, ui.num(8)), substring = true)).assertExists()
+            ui.onNode(hasAnyAncestor(isDialog()) and hasText(ui.str(R.string.size_bytes_exact, ui.num(3)), substring = true)).assertExists()
+            text(ui.str(R.string.action_rename)).performClick()
+            text(ui.str(R.string.action_ok)).performClick()
             waitFor(renamed.name)
             assertEquals("incoming", renamed.readText())
             assertEquals("old", old.readText())
             text("A").performClick()
-            icon("選取 conflict.txt").performClick()
-            text("移動").performClick()
-            text("貼到這裡").performClick()
-            waitFor("檔案已存在")
-            text("覆寫").performClick()
+            icon(ui.str(R.string.cd_select_item, input.name)).performClick()
+            text(ui.str(R.string.action_move)).performClick()
+            text(ui.str(R.string.paste_here)).performClick()
+            waitFor(ui.str(R.string.conflict_title))
+            text(ui.str(R.string.action_overwrite)).performClick()
             ui.waitUntil(10_000) { !input.exists() }
             assertEquals("incoming", old.readText())
-            icon("上一層").performClick()
+            icon(ui.str(R.string.cd_parent_folder)).performClick()
         } finally {
             input.delete()
             old.delete()
@@ -211,28 +212,28 @@ class BrowserTest {
         try {
             file.writeText("test")
             folder.mkdir()
-            text("重新整理").performClick()
+            text(ui.str(R.string.nav_refresh)).performClick()
             waitFor(file.name)
-            icon("全選").performTouchInput { longClick() }
+            icon(ui.str(R.string.cd_select_all)).performTouchInput { longClick() }
             ui.onNode(hasSetTextAction()).performTextInput("*.txt")
-            text("檔案").performClick()
-            text("符合 1 個項目").assertExists()
-            text("選取").performClick()
-            text("已選取 1 項").assertExists()
+            text(ui.str(R.string.selection_scope_files)).performClick()
+            text(ui.plural(R.plurals.matching_items_count, 1)).assertExists()
+            text(ui.str(R.string.action_select)).performClick()
+            text(ui.plural(R.plurals.selected_count, 1)).assertExists()
             ui.activityRule.scenario.recreate()
-            icon("進階選取").performClick()
-            icon("選取條件歷程").performClick()
+            icon(ui.str(R.string.cd_advanced_select)).performClick()
+            icon(ui.str(R.string.cd_selection_history)).performClick()
             text("*.txt").performClick()
-            text("符合 2 個項目").assertExists()
-            text("反向選取").performClick()
-            text("已選取 1 項").assertExists()
-            icon("進階選取").performClick()
+            text(ui.plural(R.plurals.matching_items_count, 2)).assertExists()
+            text(ui.str(R.string.action_invert_selection)).performClick()
+            text(ui.plural(R.plurals.selected_count, 1)).assertExists()
+            icon(ui.str(R.string.cd_advanced_select)).performClick()
             ui.onNode(hasSetTextAction()).performTextInput("*")
-            text("資料夾").performClick()
-            text("移除選取").performClick()
-            text("已選取 1 項").assertDoesNotExist()
-            icon("全選").performClick()
-            text("已選取 2 項").assertExists()
+            text(ui.str(R.string.selection_scope_folders)).performClick()
+            text(ui.str(R.string.action_remove_selection)).performClick()
+            text(ui.plural(R.plurals.selected_count, 1)).assertDoesNotExist()
+            icon(ui.str(R.string.cd_select_all)).performClick()
+            text(ui.plural(R.plurals.selected_count, 2)).assertExists()
         } finally {
             file.delete()
             folder.delete()
@@ -243,9 +244,11 @@ class BrowserTest {
         val files = List(3) { File(File(ui.activity.filesDir, PRIVATE), "wide-name-".repeat(13) + "$it.txt") }
         val file = files.first()
         fun choose(lines: Int) {
-            icon("更多選項").performClick()
-            text("檔名顯示行數").performClick()
-            text("$lines 行").performClick()
+            icon(ui.str(R.string.cd_more_options)).performClick()
+            text(ui.str(R.string.menu_settings)).performClick()
+            ui.onNodeWithTag("settingsNameLines").performScrollTo().performClick()
+            text(ui.plural(R.plurals.name_lines_option, lines)).performClick()
+            icon(ui.str(R.string.cd_close_settings)).performClick()
         }
         try {
             for (added in files) {
@@ -261,11 +264,11 @@ class BrowserTest {
             ui.activityRule.scenario.recreate()
             waitFor(file.name)
             assertTrue(ui.onNodeWithText(file.name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height > height * 2)
-            icon("格狀檢視").performClick()
+            icon(ui.str(R.string.cd_view_grid)).performClick()
             val tall = ui.onNodeWithText(file.name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height
             choose(1)
             assertTrue(ui.onNodeWithText(file.name, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.height < tall / 2)
-            icon("清單檢視").performClick()
+            icon(ui.str(R.string.cd_view_list)).performClick()
         } finally {
             files.forEach { it.delete() }
         }
@@ -283,19 +286,19 @@ class BrowserTest {
             beta.writeText("b")
             pane(0).performTouchInput { swipeDown() }
             waitFor("beta.txt")
-            icon("切換為遞減").performClick()
-            icon("切換為遞增").assertExists()
+            icon(ui.str(R.string.cd_sort_descending)).performClick()
+            icon(ui.str(R.string.cd_sort_ascending)).assertExists()
             ui.waitUntil(5000) {
                 text("beta.txt").fetchSemanticsNode().boundsInRoot.top <
                     text("alpha.txt").fetchSemanticsNode().boundsInRoot.top
             }
-            for (action in listOf("移動", "複製")) {
-                icon("選取 beta.txt").performClick()
+            for (action in listOf(ui.str(R.string.action_move), ui.str(R.string.action_copy))) {
+                icon(ui.str(R.string.cd_select_item, "beta.txt")).performClick()
                 text(action).performClick()
                 pane(1).assertExists()
-                icon("取消貼上").performClick()
+                icon(ui.str(R.string.cd_cancel_paste)).performClick()
                 pane(0).assertExists()
-                icon("切換為遞增").assertExists()
+                icon(ui.str(R.string.cd_sort_ascending)).assertExists()
             }
             assertEquals("b", beta.readText())
         } finally {
@@ -311,33 +314,33 @@ class BrowserTest {
         assertFalse(input.exists())
         assertFalse(output.exists())
         try {
-            icon("新增").performClick()
-            text("新增資料夾").performClick()
+            icon(ui.str(R.string.cd_add)).performClick()
+            text(ui.str(R.string.menu_new_folder)).performClick()
             ui.onNode(hasSetTextAction()).performTextInput("out")
-            text("確定").performClick()
+            text(ui.str(R.string.action_ok)).performClick()
             waitFor("out")
-            icon("新增").performClick()
-            text("新增檔案").performClick()
+            icon(ui.str(R.string.cd_add)).performClick()
+            text(ui.str(R.string.menu_new_file)).performClick()
             ui.onNode(hasSetTextAction()).performTextInput("note.txt")
-            text("確定").performClick()
+            text(ui.str(R.string.action_ok)).performClick()
             waitFor("note.txt")
-            icon("選取 note.txt").performClick()
-            text("複製").performClick()
+            icon(ui.str(R.string.cd_select_item, "note.txt")).performClick()
+            text(ui.str(R.string.action_copy)).performClick()
             waitFor("out")
             text("out").performClick()
-            icon("上一層").assertExists()
-            text("貼到這裡").performClick()
+            icon(ui.str(R.string.cd_parent_folder)).assertExists()
+            text(ui.str(R.string.paste_here)).performClick()
             waitFor("note.txt")
             assertTrue(File(output, "note.txt").isFile)
-            icon("選取 note.txt").performClick()
-            text("刪除").performClick()
-            text("取消").performClick()
+            icon(ui.str(R.string.cd_select_item, "note.txt")).performClick()
+            text(ui.str(R.string.action_delete)).performClick()
+            text(ui.str(R.string.action_cancel)).performClick()
             assertTrue(File(output, "note.txt").isFile)
-            text("刪除").performClick()
-            ui.onNode(hasText("永久刪除") and hasClickAction()).performClick()
+            text(ui.str(R.string.action_delete)).performClick()
+            ui.onNode(hasText(ui.str(R.string.action_delete_permanently)) and hasClickAction()).performClick()
             ui.waitUntil(5000) { !File(output, "note.txt").exists() }
             assertTrue(input.isFile)
-            icon("上一層").performClick()
+            icon(ui.str(R.string.cd_parent_folder)).performClick()
         } finally {
             input.delete()
             File(output, "note.txt").delete()
@@ -352,25 +355,25 @@ class BrowserTest {
         val output = File(root, "expanded")
         assertFalse(input.exists() || archive.exists() || output.exists())
         try {
-            icon("新增").performClick()
-            text("新增檔案").performClick()
+            icon(ui.str(R.string.cd_add)).performClick()
+            text(ui.str(R.string.menu_new_file)).performClick()
             ui.onNode(hasSetTextAction()).performTextInput("draft.txt")
-            text("確定").performClick()
+            text(ui.str(R.string.action_ok)).performClick()
             waitFor("draft.txt")
             text("draft.txt").performClick()
-            waitFor("儲存")
-            icon("文字內容").performTextInput("Ferro")
-            text("儲存").performClick()
+            waitFor(ui.str(R.string.action_save))
+            icon(ui.str(R.string.cd_text_content)).performTextInput("Ferro")
+            text(ui.str(R.string.action_save)).performClick()
             ui.waitUntil(10_000) { input.readText() == "Ferro" }
             waitFor("draft.txt")
-            icon("draft.txt 的操作").performClick()
-            text("壓縮成 ZIP").performClick()
-            text("確定").performClick()
+            icon(ui.str(R.string.cd_item_actions, "draft.txt")).performClick()
+            text(ui.str(R.string.menu_compress_zip)).performClick()
+            text(ui.str(R.string.action_ok)).performClick()
             waitFor("draft.txt.zip")
-            icon("draft.txt.zip 的操作").performClick()
-            text("解壓縮").performClick()
+            icon(ui.str(R.string.cd_item_actions, "draft.txt.zip")).performClick()
+            text(ui.str(R.string.action_extract)).performClick()
             ui.onNode(hasSetTextAction()).performTextReplacement("expanded")
-            text("確定").performClick()
+            text(ui.str(R.string.action_ok)).performClick()
             waitFor("expanded")
             assertEquals("Ferro", File(output, "draft.txt").readText())
         } finally {

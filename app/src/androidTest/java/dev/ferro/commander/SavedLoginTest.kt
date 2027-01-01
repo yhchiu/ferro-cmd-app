@@ -57,26 +57,26 @@ class SavedLoginTest {
 
         val saved = RemoteProfiles(prefs).saved.single { it.name == "Fixture" }
         assertTrue(model.bookmarks.any { it.source == saved.id })
-        text("書籤").performClick()
+        text(ui.str(R.string.nav_bookmarks)).performClick()
         text("Fixture").performClick()
-        text("記住私鑰").assertIsOn()
-        text("記住 Passphrase").assertIsOn()
+        text(ui.str(R.string.remember_private_key)).assertIsOn()
+        text(ui.str(R.string.remember_passphrase)).assertIsOn()
         if (phase == null) {
-            ui.runOnIdle { model.login!!.importError = "私鑰不可為空" }
+            ui.runOnIdle { model.login!!.importError = UiText.Resource(ErrorCode.SFTP_KEY_SIZE_INVALID.stringRes()) }
             ui.activityRule.scenario.recreate()
-            text("連線").assertIsNotEnabled()
-            text("改用原來的私鑰").performClick()
-            text("連線").assertIsEnabled()
+            text(ui.str(R.string.action_connect)).assertIsNotEnabled()
+            text(ui.str(R.string.sftp_key_use_previous)).performClick()
+            text(ui.str(R.string.action_connect)).assertIsEnabled()
             ui.onNodeWithTag("sftpPassphrase").performTextReplacement(java.util.UUID.randomUUID().toString())
-            text("連線").performClick()
+            text(ui.str(R.string.action_connect)).performClick()
             ui.waitUntil(15000) { model.login?.error != null }
-            assertTrue(model.login?.error?.contains("Passphrase") == true)
+            assertEquals(UiText.Resource(ErrorCode.SFTP_KEY_PARSE_FAILED.stringRes()), model.login?.error)
             ui.onNodeWithTag("sftpPassphrase").performTextClearance()
         }
-        text("連線").performClick()
+        text(ui.str(R.string.action_connect)).performClick()
         if (phase == "cancel") {
             ui.waitUntil(60_000) { model.login?.error != null }
-            assertTrue(model.login?.error?.contains("解鎖") == true)
+            assertEquals(UiText.Resource(ErrorCode.CREDENTIAL_NOT_UNLOCKED.stringRes()), model.login?.error)
             assertEquals(fields, store.options(saved.id))
             return@keyFixture
         }

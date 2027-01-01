@@ -6,7 +6,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -116,115 +115,108 @@ fun SettingsScreen(
             }
         },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             // Section 1: Appearance & Theme (extensible container for future custom colors / JSON import-export)
-            item(key = "section_appearance") {
-                SettingsSection(stringResource(R.string.settings_section_appearance)) {
-                    ThemePreviewCard()
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        stringResource(R.string.settings_appearance_mode),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    AppearanceModeGrid(
-                        selected = vm.theme.appearance,
-                        onSelect = vm::setAppearanceMode,
-                    )
-                    Spacer(Modifier.height(16.dp))
-                    Text(
-                        stringResource(R.string.settings_color_theme),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = colors.onSurface,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    PaletteGrid(
-                        selectedId = vm.theme.paletteId,
-                        isDark = ferroColors.isDark,
-                        onSelect = vm::setThemePalette,
-                    )
-                }
+            SettingsSection(stringResource(R.string.settings_section_appearance)) {
+                ThemePreviewCard()
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    stringResource(R.string.settings_appearance_mode),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                AppearanceModeGrid(
+                    selected = vm.theme.appearance,
+                    onSelect = vm::setAppearanceMode,
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    stringResource(R.string.settings_color_theme),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                PaletteGrid(
+                    selectedId = vm.theme.paletteId,
+                    isDark = ferroColors.isDark,
+                    onSelect = vm::setThemePalette,
+                )
             }
 
             // Section 2: Language
-            item(key = "section_language") {
-                SettingsSection(stringResource(R.string.settings_section_language)) {
-                    SettingsItemRow(
-                        icon = Icons.Rounded.Translate,
-                        title = stringResource(R.string.settings_app_language),
-                        subtitle = stringResource(currentLanguage.labelRes()),
-                        modifier = Modifier.testTag("settingsLanguage"),
-                        onClick = { showLanguageDialog = true },
-                    )
-                }
+            SettingsSection(stringResource(R.string.settings_section_language)) {
+                SettingsItemRow(
+                    icon = Icons.Rounded.Translate,
+                    title = stringResource(R.string.settings_app_language),
+                    subtitle = stringResource(currentLanguage.labelRes()),
+                    modifier = Modifier.testTag("settingsLanguage"),
+                    onClick = { showLanguageDialog = true },
+                )
             }
 
             // Section 3: Browsing & Display
-            item(key = "section_browsing") {
-                SettingsSection(stringResource(R.string.settings_section_browsing)) {
-                    val hidden = vm.pane.options.hidden
-                    SettingsSwitchRow(
-                        icon = Icons.Rounded.Visibility,
-                        title = stringResource(R.string.settings_show_hidden_title),
-                        subtitle = stringResource(R.string.settings_show_hidden_hint),
-                        checked = hidden,
-                        modifier = Modifier.testTag("settingsHiddenFiles"),
-                        onCheckedChange = { vm.update(vm.pane.options.copy(hidden = it)) },
-                    )
-                    HorizontalDivider(color = colors.outlineVariant, modifier = Modifier.padding(horizontal = 14.dp))
-                    SettingsItemRow(
-                        icon = Icons.Rounded.TextFields,
-                        title = stringResource(R.string.menu_name_lines),
-                        subtitle = pluralStringResource(R.plurals.name_lines_summary, vm.nameLines, vm.nameLines),
-                        modifier = Modifier.testTag("settingsNameLines"),
-                        onClick = { dialogs.show(Menu.NameLines) },
-                    )
-                }
+            SettingsSection(stringResource(R.string.settings_section_browsing)) {
+                val hidden = vm.pane.options.hidden
+                SettingsSwitchRow(
+                    icon = Icons.Rounded.Visibility,
+                    title = stringResource(R.string.settings_show_hidden_title),
+                    subtitle = stringResource(R.string.settings_show_hidden_hint),
+                    checked = hidden,
+                    modifier = Modifier.testTag("settingsHiddenFiles"),
+                    onCheckedChange = { vm.update(vm.pane.options.copy(hidden = it)) },
+                )
+                HorizontalDivider(color = colors.outlineVariant, modifier = Modifier.padding(horizontal = 14.dp))
+                SettingsItemRow(
+                    icon = Icons.Rounded.TextFields,
+                    title = stringResource(R.string.menu_name_lines),
+                    subtitle = pluralStringResource(R.plurals.name_lines_summary, vm.nameLines, vm.nameLines),
+                    modifier = Modifier.testTag("settingsNameLines"),
+                    onClick = { dialogs.show(Menu.NameLines) },
+                )
             }
 
             // Section 4: Transfers & Cache
-            item(key = "section_transfers") {
-                SettingsSection(stringResource(R.string.settings_section_transfers)) {
-                    SettingsItemRow(
-                        icon = Icons.Rounded.CloudDownload,
-                        title = stringResource(R.string.menu_download_warning),
-                        subtitle = if (vm.warningMb == 0) stringResource(R.string.download_warning_always)
-                        else stringResource(R.string.download_warning_over_mb, vm.warningMb),
-                        modifier = Modifier.testTag("settingsDownloadWarning"),
-                        onClick = { dialogs.show(Menu.DownloadWarning) },
-                    )
-                    HorizontalDivider(color = colors.outlineVariant, modifier = Modifier.padding(horizontal = 14.dp))
-                    val usageText = cacheUsage?.let { bytes(it) } ?: stringResource(R.string.share_cache_calculating)
-                    SettingsItemRow(
-                        icon = Icons.Rounded.CleaningServices,
-                        title = stringResource(R.string.settings_share_cache_title),
-                        subtitle = stringResource(R.string.settings_share_cache_summary, usageText),
-                        modifier = Modifier.testTag("settingsClearCache"),
-                        onClick = { showClearCacheConfirm = true },
-                    )
-                }
+            SettingsSection(stringResource(R.string.settings_section_transfers)) {
+                SettingsItemRow(
+                    icon = Icons.Rounded.CloudDownload,
+                    title = stringResource(R.string.menu_download_warning),
+                    subtitle = if (vm.warningMb == 0) stringResource(R.string.download_warning_always)
+                    else stringResource(R.string.download_warning_over_mb, vm.warningMb),
+                    modifier = Modifier.testTag("settingsDownloadWarning"),
+                    onClick = { dialogs.show(Menu.DownloadWarning) },
+                )
+                HorizontalDivider(color = colors.outlineVariant, modifier = Modifier.padding(horizontal = 14.dp))
+                val usageText = cacheUsage?.let { bytes(it) } ?: stringResource(R.string.share_cache_calculating)
+                SettingsItemRow(
+                    icon = Icons.Rounded.CleaningServices,
+                    title = stringResource(R.string.settings_share_cache_title),
+                    subtitle = stringResource(R.string.settings_share_cache_summary, usageText),
+                    modifier = Modifier.testTag("settingsClearCache"),
+                    onClick = { showClearCacheConfirm = true },
+                )
             }
 
             // Section 5: Storage & Permissions
-            item(key = "section_storage") {
-                SettingsSection(stringResource(R.string.settings_section_storage)) {
-                    SettingsItemRow(
-                        icon = Icons.Rounded.AdminPanelSettings,
-                        title = stringResource(R.string.action_manage_file_access),
-                        subtitle = stringResource(
-                            if (vm.hasAccess) R.string.settings_access_granted else R.string.settings_access_not_granted
-                        ),
-                        modifier = Modifier.testTag("settingsFileAccess"),
-                        onClick = { context.requestAccess() },
-                    )
-                }
+            SettingsSection(stringResource(R.string.settings_section_storage)) {
+                SettingsItemRow(
+                    icon = Icons.Rounded.AdminPanelSettings,
+                    title = stringResource(R.string.action_manage_file_access),
+                    subtitle = stringResource(
+                        if (vm.hasAccess) R.string.settings_access_granted else R.string.settings_access_not_granted
+                    ),
+                    modifier = Modifier.testTag("settingsFileAccess"),
+                    onClick = { context.requestAccess() },
+                )
             }
         }
     }
@@ -589,7 +581,7 @@ private fun PaletteGrid(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         orderedPresets.chunked(2).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { preset ->
                     val enabled = preset != ThemePreset.Dynamic || dynamicSupported
                     val active = selectedId == preset.id
@@ -603,6 +595,7 @@ private fun PaletteGrid(
                         onClick = { if (enabled) onSelect(preset) },
                         enabled = enabled,
                         modifier = Modifier.weight(1f)
+                            .fillMaxHeight()
                             .testTag("palette_${preset.id}")
                             .semantics { this.selected = active },
                         shape = RoundedCornerShape(14.dp),

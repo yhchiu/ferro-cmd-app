@@ -38,7 +38,7 @@ class SftpKeyTest {
         val mismatch = assertThrows(StorageError::class.java) {
             SftpStorage.connectKey(changed, byteArrayOf(), charArrayOf()).close()
         }
-        assertTrue(mismatch.message!!.contains("不符"))
+        assertEquals(ErrorCode.SFTP_HOST_KEY_MISMATCH, mismatch.code)
         val edHost = pin(endpoint.copy(port = 2623))
         for (algorithm in listOf("RSA", "ECDSA", "Ed25519")) {
             val kinds = if (algorithm == "Ed25519") 2 else 3
@@ -52,7 +52,7 @@ class SftpKeyTest {
                             val error = assertThrows(StorageError::class.java) {
                                 SftpStorage.connectKey(target, key, phrase + 'x').close()
                             }
-                            assertTrue(error.message!!.contains("Passphrase"))
+                            assertEquals(ErrorCode.SFTP_KEY_PARSE_FAILED, error.code)
                         }
                         try {
                             SftpStorage.connectKey(target, key, phrase).use { server ->
@@ -72,7 +72,7 @@ class SftpKeyTest {
             val failure = assertThrows(StorageError::class.java) {
                 SftpStorage.connectKey(trusted, wrong.key!!, charArrayOf()).close()
             }
-            assertTrue(failure.message!!.contains("私鑰登入失敗"))
+            assertEquals(ErrorCode.SFTP_KEY_AUTH_FAILED, failure.code)
         }
     }
 }

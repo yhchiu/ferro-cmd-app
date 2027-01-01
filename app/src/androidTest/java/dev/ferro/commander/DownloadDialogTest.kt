@@ -2,6 +2,7 @@ package dev.ferro.commander
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
 import dev.ferro.commander.core.*
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
@@ -12,16 +13,17 @@ class DownloadDialogTest {
     @get:Rule val ui = createComposeRule()
 
     @Test fun downloadActionStaysDisabledUntilSpaceIsAvailable() {
+        val ctx = InstrumentationRegistry.getInstrumentation().targetContext.localizedContext()
         val files = ExternalFiles(listOf(Entry(Location("test", "video.mp4"), false, 1024)), false)
         val request = DownloadRequest(files, DownloadSpace(1024, 10), CompletableDeferred())
-        ui.setContent { DownloadDialog(request, 100) }
-        ui.onNodeWithText("本機空間不足").assertExists()
-        ui.onNodeWithText("檔案大小").assertExists()
-        ui.onNodeWithText("本機剩餘空間").assertExists()
-        ui.onNodeWithText("10 B").assertExists()
-        ui.onNodeWithText("下載後開啟").assertIsNotEnabled()
+        ui.setContent { FerroTheme(ThemeConfig()) { DownloadDialog(request, 100) } }
+        ui.onNodeWithText(ctx.str(R.string.download_title_no_space)).assertExists()
+        ui.onNodeWithText(ctx.str(R.string.download_label_file_size)).assertExists()
+        ui.onNodeWithText(ctx.str(R.string.download_label_free_space)).assertExists()
+        ui.onNodeWithText(formatBytes(10, ctx.activeLocale())).assertExists()
+        ui.onNodeWithText(ctx.str(R.string.action_download_and_open)).assertIsNotEnabled()
         assertFalse(request.answer.isCompleted)
-        ui.onNodeWithText("重新檢查").performClick()
+        ui.onNodeWithText(ctx.str(R.string.action_recheck)).performClick()
         assertTrue(request.answer.isCompleted)
     }
 }

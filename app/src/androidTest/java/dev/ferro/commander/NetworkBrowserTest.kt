@@ -3,6 +3,7 @@ package dev.ferro.commander
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ferro.commander.core.ErrorCode
 import dev.ferro.commander.core.Protocol
 import dev.ferro.commander.core.RemoteProfile
 import org.json.JSONArray
@@ -17,8 +18,8 @@ class NetworkBrowserTest {
     private fun text(label: String) = ui.onNodeWithText(label)
     private fun field(tag: String) = ui.onNodeWithTag(tag)
     private fun add(protocol: Protocol) {
-        text("位置").performClick()
-        text("新增 " + protocol.title + " 連線").performScrollTo().performClick()
+        text(ui.str(R.string.nav_locations)).performClick()
+        text(ui.str(R.string.network_add_connection, protocol.title)).performScrollTo().performClick()
     }
     private fun await(label: String) {
         ui.waitUntil(20_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
@@ -27,19 +28,19 @@ class NetworkBrowserTest {
     @Test fun credentialsAreOptInAndKeyModeRequiresAFile() {
         for (protocol in listOf(Protocol.SMB, Protocol.FTP, Protocol.SFTP)) {
             add(protocol)
-            text("記住密碼").assertIsOff().performClick()
-            text("使用生物辨識或螢幕鎖定解鎖").assertIsOff()
+            text(ui.str(R.string.remember_password)).assertIsOff().performClick()
+            text(ui.str(R.string.unlock_with_biometrics)).assertIsOff()
             if (protocol == Protocol.SFTP) {
-                text("私鑰").performClick()
+                text(ui.str(R.string.auth_mode_private_key)).performClick()
                 field("sftpPassword").assertDoesNotExist()
-                text("記住私鑰").assertIsOff()
-                text("記住 Passphrase").assertIsOff()
+                text(ui.str(R.string.remember_private_key)).assertIsOff()
+                text(ui.str(R.string.remember_passphrase)).assertIsOff()
                 field("sftpHost").performTextReplacement("nas.example")
                 field("sftpUsername").performTextReplacement("tester")
-                text("連線").performClick()
-                await("請先匯入 SFTP 私鑰")
+                text(ui.str(R.string.action_connect)).performClick()
+                await(ui.errText(ErrorCode.SFTP_KEY_REQUIRED))
             }
-            text("取消").performClick()
+            text(ui.str(R.string.action_cancel)).performClick()
         }
     }
 
@@ -49,22 +50,22 @@ class NetworkBrowserTest {
         field("ftpShare").assertTextContains("/")
         field("ftpGuest").performClick()
         field("ftpPassword").assertDoesNotExist()
-        ui.onNodeWithText("明文", substring = true).assertExists()
-        text("取消").performClick()
+        text(ui.str(R.string.ftp_plaintext_warning)).assertExists()
+        text(ui.str(R.string.action_cancel)).performClick()
         add(Protocol.SFTP)
         field("sftpPort").assertTextContains("22")
         field("sftpGuest").assertDoesNotExist()
         field("sftpPassword").assertExists()
-        text("取消").performClick()
+        text(ui.str(R.string.action_cancel)).performClick()
         add(Protocol.NFS)
         field("nfsPort").assertTextContains("2049")
         field("nfsPassword").assertDoesNotExist()
         field("nfsHost").performTextReplacement("nas.example")
         field("nfsShare").performTextReplacement("/data")
         field("nfsUid").performTextReplacement("-1")
-        text("連線").performClick()
-        await("UID 和 GID 必須是非負整數")
-        text("取消").performClick()
+        text(ui.str(R.string.action_connect)).performClick()
+        await(ui.errText(ErrorCode.REMOTE_NFS_IDS_INVALID))
+        text(ui.str(R.string.action_cancel)).performClick()
     }
 
     @Test fun existingSambaProfilesRemainReadableAlongsideNewConnections() {
@@ -102,21 +103,21 @@ class NetworkBrowserTest {
             field(tag + "Username").performTextReplacement("tester")
             field(tag + "Password").performTextReplacement(password)
             field(tag + "Name").performTextReplacement(label)
-            text("記住密碼").performClick()
-            text("連線").performClick()
+            text(ui.str(R.string.remember_password)).performClick()
+            text(ui.str(R.string.action_connect)).performClick()
             if (protocol == Protocol.SFTP) {
-                await("確認 SFTP 主機指紋")
-                text("信任並連線").performClick()
+                await(ui.str(R.string.sftp_host_key_title))
+                text(ui.str(R.string.sftp_trust_and_connect)).performClick()
             }
             await("Library.zip")
             val saved = RemoteProfiles(prefs).saved.single { it.name == label }
             assertEquals(Remember(password = true), store.options(saved.id))
             assertFalse(prefs.all.values.any { it.toString().contains(password) })
             ui.runOnIdle { model.disconnect(saved.id) }
-            text("位置").performClick()
+            text(ui.str(R.string.nav_locations)).performClick()
             text(label).performScrollTo().performClick()
-            text("記住密碼").assertIsOn().performClick()
-            text("連線").performClick()
+            text(ui.str(R.string.remember_password)).assertIsOn().performClick()
+            text(ui.str(R.string.action_connect)).performClick()
             await("Library.zip")
             assertFalse(store.options(saved.id).any)
             ui.runOnIdle { model.disconnect(saved.id, forget = true) }
@@ -142,11 +143,11 @@ class NetworkBrowserTest {
                 field(tag + "Password").performTextReplacement(password)
             }
             field(tag + "Name").performTextReplacement(label)
-            text("連線").performClick()
+            text(ui.str(R.string.action_connect)).performClick()
             if (protocol == Protocol.SFTP) {
-                await("確認 SFTP 主機指紋")
+                await(ui.str(R.string.sftp_host_key_title))
                 assertFalse(RemoteProfiles(prefs).saved.any { it.name == label })
-                text("信任並連線").performClick()
+                text(ui.str(R.string.sftp_trust_and_connect)).performClick()
             }
             await("Library.zip")
             val profile = RemoteProfiles(prefs).saved.single { it.name == label }
@@ -158,14 +159,14 @@ class NetworkBrowserTest {
             text("Samples").performClick()
             await("Tiny.txt")
             text("Tiny.txt").performClick()
-            await("UTF-8  ·  唯讀預覽")
-            ui.onNodeWithContentDescription("關閉編輯器").performClick()
-            text("位置").performClick()
-            ui.onNodeWithContentDescription("管理連線 " + label).performClick()
-            text("移除連線").performClick()
-            text("移除").performClick()
+            await(ui.str(R.string.editor_status_readonly))
+            ui.onNodeWithContentDescription(ui.str(R.string.cd_close_editor)).performClick()
+            text(ui.str(R.string.nav_locations)).performClick()
+            ui.onNodeWithContentDescription(ui.str(R.string.cd_manage_connection, label)).performClick()
+            text(ui.str(R.string.network_remove_connection)).performClick()
+            text(ui.str(R.string.action_remove)).performClick()
             ui.waitUntil(5_000) { RemoteProfiles(prefs)[profile.id] == null }
-            ui.onAllNodesWithText("私人空間").filter(hasAnyAncestor(isDialog())).onFirst().performClick()
+            ui.onAllNodesWithText(ui.str(R.string.storage_private)).filter(hasAnyAncestor(isDialog())).onFirst().performClick()
         }
     }
 }
