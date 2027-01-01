@@ -170,7 +170,7 @@ private enum class Popup { Library, Save, Codes }
     Row(
         Modifier.fillMaxWidth().zIndex(if (dragging) 1f else 0f)
             .graphicsLayer { translationY = offset }
-            .background(if (dragging) colors.primaryContainer else colors.surface)
+            .background(if (dragging) ferroColors.chrome.selectedItemContainer else colors.surface)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -1,8 +1,10 @@
 package dev.ferro.commander
 
 import android.content.Context
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -50,7 +52,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Night else Day) {
+            FerroTheme(model.theme) {
+                val dark = ferroColors.isDark
+                DisposableEffect(dark) {
+                    val style = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                    onDispose {}
+                }
                 Commander(model)
             }
         }
@@ -114,16 +123,18 @@ enum class Menu {
         containerColor = colors.surface,
         snackbarHost = { SnackbarHost(messages) },
         topBar = {
-            Column(Modifier.statusBarsPadding()) {
-                TopBar(vm, dialogs)
-                if (pane.search) {
-                    Row(Modifier.fillMaxWidth().clickable {
-                        vm.update(pane.options.copy(contents = !pane.options.contents))
-                    }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(checked = pane.options.contents, onCheckedChange = {
-                            vm.update(pane.options.copy(contents = it))
-                        })
-                        Text(stringResource(R.string.search_contents_hint), fontSize = 13.sp)
+            Surface(color = ferroColors.chrome.topBarContainer, contentColor = ferroColors.chrome.onTopBar) {
+                Column(Modifier.statusBarsPadding()) {
+                    TopBar(vm, dialogs)
+                    if (pane.search) {
+                        Row(Modifier.fillMaxWidth().clickable {
+                            vm.update(pane.options.copy(contents = !pane.options.contents))
+                        }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = pane.options.contents, onCheckedChange = {
+                                vm.update(pane.options.copy(contents = it))
+                            })
+                            Text(stringResource(R.string.search_contents_hint), fontSize = 13.sp)
+                        }
                     }
                 }
             }
@@ -135,10 +146,17 @@ enum class Menu {
             Column {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val chrome = ferroColors.chrome
                     vm.panes.forEachIndexed { index, p ->
                         val selected = index == vm.active
-                        val fg by animateColorAsState(if (selected) colors.onPrimary else colors.onSurfaceVariant, label = "paneText")
-                        val bg by animateColorAsState(if (selected) colors.primary else colors.surfaceContainer, label = "paneTab")
+                        val fg by animateColorAsState(
+                            if (selected) chrome.onActivePaneContainer else chrome.onInactivePaneContainer,
+                            label = "paneText",
+                        )
+                        val bg by animateColorAsState(
+                            if (selected) chrome.activePaneContainer else chrome.inactivePaneContainer,
+                            label = "paneTab",
+                        )
                         Surface(
                             onClick = { if (selected) dialogs.show(Menu.Places) else vm.activate(index) },
                             modifier = Modifier.weight(1f),
@@ -238,7 +256,7 @@ enum class Menu {
 }
 
 @Composable private fun RowScope.Tool(icon: ImageVector, label: String, danger: Boolean = false, click: () -> Unit) {
-    val fg = if (danger) colors.error else colors.onSurface
+    val fg = if (danger) colors.error else ferroColors.chrome.onBottomBar
     Column(
         Modifier.weight(1f).clickable(onClick = click).padding(vertical = 10.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -252,7 +270,8 @@ enum class Menu {
 @Composable private fun BottomBar(vm: CommanderModel, dialogs: Dialogs) {
     val pending = vm.clipboard
     val archive = vm.archive(vm.pane.folder)
-    Surface(color = colors.surfaceContainerLow) {
+    val chrome = ferroColors.chrome
+    Surface(color = chrome.bottomBarContainer, contentColor = chrome.onBottomBar) {
         Column(Modifier.navigationBarsPadding()) {
             HorizontalDivider(color = colors.outlineVariant)
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

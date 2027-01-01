@@ -21,31 +21,17 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ferro.commander.core.Entry
-import dev.ferro.commander.core.LocalStorage
 import dev.ferro.commander.core.IMAGE_LIMIT
+import dev.ferro.commander.core.LocalStorage
 
-val Day = lightColorScheme(
-    primary = Color(0xff006e60), onPrimary = Color.White, primaryContainer = Color(0xffd3f3ea),
-    onPrimaryContainer = Color(0xff005347), secondary = Color(0xff526371),
-    background = Color(0xfff7f9fb), surface = Color.White, surfaceContainer = Color(0xfff0f4f6),
-    surfaceContainerHigh = Color(0xfff2f6f8), surfaceContainerLow = Color(0xfff7f9fb),
-    onSurface = Color(0xff172736), onBackground = Color(0xff172736),
-    onSurfaceVariant = Color(0xff596978), outlineVariant = Color(0xffe1e7ec)
-)
-val Night = darkColorScheme(
-    primary = Color(0xff78dec7), onPrimary = Color(0xff00372e), primaryContainer = Color(0xff124b44),
-    onPrimaryContainer = Color(0xffa5efdf), secondary = Color(0xffb6c6d5),
-    background = Color(0xff11191f), surface = Color(0xff141f26), surfaceContainer = Color(0xff233038),
-    surfaceContainerLow = Color(0xff1d2931), surfaceContainerHigh = Color(0xff25353d),
-    onSurface = Color(0xfff0f5f7), onSurfaceVariant = Color(0xffafbdc8), outlineVariant = Color(0xff2e3b44)
-)
 val colors @Composable get() = MaterialTheme.colorScheme
 
 @Composable fun IconAction(icon: ImageVector, label: String, tint: Color = colors.onSurface, action: () -> Unit) {
     IconButton(onClick = action) { Icon(icon, label, tint = tint) }
 }
 
-@Composable fun FolderArt(size: Dp, papers: Boolean = false) {
+@Composable fun FolderArt(size: Dp, papers: Boolean = false, folderColors: FolderColors = ferroColors.folder) {
+    val accent = folderColors.paperAccent
     Canvas(Modifier.size(size)) {
         scale(this.size.width / 48f, pivot = Offset.Zero) {
             val back = Path().apply {
@@ -61,14 +47,14 @@ val colors @Composable get() = MaterialTheme.colorScheme
                 quadraticTo(2f, 41f, 2f, 36f)
                 close()
             }
-            drawPath(back, Color(0xffe89525))
+            drawPath(back, folderColors.back)
             if (papers) {
-                drawRoundRect(Color(0xff239486), Offset(12f, 3f), Size(26f, 29f), CornerRadius(2f))
-                drawRoundRect(Color(0xffedf8f6), Offset(8f, 6f), Size(25f, 22f), CornerRadius(2f))
-                drawRoundRect(Color(0xff74baaf), Offset(12f, 10f), Size(12f, 1.6f), CornerRadius(1f))
-                drawRoundRect(Color(0xffbddbd6), Offset(12f, 14f), Size(17f, 1.6f), CornerRadius(1f))
+                drawRoundRect(accent, Offset(12f, 3f), Size(26f, 29f), CornerRadius(2f))
+                drawRoundRect(Color(0xFFEDF8F6), Offset(8f, 6f), Size(25f, 22f), CornerRadius(2f))
+                drawRoundRect(accent.copy(alpha = 0.65f), Offset(12f, 10f), Size(12f, 1.6f), CornerRadius(1f))
+                drawRoundRect(accent.copy(alpha = 0.35f), Offset(12f, 14f), Size(17f, 1.6f), CornerRadius(1f))
             } else {
-                drawRoundRect(Color(0xffffe6ae), Offset(6f, 15f), Size(36f, 10f), CornerRadius(2f))
+                drawRoundRect(folderColors.sheet, Offset(6f, 15f), Size(36f, 10f), CornerRadius(2f))
             }
             val front = Path().apply {
                 moveTo(2f, 36f)
@@ -81,30 +67,34 @@ val colors @Composable get() = MaterialTheme.colorScheme
                 lineTo(7f, 41f)
                 quadraticTo(2f, 41f, 2f, 36f)
             }
-            drawPath(front, Brush.verticalGradient(listOf(Color(0xffffd065), Color(0xffffb132)), 18f, 41f))
+            drawPath(front, Brush.verticalGradient(listOf(folderColors.frontTop, folderColors.frontBottom), 18f, 41f))
         }
     }
 }
 
+internal fun fileIconVector(extension: String): ImageVector = when (extension) {
+    "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "avif", "bmp" -> Icons.Rounded.Image
+    "mp3", "wav", "aac", "flac", "ogg", "m4a" -> Icons.Rounded.MusicNote
+    "mp4", "mkv", "mov", "webm", "avi" -> Icons.Rounded.Movie
+    "pdf" -> Icons.Rounded.PictureAsPdf
+    "zip", "7z", "tar", "rar", "gz" -> Icons.Rounded.FolderZip
+    "apk" -> Icons.Rounded.Android
+    "csv", "xls", "xlsx" -> Icons.Rounded.TableChart
+    "txt", "md", "doc", "docx", "json", "log" -> Icons.Rounded.Description
+    else -> Icons.AutoMirrored.Rounded.InsertDriveFile
+}
+
 @Composable fun EntryIcon(vm: CommanderModel, item: Entry, size: Dp, selected: Boolean = false) {
+    val chrome = ferroColors.chrome
     if (selected) {
-        Box(Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(colors.primary), Alignment.Center) {
-            Icon(Icons.Rounded.Check, null, tint = colors.onPrimary)
+        Box(Modifier.size(size).clip(RoundedCornerShape(12.dp)).background(chrome.selectedBadgeContainer), Alignment.Center) {
+            Icon(Icons.Rounded.Check, null, tint = chrome.onSelectedBadge)
         }
     } else if (item.directory) {
         FolderArt(size)
     } else {
-        val (icon, color) = when (item.extension) {
-            "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "avif", "bmp" -> Icons.Rounded.Image to Color(0xff249977)
-            "mp3", "wav", "aac", "flac", "ogg", "m4a" -> Icons.Rounded.MusicNote to Color(0xffb45cbd)
-            "mp4", "mkv", "mov", "webm", "avi" -> Icons.Rounded.Movie to Color(0xff8866da)
-            "pdf" -> Icons.Rounded.PictureAsPdf to Color(0xffe06153)
-            "zip", "7z", "tar", "rar", "gz" -> Icons.Rounded.FolderZip to Color(0xffd78b20)
-            "apk" -> Icons.Rounded.Android to Color(0xff4b9d42)
-            "csv", "xls", "xlsx" -> Icons.Rounded.TableChart to Color(0xff298c72)
-            "txt", "md", "doc", "docx", "json", "log" -> Icons.Rounded.Description to Color(0xff4088de)
-            else -> Icons.AutoMirrored.Rounded.InsertDriveFile to Color(0xff768698)
-        }
+        val icon = fileIconVector(item.extension)
+        val color = ferroColors.files.colorFor(item.extension)
         Box(Modifier.size(size).clip(RoundedCornerShape(11.dp)).background(color.copy(alpha = .14f)), Alignment.Center) {
             Icon(icon, null, Modifier.size(size * .62f), tint = color)
             if (icon == Icons.Rounded.Image) {

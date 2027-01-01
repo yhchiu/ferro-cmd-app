@@ -274,7 +274,7 @@ import dev.ferro.commander.core.*
     tap: () -> Unit, select: () -> Unit, longPress: () -> Unit, menu: () -> Unit,
 ) {
     val modifier = Modifier.fillMaxWidth()
-        .background(if (selected) colors.primaryContainer else colors.surface)
+        .background(if (selected) ferroColors.chrome.selectedItemContainer else colors.surface)
         .combinedClickable(onClick = tap, onLongClick = longPress)
     val itemActionsDesc = stringResource(R.string.cd_item_actions, item.name)
     if (vm.grid) {

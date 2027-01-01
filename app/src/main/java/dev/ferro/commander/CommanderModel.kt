@@ -48,6 +48,28 @@ class Draft(val file: Location, val original: String) {
 
 class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("browser", 0)
+    private val themePrefs = ThemePreferences(app)
+    var theme by mutableStateOf(themePrefs.load())
+        private set
+
+    fun setAppearanceMode(mode: AppearanceMode) {
+        val next = theme.copy(appearance = mode)
+        theme = next
+        themePrefs.save(next)
+    }
+
+    fun setThemePalette(preset: ThemePreset) {
+        val next = theme.copy(paletteId = preset.id)
+        theme = next
+        themePrefs.save(next)
+    }
+
+    fun applyCustomTheme(spec: CustomThemeSpec) {
+        val next = theme.copy(paletteId = CUSTOM_PALETTE_PREFIX + spec.id, customTheme = spec)
+        theme = next
+        themePrefs.save(next)
+    }
+
     private val messages = Channel<UiText>(Channel.BUFFERED)
     val notices = messages.receiveAsFlow()
     fun notify(message: UiText) { messages.trySend(message) }
