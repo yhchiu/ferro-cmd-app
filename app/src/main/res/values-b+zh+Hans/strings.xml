@@ -742,4 +742,47 @@
     <string name="token_desc_r5">五位随机数</string>
     <string name="token_desc_lbracket">左方括号</string>
     <string name="token_desc_rbracket">右方括号</string>
+
+    <!-- Settings & Theme -->
+    <string name="menu_settings">设置</string>
+    <string name="menu_settings_hint">外观主题、语言、浏览与下载设置</string>
+    <string name="cd_close_settings">关闭设置</string>
+    <string name="settings_section_appearance">外观与主题</string>
+    <string name="settings_section_language">语言</string>
+    <string name="settings_section_browsing">浏览与显示</string>
+    <string name="settings_section_transfers">传输与缓存</string>
+    <string name="settings_section_storage">存储空间与权限</string>
+
+    <string name="settings_theme_preview_label">实时预览</string>
+    <string name="settings_preview_pane_a">文档</string>
+    <string name="settings_preview_pane_b">下载</string>
+    <string name="settings_preview_folder">项目文件夹</string>
+    <string name="settings_preview_selected_file">报告.pdf</string>
+    <string name="settings_preview_file">笔记.txt</string>
+
+    <string name="settings_appearance_mode">外观模式</string>
+    <string name="appearance_system">跟随系统</string>
+    <string name="appearance_light">浅色</string>
+    <string name="appearance_dark">深色</string>
+    <string name="appearance_oled_black">OLED 纯黑</string>
+
+    <string name="settings_color_theme">主题配色</string>
+    <string name="palette_ferro_green">Ferro 绿</string>
+    <string name="palette_ocean_blue">海洋蓝</string>
+    <string name="palette_graphite_gray">石墨灰</string>
+    <string name="palette_violet">紫罗兰</string>
+    <string name="palette_amber_orange">琥珀橘</string>
+    <string name="palette_dynamic">Material You</string>
+    <string name="palette_dynamic_hint">随系统壁纸动态配色</string>
+    <string name="palette_dynamic_unavailable">需要 Android 12 及以上版本</string>
+
+    <string name="settings_app_language">应用语言</string>
+    <string name="language_system">跟随系统</string>
+
+    <string name="settings_show_hidden_title">显示隐藏文件</string>
+    <string name="settings_show_hidden_hint">显示以点开头的文件和文件夹</string>
+    <string name="settings_share_cache_title">分享缓存</string>
+    <string name="settings_share_cache_summary">%1$s / 2 GiB  ·  点击清除</string>
+    <string name="settings_access_granted">已授予所有文件访问权限</string>
+    <string name="settings_access_not_granted">当前仅使用私人空间</string>
 </resources>

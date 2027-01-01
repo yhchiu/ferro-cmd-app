@@ -26,6 +26,9 @@ class ErrorMappingTest {
         Order.entries.forEach { assertNotEquals(0, it.labelRes()) }
         ListFormat.entries.forEach { assertNotEquals(0, it.labelRes()) }
         SelectionScope.entries.forEach { assertNotEquals(0, it.labelRes()) }
+        AppearanceMode.entries.forEach { assertNotEquals(0, it.labelRes()) }
+        ThemePreset.entries.forEach { assertNotEquals(0, it.labelRes()) }
+        AppLanguage.entries.forEach { assertNotEquals(0, it.labelRes()) }
     }
 
     @Test fun appLanguageParsesIdsAndTags() {

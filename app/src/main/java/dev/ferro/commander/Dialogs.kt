@@ -343,16 +343,18 @@ import dev.ferro.commander.core.*
                     }
                     Menu.Options -> {
                         val options = vm.pane.options
+                        Choice(Icons.Rounded.Settings, stringResource(R.string.menu_settings),
+                            stringResource(R.string.menu_settings_hint)) {
+                            close()
+                            vm.settingsOpen = true
+                        }
+                        HorizontalDivider(color = colors.outlineVariant)
                         vm.archive(vm.pane.folder)?.let { archive ->
                             Choice(Icons.Rounded.Check, stringResource(R.string.action_verify_zip),
                                 stringResource(R.string.action_verify_zip_hint)) {
                                 close()
                                 vm.verifyZip(archive.archive)
                             }
-                        }
-                        Choice(Icons.Rounded.TextFields, stringResource(R.string.menu_name_lines),
-                            pluralStringResource(R.plurals.name_lines_summary, vm.nameLines, vm.nameLines)) {
-                            dialogs.show(Menu.NameLines)
                         }
                         Choice(Icons.Rounded.Restore, stringResource(R.string.action_check_interrupted)) { close(); vm.inspectRecovery() }
                         if (vm.renameLibrary.canUndo) Choice(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.menu_undo_batch_rename)) {
@@ -369,12 +371,6 @@ import dev.ferro.commander.core.*
                             close()
                             vm.navigate(vm.pane.folder, vm.panes[1 - vm.active])
                         }
-                        Choice(Icons.Rounded.CloudDownload, stringResource(R.string.menu_download_warning),
-                            if (vm.warningMb == 0) stringResource(R.string.download_warning_always)
-                            else stringResource(R.string.download_warning_over_mb, vm.warningMb)) {
-                            dialogs.show(Menu.DownloadWarning)
-                        }
-                        Choice(Icons.Rounded.AdminPanelSettings, stringResource(R.string.action_manage_file_access)) { close(); ctx.requestAccess() }
                     }
                     Menu.Sort -> {
                         val options = vm.pane.options

@@ -585,6 +585,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     var viewer by mutableStateOf<Entry?>(null)
     var draft by mutableStateOf<Draft?>(null)
     var picture by mutableStateOf<Picture?>(null)
+    var settingsOpen by mutableStateOf(false)
 
     fun preview(item: Entry) {
         var result: Picture? = null

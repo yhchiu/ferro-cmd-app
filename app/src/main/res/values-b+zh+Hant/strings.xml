@@ -742,4 +742,47 @@
     <string name="token_desc_r5">五位隨機數</string>
     <string name="token_desc_lbracket">左方括號</string>
     <string name="token_desc_rbracket">右方括號</string>
+
+    <!-- Settings & Theme -->
+    <string name="menu_settings">設定</string>
+    <string name="menu_settings_hint">外觀主題、語言、瀏覽與下載設定</string>
+    <string name="cd_close_settings">關閉設定</string>
+    <string name="settings_section_appearance">外觀與主題</string>
+    <string name="settings_section_language">語言</string>
+    <string name="settings_section_browsing">瀏覽與顯示</string>
+    <string name="settings_section_transfers">傳輸與快取</string>
+    <string name="settings_section_storage">儲存空間與權限</string>
+
+    <string name="settings_theme_preview_label">即時預覽</string>
+    <string name="settings_preview_pane_a">文件</string>
+    <string name="settings_preview_pane_b">下載</string>
+    <string name="settings_preview_folder">專案資料夾</string>
+    <string name="settings_preview_selected_file">報告.pdf</string>
+    <string name="settings_preview_file">筆記.txt</string>
+
+    <string name="settings_appearance_mode">外觀模式</string>
+    <string name="appearance_system">跟隨系統</string>
+    <string name="appearance_light">淺色</string>
+    <string name="appearance_dark">深色</string>
+    <string name="appearance_oled_black">OLED 純黑</string>
+
+    <string name="settings_color_theme">主題配色</string>
+    <string name="palette_ferro_green">Ferro 綠</string>
+    <string name="palette_ocean_blue">海洋藍</string>
+    <string name="palette_graphite_gray">石墨灰</string>
+    <string name="palette_violet">紫羅蘭</string>
+    <string name="palette_amber_orange">琥珀橘</string>
+    <string name="palette_dynamic">Material You</string>
+    <string name="palette_dynamic_hint">依系統桌布動態配色</string>
+    <string name="palette_dynamic_unavailable">需要 Android 12 以上版本</string>
+
+    <string name="settings_app_language">應用程式語言</string>
+    <string name="language_system">跟隨系統</string>
+
+    <string name="settings_show_hidden_title">顯示隱藏檔案</string>
+    <string name="settings_show_hidden_hint">顯示以點開頭的檔案與資料夾</string>
+    <string name="settings_share_cache_title">分享快取</string>
+    <string name="settings_share_cache_summary">%1$s / 2 GiB  ·  點此清除</string>
+    <string name="settings_access_granted">已允許所有檔案存取權</string>
+    <string name="settings_access_not_granted">目前僅使用私人空間</string>
 </resources>

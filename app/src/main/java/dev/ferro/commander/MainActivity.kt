@@ -95,6 +95,11 @@ enum class Menu {
     LaunchedEffect(vm, context) {
         vm.notices.collect { messages.showSnackbar(it.resolve(context), duration = SnackbarDuration.Short) }
     }
+    if (vm.settingsOpen) {
+        SettingsScreen(vm, dialogs, messages)
+        FileDialogs(vm, dialogs)
+        return
+    }
     val batch = vm.batch
     if (batch != null) {
         BatchRenameScreen(vm, batch, dialogs, messages)
