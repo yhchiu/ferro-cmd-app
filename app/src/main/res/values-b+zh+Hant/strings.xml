@@ -785,4 +785,10 @@
     <string name="settings_share_cache_summary">%1$s / 2 GiB  ·  點此清除</string>
     <string name="settings_access_granted">已允許所有檔案存取權</string>
     <string name="settings_access_not_granted">目前僅使用私人空間</string>
+
+    <!-- About -->
+    <string name="settings_section_about">關於</string>
+    <string name="settings_about_version">版本 %1$s</string>
+    <string name="settings_about_license_title">授權條款</string>
+    <string name="settings_about_source_title">原始碼</string>
 </resources>

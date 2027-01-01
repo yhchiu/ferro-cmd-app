@@ -1,5 +1,7 @@
 package dev.ferro.commander
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -218,6 +220,40 @@ fun SettingsScreen(
                     onClick = { context.requestAccess() },
                 )
             }
+
+            // Section 6: About
+            val versionName = remember(context) {
+                runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
+                    .getOrNull() ?: ""
+            }
+            val sourceUrl = stringResource(R.string.settings_about_source_url)
+            SettingsSection(stringResource(R.string.settings_section_about)) {
+                SettingsInfoRow(
+                    icon = Icons.Rounded.Info,
+                    title = stringResource(R.string.app_name),
+                    subtitle = stringResource(R.string.settings_about_version, versionName),
+                    modifier = Modifier.testTag("settingsAboutVersion"),
+                )
+                HorizontalDivider(color = colors.outlineVariant, modifier = Modifier.padding(horizontal = 14.dp))
+                SettingsInfoRow(
+                    icon = Icons.Rounded.Gavel,
+                    title = stringResource(R.string.settings_about_license_title),
+                    subtitle = stringResource(R.string.settings_about_license_summary),
+                    modifier = Modifier.testTag("settingsAboutLicense"),
+                )
+                HorizontalDivider(color = colors.outlineVariant, modifier = Modifier.padding(horizontal = 14.dp))
+                SettingsItemRow(
+                    icon = Icons.Rounded.Code,
+                    title = stringResource(R.string.settings_about_source_title),
+                    subtitle = sourceUrl,
+                    modifier = Modifier.testTag("settingsAboutSource"),
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(sourceUrl)))
+                        }
+                    },
+                )
+            }
         }
     }
 
@@ -293,6 +329,29 @@ private fun SettingsSection(
             border = BorderStroke(1.dp, colors.outlineVariant),
         ) {
             Column(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 12.dp), content = content)
+        }
+    }
+}
+
+@Composable
+private fun SettingsInfoRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = colors.primary, modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f).padding(start = 14.dp, end = 8.dp)) {
+            Text(title, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = colors.onSurface,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, fontSize = 13.sp, color = colors.onSurfaceVariant,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

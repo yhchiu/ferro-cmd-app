@@ -785,4 +785,10 @@
     <string name="settings_share_cache_summary">%1$s / 2 GiB  ·  点击清除</string>
     <string name="settings_access_granted">已授予所有文件访问权限</string>
     <string name="settings_access_not_granted">当前仅使用私人空间</string>
+
+    <!-- About -->
+    <string name="settings_section_about">关于</string>
+    <string name="settings_about_version">版本 %1$s</string>
+    <string name="settings_about_license_title">许可证</string>
+    <string name="settings_about_source_title">源代码</string>
 </resources>

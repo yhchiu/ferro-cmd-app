@@ -812,4 +812,12 @@
     <string name="settings_share_cache_summary">%1$s / 2 GiB  ·  Tap to clear</string>
     <string name="settings_access_granted">All files access granted</string>
     <string name="settings_access_not_granted">Limited to private space</string>
+
+    <!-- About -->
+    <string name="settings_section_about">About</string>
+    <string name="settings_about_version">Version %1$s</string>
+    <string name="settings_about_license_title">License</string>
+    <string name="settings_about_license_summary" translatable="false">GNU GPL v3 · Copyright (C) Yu-Hsiung Chiu</string>
+    <string name="settings_about_source_title">Source code</string>
+    <string name="settings_about_source_url" translatable="false">https://github.com/yhchiu/ferro-cmd-app</string>
 </resources>

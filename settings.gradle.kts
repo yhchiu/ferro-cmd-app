@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) Yu-Hsiung Chiu
+
 pluginManagement {
     repositories {
         google()

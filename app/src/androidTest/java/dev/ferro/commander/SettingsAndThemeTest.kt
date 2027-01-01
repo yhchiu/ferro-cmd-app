@@ -90,6 +90,11 @@ class SettingsAndThemeTest {
                 assertEquals(AppearanceMode.Light, vm.theme.appearance)
                 assertFalse(resolveFerroTheme(vm.theme, systemDark = true).ferroColors.isDark)
             }
+
+            // Verify About section shows GPL v3 license & copyright notice
+            ui.onNodeWithTag("settingsAboutLicense").performScrollTo().assertExists()
+            ui.onNodeWithText("GNU GPL v3 · Copyright (C) Yu-Hsiung Chiu").assertExists()
+            ui.onNodeWithTag("settingsAboutSource").performScrollTo().assertExists()
         } finally {
             resetDefaults()
         }
