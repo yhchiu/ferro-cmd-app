@@ -13,7 +13,7 @@ internal class RenameReplacement(private val rules: RenameRules) {
         else -> {
             var group = 1
             val alternatives = rules.find.split('|').map { term ->
-                if (term.isEmpty()) throw StorageError("搜尋條件不可空白")
+                if (term.isEmpty()) throw StorageError(ErrorCode.RENAME_EMPTY_SEARCH_TERM)
                 groups += group++
                 buildString {
                     append('(')
@@ -35,7 +35,7 @@ internal class RenameReplacement(private val rules: RenameRules) {
     private fun compile(expression: String): Pattern = try {
         Pattern.compile(expression, if (rules.matchCase) 0 else Pattern.CASE_INSENSITIVE or Pattern.UNICODE_CASE)
     } catch (_: PatternSyntaxException) {
-        throw StorageError("正規表示式無效")
+        throw StorageError(ErrorCode.RENAME_INVALID_REGEX)
     }
 
     fun apply(input: String): String {
@@ -55,10 +55,10 @@ internal class RenameReplacement(private val rules: RenameRules) {
                     c == '$' && i < template.length && template[i].isDigit() -> {
                         val start = i
                         while (i < template.length && template[i].isDigit()) i++
-                        val number = template.substring(start, i).toIntOrNull() ?: throw StorageError("群組編號無效")
+                        val number = template.substring(start, i).toIntOrNull() ?: throw StorageError(ErrorCode.RENAME_INVALID_GROUP_NUMBER)
                         val group = if (rules.regex) number else groups[branch] + number
                         if (group !in 0..matcher.groupCount() || (!rules.regex && group >= groups[branch + 1])) {
-                            throw StorageError("找不到指定的群組")
+                            throw StorageError(ErrorCode.RENAME_GROUP_NOT_FOUND)
                         }
                         result.append(matcher.group(group).orEmpty())
                     }
@@ -70,7 +70,7 @@ internal class RenameReplacement(private val rules: RenameRules) {
                     c == '\\' && i < template.length -> result.append(template[i++])
                     else -> result.append(c)
                 }
-                if (result.length > 4096) throw StorageError("取代結果太長")
+                if (result.length > 4096) throw StorageError(ErrorCode.RENAME_REPLACEMENT_TOO_LONG)
             }
             if (rules.substitute) return result.toString()
             cursor = matcher.end()

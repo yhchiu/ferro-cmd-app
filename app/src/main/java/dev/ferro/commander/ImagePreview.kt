@@ -36,12 +36,12 @@ internal suspend fun Storage.decodePicture(item: Entry, maxEdge: Int): Bitmap = 
     try {
         decodeSample(item, maxEdge)
     } catch (_: OutOfMemoryError) {
-        throw StorageError("圖片解碼記憶體不足，請關閉其他預覽")
+        throw StorageError(ErrorCode.IMAGE_OOM)
     }
 }
 
 private suspend fun Storage.decodeSample(item: Entry, maxEdge: Int): Bitmap {
-    if (item.size !in 1..IMAGE_LIMIT || stat(item.at) != item) throw StorageError("圖片過大或已變更")
+    if (item.size !in 1..IMAGE_LIMIT || stat(item.at) != item) throw StorageError(ErrorCode.IMAGE_TOO_LARGE_OR_CHANGED)
     val bytes = ByteArray(item.size.toInt())
     val source = if (canSeek(item.at) && this !is ArchiveStorage) openReader(item.at) else read(item.at)
     source.use { input ->
@@ -49,10 +49,10 @@ private suspend fun Storage.decodeSample(item: Entry, maxEdge: Int): Bitmap {
         while (done < bytes.size) {
             currentCoroutineContext().ensureActive()
             val n = input.read(bytes, done, minOf(65536, bytes.size - done))
-            if (n <= 0) throw StorageError("圖片內容不完整")
+            if (n <= 0) throw StorageError(ErrorCode.IMAGE_INCOMPLETE)
             done += n
         }
-        if (input.read() != -1) throw StorageError("圖片大小已變更")
+        if (input.read() != -1) throw StorageError(ErrorCode.IMAGE_SIZE_CHANGED)
     }
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
@@ -66,10 +66,10 @@ private suspend fun Storage.decodeSample(item: Entry, maxEdge: Int): Bitmap {
     options.inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB)
     currentCoroutineContext().ensureActive()
     val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-        ?: throw StorageError("無法解碼圖片")
+        ?: throw StorageError(ErrorCode.IMAGE_DECODE_FAILED)
     if (bitmap.allocationByteCount > BITMAP_LIMIT || maxOf(bitmap.width, bitmap.height) > maxEdge) {
         bitmap.recycle()
-        throw StorageError("圖片解碼超過記憶體限制")
+        throw StorageError(ErrorCode.IMAGE_BITMAP_LIMIT)
     }
     val exif = runCatching { bytes.inputStream().boundedExif(item.size) }.getOrNull() ?: return bitmap
     if (!exif.isFlipped && exif.rotationDegrees == 0) return bitmap

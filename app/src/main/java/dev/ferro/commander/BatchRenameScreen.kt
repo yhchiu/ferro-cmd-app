@@ -122,7 +122,7 @@ private enum class Popup { Library, Save, Codes }
             }
             val error = session.error
             if (error != null && !session.pending) item {
-                Text(error, Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = colors.error)
+                Text(error.asString(), Modifier.padding(horizontal = 18.dp, vertical = 8.dp), color = colors.error)
             }
             itemsIndexed(session.entries, key = { _, item -> item.at.path }) { index, item ->
                 val row = session.preview.getOrNull(index)?.takeIf { it.source.at == item.at }
@@ -177,7 +177,7 @@ private enum class Popup { Library, Save, Codes }
                 Text(row?.displayName ?: "…", fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
                     color = tint, modifier = Modifier.testTag("new-${item.at.path}"))
             }
-            if (error != null) Text(error, color = colors.error, fontSize = 13.sp)
+            if (error != null) Text(error.toUiText().asString(), color = colors.error, fontSize = 13.sp)
         }
         Icon(Icons.Rounded.DragHandle, "調整 ${item.name} 的順序",
             Modifier.size(48.dp).semantics {

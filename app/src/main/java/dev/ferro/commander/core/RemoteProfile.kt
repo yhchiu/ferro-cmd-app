@@ -23,12 +23,12 @@ internal inline fun <T> Protocol.io(block: () -> T): T = try {
 } catch (e: net.schmizz.sshj.sftp.SFTPException) {
     val code = e.statusCode
     if (code == net.schmizz.sshj.sftp.Response.StatusCode.NO_SPACE_ON_FILESYSTEM ||
-        code == net.schmizz.sshj.sftp.Response.StatusCode.QUOTA_EXCEEDED) throw StorageError("SFTP 空間或配額不足")
-    throw StorageError("$title 操作失敗，請檢查連線、路徑與權限")
+        code == net.schmizz.sshj.sftp.Response.StatusCode.QUOTA_EXCEEDED) throw StorageError(ErrorCode.SFTP_NO_SPACE)
+    throw StorageError(ErrorCode.PROTOCOL_OPERATION_FAILED, title)
 } catch (_: java.net.SocketTimeoutException) {
-    throw StorageError("$title 連線逾時")
+    throw StorageError(ErrorCode.PROTOCOL_TIMEOUT, title)
 } catch (_: Exception) {
-    throw StorageError("$title 操作失敗，請檢查連線、路徑與權限")
+    throw StorageError(ErrorCode.PROTOCOL_OPERATION_FAILED, title)
 }
 
 /** Non-secret settings. Credentials are managed independently. */
@@ -59,22 +59,22 @@ data class RemoteProfile(
         require(id.startsWith(prefix) && uuid.length == 36 && UUID.fromString(uuid).toString() == uuid)
         if (host.isBlank() || host.any { it.isWhitespace() || it.isISOControl() || it in "/\\@?#" } ||
             (':' in host && host.count { it == ':' } < 2)) {
-            throw StorageError("請單獨輸入主機名稱或 IP 位址")
+            throw StorageError(ErrorCode.REMOTE_HOST_INVALID)
         }
-        if (port !in 1..65535) throw StorageError("連接埠須介於 1 到 65535")
+        if (port !in 1..65535) throw StorageError(ErrorCode.REMOTE_PORT_INVALID)
         if (protocol == Protocol.SMB) {
-            if (!smbName(share)) throw StorageError("請輸入單一共享名稱，不含路徑")
+            if (!smbName(share)) throw StorageError(ErrorCode.REMOTE_SMB_SHARE_INVALID)
         } else {
-            if (!share.startsWith('/') || (share != "/" && share.endsWith('/'))) throw StorageError("請輸入以 / 開頭的絕對路徑")
+            if (!share.startsWith('/') || (share != "/" && share.endsWith('/'))) throw StorageError(ErrorCode.REMOTE_PATH_ABSOLUTE)
             Location(id, share.drop(1))
         }
         if (protocol == Protocol.NFS) {
-            if (uid < 0 || gid < 0) throw StorageError("UID 和 GID 必須是非負整數")
-            if (mountPort !in 0..65535) throw StorageError("掛載埠須介於 1 到 65535，留空可自動查詢")
-        } else if (!guest && username.isBlank()) throw StorageError("請輸入使用者名稱")
-        if (guest && protocol !in setOf(Protocol.SMB, Protocol.FTP)) throw StorageError("此協定不支援訪客登入")
+            if (uid < 0 || gid < 0) throw StorageError(ErrorCode.REMOTE_NFS_IDS_INVALID)
+            if (mountPort !in 0..65535) throw StorageError(ErrorCode.REMOTE_NFS_MOUNT_PORT_INVALID)
+        } else if (!guest && username.isBlank()) throw StorageError(ErrorCode.REMOTE_USERNAME_REQUIRED)
+        if (guest && protocol !in setOf(Protocol.SMB, Protocol.FTP)) throw StorageError(ErrorCode.REMOTE_GUEST_UNSUPPORTED)
         if (listOf(name, username, domain).any { it.any(Char::isISOControl) }) {
-            throw StorageError("連線資料含無效字元")
+            throw StorageError(ErrorCode.REMOTE_FIELDS_INVALID_CHARS)
         }
     }
 
@@ -82,18 +82,18 @@ data class RemoteProfile(
         port == other.port && share.equals(other.share, protocol == Protocol.SMB)
 
     fun absolute(at: Location, writable: Boolean = false): String {
-        if (at.source != id) throw StorageError("此位置無法存取")
-        if (at.root && writable) throw StorageError("無法修改連線根目錄")
+        if (at.source != id) throw StorageError(ErrorCode.LOCATION_INACCESSIBLE)
+        if (at.root && writable) throw StorageError(ErrorCode.CANNOT_MODIFY_CONNECTION_ROOT)
         return if (at.root) share else share.removeSuffix("/") + "/" + at.path
     }
 
     internal fun path(at: Location, allowRoot: Boolean = false): String {
-        if (at.source != id) throw StorageError("此位置無法存取")
+        if (at.source != id) throw StorageError(ErrorCode.LOCATION_INACCESSIBLE)
         if (at.root) {
-            if (!allowRoot) throw StorageError("無法修改共享根目錄")
+            if (!allowRoot) throw StorageError(ErrorCode.CANNOT_MODIFY_SHARE_ROOT)
             return ""
         }
-        if (!at.path.split('/').all(::smbName)) throw StorageError("此檔名無法用於 Samba 共享")
+        if (!at.path.split('/').all(::smbName)) throw StorageError(ErrorCode.REMOTE_SMB_NAME_INVALID)
         return at.path.replace('/', '\\')
     }
 }

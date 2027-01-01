@@ -28,7 +28,7 @@ class RenameSession(initial: List<Entry>) {
         private set
     var preview by mutableStateOf<List<RenameRow>>(emptyList())
         private set
-    var error by mutableStateOf<String?>(null)
+    var error by mutableStateOf<UiText?>(null)
         private set
     var pending by mutableStateOf(true)
         private set
@@ -70,12 +70,12 @@ class RenameSession(initial: List<Entry>) {
             }
             if (revision != requested) return
             preview = result
-            error = preview.firstOrNull { it.error != null }?.error
+            error = preview.firstOrNull { it.error != null }?.error?.toUiText()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             preview = emptyList()
-            error = describe(e)
+            error = describeUiText(e)
         }
         if (revision == requested) pending = false
     }

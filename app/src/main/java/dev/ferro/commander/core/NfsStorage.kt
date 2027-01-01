@@ -27,7 +27,7 @@ class NfsStorage private constructor(
                 val count = reply.readInt()
                 check(handle.isNotEmpty() && count in 0..64)
                 if (count > 0 && (1..count).none { reply.readInt() == 1 }) {
-                    throw StorageError("NFS 匯出不支援 AUTH_SYS")
+                    throw StorageError(ErrorCode.NFS_AUTH_SYS_UNSUPPORTED)
                 }
                 handle
             }
@@ -81,12 +81,12 @@ class NfsStorage private constructor(
         val parts = at.path.split('/')
         for ((index, name) in parts.withIndex()) {
             val node = lookup(handle, name)
-            if (node.attr.type !in 1..2) throw StorageError("不支援符號連結或特殊檔案")
+            if (node.attr.type !in 1..2) throw StorageError(ErrorCode.SYMLINK_OR_SPECIAL_UNSUPPORTED)
             if (index == parts.lastIndex) return node
             check(node.attr.type == 2)
             handle = node.handle
         }
-        throw StorageError("無效的 NFS 路徑")
+        throw StorageError(ErrorCode.NFS_INVALID_PATH)
     }
 
     private fun directory(at: Location): ByteArray = resolve(at).also { check(it.attr.type == 2) }.handle
@@ -95,7 +95,7 @@ class NfsStorage private constructor(
         try {
             resolve(path).attr.entry(path)
         } catch (e: NfsFailure) {
-            if (e.code == 2) null else throw e
+            if (e.nfsCode == 2) null else throw e
         }
     }
 
@@ -108,7 +108,7 @@ class NfsStorage private constructor(
                 visit(it)
             }, plus = true)
         } catch (e: NfsFailure) {
-            if (emitted || e.code != 10004) throw e // NFS3ERR_NOTSUPP
+            if (emitted || e.nfsCode != 10004) throw e // NFS3ERR_NOTSUPP
             entries(folder, handle, visit, plus = false)
         }
     }
@@ -234,7 +234,7 @@ class NfsStorage private constructor(
             val item = resolve(from)
             val target = stat(to)
             if (replace) check(item.attr.type == 1 && target?.directory == false)
-            else if (target != null) throw StorageError("目的地已存在")
+            else if (target != null) throw StorageError(ErrorCode.DESTINATION_EXISTS)
             call(14) {
                 opaque(src)
                 string(from.name)

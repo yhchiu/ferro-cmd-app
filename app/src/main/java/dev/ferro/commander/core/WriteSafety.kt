@@ -10,7 +10,7 @@ internal fun Storage.requireSpace(bytes: Long) {
     if (this !is LocalStorage) return
     val free = freeBytes()
     if (bytes < 0 || free < LOCAL_RESERVE || bytes > writableBytes(free)) {
-        throw StorageError("本機空間不足，需另保留 16 MiB")
+        throw StorageError(ErrorCode.LOCAL_SPACE_LOW)
     }
 }
 
@@ -79,14 +79,14 @@ class RecoveryJournal(private val directory: File) {
     /** Only called after the user confirms the displayed file and action. */
     fun recover(files: FileStore, item: PendingFile) {
         val source = files[item.temp]
-        val actual = source.stat(item.temp) ?: throw StorageError("找不到暫存檔")
-        if (item.observed != actual) throw StorageError("暫存檔已變更，請重新檢查")
+        val actual = source.stat(item.temp) ?: throw StorageError(ErrorCode.TEMP_FILE_NOT_FOUND)
+        if (item.observed != actual) throw StorageError(ErrorCode.TEMP_FILE_CHANGED)
         if (item.original != null) {
-            if (item.original.copy(at = item.temp) != actual) throw StorageError("原件資料已變更，請手動檢查")
+            if (item.original.copy(at = item.temp) != actual) throw StorageError(ErrorCode.ORIGINAL_CHANGED_MANUAL)
             files.requireNew(item.target)
             source.move(item.temp, item.target)
         } else {
-            if (actual.directory) throw StorageError("暫存項目不是檔案")
+            if (actual.directory) throw StorageError(ErrorCode.TEMP_NOT_FILE)
             source.delete(item.temp)
         }
         forget(item.temp)

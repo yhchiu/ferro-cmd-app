@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dates and times -->
+    <string name="date_unknown">日期不明</string>
+    <string name="time_unknown">時間不明</string>
+    <string name="date_today_time">今天  %1$s</string>
+
+    <!-- Enum labels -->
+    <string name="sort_name">名稱</string>
+    <string name="sort_modified">修改日期</string>
+    <string name="sort_size">大小</string>
+    <string name="sort_type">類型</string>
+    <string name="list_format_simple">簡潔</string>
+    <string name="list_format_detailed">詳細</string>
+    <string name="selection_scope_both">兩者</string>
+    <string name="selection_scope_files">檔案</string>
+    <string name="selection_scope_folders">資料夾</string>
+
+    <!-- Generic & system errors -->
+    <string name="err_operation_failed">操作失敗</string>
+    <string name="err_permission_denied">權限不足，請確認儲存空間存取設定</string>
+    <string name="err_local_space_stopped">本機空間不足，已停止寫入</string>
+    <string name="err_io_failed">讀寫失敗，請確認權限、檔名及可用空間</string>
+    <string name="err_unknown_retry">無法完成操作，請重試</string>
+
+    <!-- Core file & storage errors -->
+    <string name="err_invalid_file_name">請輸入有效的檔案名稱</string>
+    <string name="err_location_offline">此位置已離線</string>
+    <string name="err_location_inaccessible">此位置無法存取</string>
+    <string name="err_already_exists">「%1$s」已存在</string>
+    <string name="err_destination_exists">目的地已存在</string>
+    <string name="err_cannot_rename_root">無法重新命名根目錄</string>
+    <string name="err_cannot_modify_storage_root">無法修改儲存空間根目錄</string>
+    <string name="err_cannot_modify_connection_root">無法修改連線根目錄</string>
+    <string name="err_cannot_modify_share_root">無法修改共享根目錄</string>
+    <string name="err_invalid_selection">選取的項目無效</string>
+    <string name="err_select_at_least_one">請選取至少一個項目</string>
+    <string name="err_selection_contains_child">請勿同時選取資料夾與其內容</string>
+    <string name="err_read_only_destination">請選擇可寫入的目的資料夾</string>
+    <string name="err_read_only_copy_only">唯讀項目只能複製</string>
+    <string name="err_source_missing">來源已不存在</string>
+    <string name="err_file_not_found">找不到檔案</string>
+    <string name="err_file_missing">檔案已不存在</string>
+    <string name="err_total_size_too_large">檔案總量過大</string>
+    <string name="err_destination_inside_source">目的地不可位於來源資料夾內</string>
+    <string name="err_duplicate_selected_names">選取的項目中有重複名稱</string>
+    <string name="err_source_changed_kept">來源已變更，已保留原始檔案</string>
+    <string name="err_source_changed_stopped">來源已變更，已停止傳輸</string>
+    <string name="err_source_changed_reselect">來源已變更，請重新選取</string>
+    <string name="err_source_changed">來源已變更</string>
+    <string name="err_source_or_dest_changed">來源或目的檔案已變更，已停止覆寫</string>
+    <string name="err_dest_changed_stopped">目的檔案已變更，已停止覆寫</string>
+    <string name="err_file_changed_refresh">檔案已變更，請重新整理</string>
+    <string name="err_file_size_changed_reopen">檔案大小已變更，請重新開啟</string>
+    <string name="err_file_length_changed">檔案長度已變更</string>
+    <string name="err_file_length_or_incomplete">檔案長度已變更或資料不完整</string>
+    <string name="err_source_size_changed">來源大小已變更</string>
+    <string name="err_source_incomplete">來源未完整傳輸</string>
+    <string name="err_source_size_invalid">來源大小無效</string>
+    <string name="err_written_size_mismatch">寫入的檔案大小不符</string>
+    <string name="err_downloaded_size_mismatch">下載的檔案大小不符</string>
+    <string name="err_folder_too_deep">資料夾層級過深</string>
+    <string name="err_cannot_replace_same_or_type">無法覆寫相同項目或不同類型的項目</string>
+    <string name="err_symlink_unsupported">不支援符號連結</string>
+    <string name="err_symlink_in_folder">此資料夾含有不支援的符號連結</string>
+    <string name="err_symlink_or_special_unsupported">不支援符號連結或特殊檔案</string>
+    <string name="err_rename_unsupported">此位置不支援重新命名</string>
+    <string name="err_replace_unsupported">此位置不支援安全覆寫</string>
+    <string name="err_seek_unsupported">此來源不支援按位置讀取</string>
+    <string name="err_seek_copy_first">無法定位，請先複製或解壓至一般資料夾</string>
+    <string name="err_reader_closed">讀取器已關閉</string>
+    <string name="err_read_out_of_range">讀取範圍超出檔案大小</string>
+    <string name="err_listing_limit">項目太多或路徑過長，請縮小範圍</string>
+
+    <!-- Space, recovery, export cache, and import -->
+    <string name="err_local_space_low">本機空間不足，需另保留 16 MiB</string>
+    <string name="err_temp_file_not_found">找不到暫存檔</string>
+    <string name="err_temp_file_changed">暫存檔已變更，請重新檢查</string>
+    <string name="err_original_changed_manual">原件資料已變更，請手動檢查</string>
+    <string name="err_temp_not_file">暫存項目不是檔案</string>
+    <string name="err_download_size_unknown">無法確認下載大小</string>
+    <string name="err_stream_unsupported">無法串流此項目</string>
+    <string name="err_local_space_no_download">本機空間不足，無法下載</string>
+    <string name="err_export_cache_delete_partial">部分分享快取無法刪除</string>
+    <string name="err_export_cache_limit">分享快取上限為 2 GiB</string>
+    <string name="err_export_cache_limit_use_copy_or_stream">分享快取上限為 2 GiB，請改用複製或串流</string>
+    <string name="err_export_space_or_cache_low">可用空間或分享快取額度不足</string>
+    <string name="err_import_name_unavailable">無法取得檔名</string>
+    <string name="err_import_open_failed">無法讀取檔案</string>
+
+    <!-- Text, viewer, and images -->
+    <string name="err_text_too_large">文字編輯器支援 1 MiB 以內的檔案</string>
+    <string name="err_text_not_utf8">請選擇 UTF-8 文字檔</string>
+    <string name="err_text_binary_unsupported">無法編輯二進位檔案</string>
+    <string name="err_text_modified_save_as">原檔已被修改，請另存新檔</string>
+    <string name="err_viewer_query_length">請輸入 1 至 1,024 個字元</string>
+    <string name="err_viewer_query_hex">請輸入成對的十六進位數字，例如 41 42</string>
+    <string name="err_image_dimensions_invalid">圖片尺寸過大或格式不支援</string>
+    <string name="err_image_oom">圖片解碼記憶體不足，請關閉其他預覽</string>
+    <string name="err_image_too_large_or_changed">圖片過大或已變更</string>
+    <string name="err_image_incomplete">圖片內容不完整</string>
+    <string name="err_image_size_changed">圖片大小已變更</string>
+    <string name="err_image_decode_failed">無法解碼圖片</string>
+    <string name="err_image_bitmap_limit">圖片解碼超過記憶體限制</string>
+
+    <!-- Archives and ZIP -->
+    <string name="err_archive_inside_source">不能在來源資料夾內建立壓縮檔</string>
+    <string name="err_archive_over_2gib">內容超過 2 GiB，請分批壓縮或勾選由其他工具解壓</string>
+    <string name="err_archive_missing">壓縮檔已不存在</string>
+    <string name="err_zip_empty">ZIP 檔案沒有內容</string>
+    <string name="err_archive_path_unsafe">壓縮檔路徑不安全或層級過深</string>
+    <string name="err_archive_must_extract">此項目需要先解壓縮</string>
+    <string name="err_archive_compressed_must_extract">壓縮項目必須先解壓縮</string>
+    <string name="err_archive_entry_size_invalid">項目大小無效</string>
+    <string name="err_archive_duplicate_or_conflict">壓縮檔項目重複或路徑衝突</string>
+    <string name="err_archive_path_file_conflict">壓縮檔路徑與檔案衝突</string>
+    <string name="err_archive_too_many_entries">壓縮檔項目過多</string>
+    <string name="err_archive_format_unsupported">不支援此壓縮格式</string>
+    <string name="err_archive_max_nesting">最多可瀏覽三層巢狀壓縮檔</string>
+    <string name="err_archive_remote_no_seek">伺服器不支援定位讀取，請先將 ZIP 複製到本機</string>
+    <string name="err_archive_local_no_seek">此項目無法直接定位，請先複製解壓至其他資料夾</string>
+    <string name="err_archive_folder_not_found">找不到壓縮檔內的資料夾</string>
+    <string name="err_archive_entry_not_found">找不到壓縮檔項目</string>
+    <string name="err_archive_extract_size_limit">解壓縮內容超過大小限制</string>
+    <string name="err_archive_read_only">壓縮檔內為唯讀，請複製到其他位置</string>
+    <string name="err_zip_incomplete">ZIP 索引或檔案內容不完整</string>
+    <string name="err_zip_directory_not_found">找不到 ZIP 目錄索引</string>
+    <string name="err_zip_index_too_large">ZIP 索引過大或項目過多</string>
+    <string name="err_zip_encrypted_unsupported">不支援加密 ZIP</string>
+    <string name="err_zip_symlink_unsupported">不支援 ZIP 內的符號連結</string>
+    <string name="err_zip_utf8_required">ZIP 檔名需要 UTF-8 編碼</string>
+    <string name="err_zip_ratio_unsafe">項目大小或壓縮比超過安全限制</string>
+    <string name="err_zip_method_unsupported">不支援此 ZIP 壓縮方式</string>
+    <string name="err_zip_crc_mismatch">ZIP 項目 CRC 不符，內容可能已損壞</string>
+
+    <!-- Batch rename -->
+    <string name="err_rename_cannot_move_target">無法移到這個位置</string>
+    <string name="err_rename_duplicate_target">有重複的目的名稱</string>
+    <string name="err_rename_target_exists">目的地已有同名項目</string>
+    <string name="err_rename_path_conflict">目的路徑與其他項目衝突</string>
+    <string name="err_rename_item_failed">%1$s：%2$s</string>
+    <string name="err_rename_nothing_to_do">沒有需要重新命名的項目</string>
+    <string name="err_rename_verify_failed">無法驗證改名結果</string>
+    <string name="err_rename_rollback_incomplete">無法完整復原，請顯示隱藏檔案並檢查 .ferro 暫存檔</string>
+    <string name="err_rename_empty_token">空白代碼</string>
+    <string name="err_rename_exif_unavailable">無法取得 EXIF 時間</string>
+    <string name="err_rename_date_unavailable">無法取得日期</string>
+    <string name="err_rename_missing_bracket">缺少右方括號 ]</string>
+    <string name="err_rename_path_too_long">產生的路徑太長</string>
+    <string name="err_rename_too_many_folders">資料夾層級過多</string>
+    <string name="err_rename_name_too_long">名稱太長</string>
+    <string name="err_rename_step_invalid">編號增量無效</string>
+    <string name="err_rename_repeat_invalid">每組數量必須大於零</string>
+    <string name="err_rename_letter_counter_range">字母編號超出範圍</string>
+    <string name="err_rename_start_invalid">起始編號無效</string>
+    <string name="err_rename_width_invalid">位數請填 1 至 32 或 a</string>
+    <string name="err_rename_invalid_token">無效的代碼 [%1$s]</string>
+    <string name="err_rename_empty_search_term">搜尋條件不可空白</string>
+    <string name="err_rename_invalid_regex">正規表示式無效</string>
+    <string name="err_rename_invalid_group_number">群組編號無效</string>
+    <string name="err_rename_group_not_found">找不到指定的群組</string>
+    <string name="err_rename_replacement_too_long">取代結果太長</string>
+
+    <!-- Remote profiles & credentials -->
+    <string name="err_remote_host_invalid">請單獨輸入主機名稱或 IP 位址</string>
+    <string name="err_remote_port_invalid">連接埠須介於 1 到 65535</string>
+    <string name="err_remote_smb_share_invalid">請輸入單一共享名稱，不含路徑</string>
+    <string name="err_remote_path_absolute">請輸入以 / 開頭的絕對路徑</string>
+    <string name="err_remote_nfs_ids_invalid">UID 和 GID 必須是非負整數</string>
+    <string name="err_remote_nfs_mount_port_invalid">掛載埠須介於 1 到 65535，留空可自動查詢</string>
+    <string name="err_remote_username_required">請輸入使用者名稱</string>
+    <string name="err_remote_guest_unsupported">此協定不支援訪客登入</string>
+    <string name="err_remote_fields_invalid_chars">連線資料含無效字元</string>
+    <string name="err_remote_smb_name_invalid">此檔名無法用於 Samba 共享</string>
+    <string name="err_remote_duplicate_location">已有這個位置，請選取或編輯原連線</string>
+    <string name="err_protocol_operation_failed">%1$s 操作失敗，請檢查連線、路徑與權限</string>
+    <string name="err_protocol_timeout">%1$s 連線逾時</string>
+    <string name="err_credential_too_large">憑證超過可儲存大小</string>
+    <string name="err_credential_decrypt_failed">無法解密憑證，請清除已儲存的憑證並重新輸入</string>
+    <string name="err_credential_save_failed">無法安全儲存憑證，請檢查螢幕鎖定與儲存空間</string>
+    <string name="err_credential_remove_failed">無法清除憑證，請重試</string>
+    <string name="err_credential_unlock_failed">憑證解鎖失敗</string>
+    <string name="err_credential_not_unlocked">未解鎖憑證，請確認裝置已設定螢幕鎖定後重試</string>
+
+    <!-- Samba / SMB -->
+    <string name="err_smb_guest_only">伺服器只允許訪客存取，請確認帳號或改用訪客登入</string>
+    <string name="err_smb_not_disk_share">此共享不是檔案資料夾</string>
+    <string name="err_smb_unsupported_link">此共享資料夾含有不支援的連結</string>
+    <string name="err_smb_guest_signing">無法以訪客身分建立簽署連線，請確認帳號與密碼</string>
+    <string name="err_smb_logon_failure">登入失敗，請確認帳號、密碼與網域</string>
+    <string name="err_smb_access_denied">Samba 拒絕存取，請確認登入資料與共享權限</string>
+    <string name="err_smb_share_not_found">找不到共享資料夾，請確認共享名稱</string>
+    <string name="err_smb_name_collision">共享資料夾內已有同名項目</string>
+    <string name="err_smb_sharing_violation">檔案正由其他程式使用</string>
+    <string name="err_smb_disk_full">共享儲存空間不足</string>
+    <string name="err_smb_operation_failed">Samba 操作失敗，請確認檔案、權限或重新連線</string>
+    <string name="err_smb_connect_failed">無法連線至 Samba，請確認網路、主機、連接埠與登入資料</string>
+
+    <!-- SFTP -->
+    <string name="err_sftp_no_space">SFTP 空間或配額不足</string>
+    <string name="err_sftp_host_key_required">請先核對 SFTP 主機指紋</string>
+    <string name="err_sftp_key_required">請先匯入 SFTP 私鑰</string>
+    <string name="err_sftp_key_parse_failed">無法讀取 SFTP 私鑰，請檢查格式及 Passphrase</string>
+    <string name="err_sftp_key_read_failed">無法讀取私鑰</string>
+    <string name="err_sftp_key_size_invalid">私鑰不可為空，大小上限為 128 KiB</string>
+    <string name="err_sftp_key_auth_failed">SFTP 私鑰登入失敗，請檢查帳號及已授權的公鑰</string>
+    <string name="err_sftp_host_key_mismatch">SFTP 主機指紋不符，已拒絕連線。請向管理員核對後再移除並重建連線。</string>
+    <string name="err_sftp_auth_failed">SFTP 登入失敗，請檢查帳號、密碼及伺服器設定</string>
+
+    <!-- FTP -->
+    <string name="err_ftp_listing_unsupported">FTP 目錄格式不支援，已停止操作</string>
+    <string name="err_ftp_listing_line_too_long">FTP 目錄記錄過長</string>
+    <string name="err_ftp_requires_mlsd">此 FTP 目錄格式需要 MLSD 支援</string>
+    <string name="err_ftp_cwd_failed">FTP 無法進入資料夾</string>
+    <string name="err_ftp_list_failed">FTP 無法列出資料夾</string>
+    <string name="err_ftp_list_incomplete">FTP 目錄讀取未完成</string>
+    <string name="err_ftp_password_invalid_chars">FTP 密碼含無效字元</string>
+    <string name="err_ftp_rejected">FTP 伺服器拒絕操作，請檢查路徑與權限</string>
+    <string name="err_ftp_auth_failed">FTP 登入失敗，請檢查帳號與密碼</string>
+    <string name="err_ftp_no_seek">FTP 伺服器不支援定位讀取，請先複製到本機</string>
+    <string name="err_ftp_read_failed">FTP 無法讀取檔案</string>
+    <string name="err_ftp_no_space">FTP 空間或配額不足</string>
+    <string name="err_ftp_upload_failed">FTP 無法完成上傳，請確認路徑與權限</string>
+
+    <!-- NFS -->
+    <string name="err_nfs_name_too_long">NFS 路徑或檔案名稱過長</string>
+    <string name="err_nfs_bad_response">NFS 回應格式錯誤</string>
+    <string name="err_nfs_bad_size">NFS 回應大小異常</string>
+    <string name="err_nfs_access_denied">NFS 拒絕存取，請檢查匯出設定、來源埠限制與 UID/GID</string>
+    <string name="err_nfs_not_found">NFS 找不到路徑</string>
+    <string name="err_nfs_no_space">NFS 空間或配額不足</string>
+    <string name="err_nfs_read_only">NFS 此位置為唯讀</string>
+    <string name="err_nfs_stale_handle">NFS 檔案控制代碼已失效，請重新連線</string>
+    <string name="err_nfs_failed">NFS 操作失敗（%1$d）</string>
+    <string name="err_nfs_response_too_large">NFS 回應超過上限</string>
+    <string name="err_nfs_too_many_fragments">NFS 回應片段過多</string>
+    <string name="err_nfs_rpc_rejected">NFS 伺服器拒絕 RPC 請求</string>
+    <string name="err_nfs_proc_unsupported">伺服器不支援此 NFSv3 程序</string>
+    <string name="err_nfs_mount_port_failed">無法查詢 NFSv3 掛載埠，請確認 rpcbind 或手動指定掛載埠</string>
+    <string name="err_nfs_auth_sys_unsupported">NFS 匯出不支援 AUTH_SYS</string>
+    <string name="err_nfs_invalid_path">無效的 NFS 路徑</string>
+</resources>

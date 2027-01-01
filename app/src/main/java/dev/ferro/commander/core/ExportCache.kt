@@ -11,7 +11,7 @@ private val exportLock = Any()
 
 /** Serialize admission, publication and collection across activity instances. */
 internal class ExportCache(private val root: File, private val limit: Long = MAX_EXTRACTED) {
-    private val cache = LocalStorage(EXPORTS, "分享暫存", root)
+    private val cache = LocalStorage(EXPORTS, EXPORTS, root)
     private fun visit(folder: File, action: (File) -> Unit) {
         if (!folder.isDirectory) return
         Files.newDirectoryStream(folder.toPath()).use { entries ->
@@ -34,7 +34,7 @@ internal class ExportCache(private val root: File, private val limit: Long = MAX
         val cutoff = System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)
         visit(root) {
             if (all || it.name.startsWith(PENDING) || it.lastModified() < cutoff) {
-                if (!it.deleteRecursively() && all) throw StorageError("部分分享快取無法刪除")
+                if (!it.deleteRecursively() && all) throw StorageError(ErrorCode.EXPORT_CACHE_DELETE_PARTIAL)
             }
         }
     }
@@ -50,9 +50,9 @@ internal class ExportCache(private val root: File, private val limit: Long = MAX
 
     fun stage(files: FileStore, items: List<Entry>, progress: Progress): List<Entry> = synchronized(exportLock) {
         val size = downloadSize(items)
-        if (size > limit) throw StorageError("分享快取上限為 2 GiB")
+        if (size > limit) throw StorageError(ErrorCode.EXPORT_CACHE_LIMIT)
         files.checkExport(items)
-        if (!DownloadSpace(size, available()).sufficient) throw StorageError("可用空間或分享快取額度不足")
+        if (!DownloadSpace(size, available()).sufficient) throw StorageError(ErrorCode.EXPORT_SPACE_OR_CACHE_LOW)
         root.mkdirs()
         val key = UUID.randomUUID().toString()
         val pending = cache.root.child(PENDING + key)
@@ -65,7 +65,7 @@ internal class ExportCache(private val root: File, private val limit: Long = MAX
                 val source = files[entry.at]
                 // FTP checks the same metadata on a cancellable socket in checkedInput.
                 if (entry.directory || (source !is FtpStorage && source.stat(entry.at) != entry)) {
-                    throw StorageError("來源已變更，請重新選取")
+                    throw StorageError(ErrorCode.SOURCE_CHANGED_RESELECT)
                 }
                 val parent = pending.child(index.toString())
                 cache.mkdir(parent)
@@ -75,7 +75,7 @@ internal class ExportCache(private val root: File, private val limit: Long = MAX
                         progress(entry.at, count)
                     }
                 }
-                if (cache.stat(at)?.size != entry.size) throw StorageError("下載的檔案大小不符")
+                if (cache.stat(at)?.size != entry.size) throw StorageError(ErrorCode.DOWNLOADED_SIZE_MISMATCH)
                 entry.copy(at = ready.child(index.toString()).child(entry.name))
             }
             progress(ready, 0)

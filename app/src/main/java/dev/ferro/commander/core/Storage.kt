@@ -1,10 +1,7 @@
 package dev.ferro.commander.core
 
-import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-
-open class StorageError(message: String) : IOException(message)
 
 /** A portable location. Connection configuration and credentials never belong in paths. */
 data class Location(val source: String, val path: String = "") {
@@ -26,7 +23,7 @@ data class Location(val source: String, val path: String = "") {
 
 private fun validateName(name: String) {
     if (name.isBlank() || name == "." || name == ".." || name.any { it == '/' || it == '\\' || it.isISOControl() }) {
-        throw StorageError("請輸入有效的檔案名稱")
+        throw StorageError(ErrorCode.INVALID_FILE_NAME)
     }
 }
 
@@ -56,7 +53,7 @@ interface Storage {
 
     /** Capability checks must not perform I/O. Some containers only allow seeking in stored entries. */
     fun canSeek(file: Location): Boolean = false
-    fun openReader(file: Location): RangeReader = throw StorageError("此來源不支援按位置讀取")
+    fun openReader(file: Location): RangeReader = throw StorageError(ErrorCode.SEEK_UNSUPPORTED)
 
     fun stat(path: Location): Entry?
     fun sameItem(a: Location, b: Location): Boolean = a.source == b.source && a.path.equals(b.path, ignoreCase)
@@ -70,12 +67,12 @@ interface Storage {
     fun create(file: Location): OutputStream
     fun mkdir(folder: Location)
     fun delete(item: Location) // Files and empty directories only.
-    fun move(from: Location, to: Location): Unit = throw StorageError("此位置不支援重新命名")
-    fun replace(temp: Location, to: Location): Unit = throw StorageError("此位置不支援安全覆寫")
+    fun move(from: Location, to: Location): Unit = throw StorageError(ErrorCode.RENAME_UNSUPPORTED)
+    fun replace(temp: Location, to: Location): Unit = throw StorageError(ErrorCode.REPLACE_UNSUPPORTED)
     fun setModified(item: Location, millis: Long) {}
 }
 
-enum class Order(val label: String) { Name("名稱"), Modified("修改日期"), Size("大小"), Type("類型") }
+enum class Order { Name, Modified, Size, Type }
 
 data class Listing(
     val order: Order = Order.Name,

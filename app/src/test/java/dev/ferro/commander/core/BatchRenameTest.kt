@@ -33,13 +33,14 @@ class BatchRenameTest {
     }
 
     @Test fun conflictsAndStalePreviewsCannotOverwriteFiles() {
-        assertTrue(preview(RenameRules("same")).all { it.error != null })
+        assertTrue(preview(RenameRules("same")).all { it.error?.code == ErrorCode.RENAME_DUPLICATE_TARGET })
         val changes = preview(RenameRules("new-[N]"))
         val other = root.child("new-b.txt")
         files.importFile(other, "external".byteInputStream())
-        assertThrows(StorageError::class.java) { files.batchRename(changes) }
+        val err = assertThrows(StorageError::class.java) { files.batchRename(changes) }
+        assertEquals(ErrorCode.RENAME_ITEM_FAILED, err.code)
         assertEquals("external", files.readText(other))
-        assertNotNull(preview(RenameRules("new-[N]")).last().error)
+        assertEquals(ErrorCode.RENAME_TARGET_EXISTS, preview(RenameRules("new-[N]")).last().error?.code)
         entries.forEach { assertEquals(it.name, files.readText(it.at)) }
     }
 

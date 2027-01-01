@@ -18,7 +18,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
         require(sources.isNotEmpty() && byId.size == sources.size)
     }
 
-    operator fun get(at: Location): Storage = byId[at.source] ?: throw StorageError("此位置已離線")
+    operator fun get(at: Location): Storage = byId[at.source] ?: throw StorageError(ErrorCode.LOCATION_OFFLINE)
 
     internal fun contains(parent: Location, candidate: Location) =
         parent.source == candidate.source && parent.contains(candidate, get(parent).ignoreCase)
@@ -80,7 +80,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
     }
 
     internal fun requireNew(at: Location) {
-        if (get(at).stat(at) != null) throw StorageError("「${at.name}」已存在")
+        if (get(at).stat(at) != null) throw StorageError(ErrorCode.ALREADY_EXISTS, at.name)
     }
 
     fun create(at: Location, folder: Boolean) {
@@ -89,7 +89,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
     }
 
     fun rename(at: Location, name: String) {
-        val target = at.parent?.child(name) ?: throw StorageError("無法重新命名根目錄")
+        val target = at.parent?.child(name) ?: throw StorageError(ErrorCode.CANNOT_RENAME_ROOT)
         if (target == at) return
         requireNew(target)
         get(at).move(at, target)
@@ -135,11 +135,11 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
 
     internal fun validateSelection(items: List<Location>) {
         val paths = items.toSet()
-        if (paths.size != items.size || paths.isEmpty() || paths.any { it.root }) throw StorageError("選取的項目無效")
+        if (paths.size != items.size || paths.isEmpty() || paths.any { it.root }) throw StorageError(ErrorCode.INVALID_SELECTION)
         for (item in paths) {
             var parent = item.parent
             while (parent != null) {
-                if (parent in paths) throw StorageError("請勿同時選取資料夾與其內容")
+                if (parent in paths) throw StorageError(ErrorCode.SELECTION_CONTAINS_CHILD)
                 parent = parent.parent
             }
         }
@@ -147,8 +147,8 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
 
     internal fun validateTransfer(items: List<Location>, folder: Location, move: Boolean) {
         validateSelection(items)
-        if (get(folder).readOnly) throw StorageError("請選擇可寫入的目的資料夾")
-        if (move && items.any { get(it).readOnly }) throw StorageError("唯讀項目只能複製")
+        if (get(folder).readOnly) throw StorageError(ErrorCode.READ_ONLY_DESTINATION)
+        if (move && items.any { get(it).readOnly }) throw StorageError(ErrorCode.READ_ONLY_COPY_ONLY)
         for ((id, paths) in items.groupBy { it.source }) {
             (byId[id] as? ArchiveStorage)?.extractionSize(paths)
         }
@@ -161,9 +161,9 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
         for (item in items) {
             if (move && item.source == folder.source) continue
             // Budget the complete selection before publishing even the first merged child.
-            val entry = get(item).stat(item) ?: throw StorageError("來源已不存在")
+            val entry = get(item).stat(item) ?: throw StorageError(ErrorCode.SOURCE_MISSING)
             val bytes = downloadSize(tree(entry, progress))
-            if (bytes > Long.MAX_VALUE - total) throw StorageError("檔案總量過大")
+            if (bytes > Long.MAX_VALUE - total) throw StorageError(ErrorCode.TOTAL_SIZE_TOO_LARGE)
             total += bytes
         }
         target.requireSpace(total)
@@ -173,10 +173,10 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
     fun transfer(items: List<Location>, folder: Location, move: Boolean, progress: Progress = { _, _ -> }) {
         validateTransfer(items, folder, move)
         val targets = items.map { item ->
-            if (contains(item, folder)) throw StorageError("目的地不可位於來源資料夾內")
+            if (contains(item, folder)) throw StorageError(ErrorCode.DESTINATION_INSIDE_SOURCE)
             folder.child(item.name).also { requireNew(it) }
         }
-        if (targets.distinct().size != targets.size) throw StorageError("選取的項目中有重複名稱")
+        if (targets.distinct().size != targets.size) throw StorageError(ErrorCode.DUPLICATE_SELECTED_NAMES)
         preflight(items, folder, move, progress)
         items.forEachIndexed { index, item -> transferNew(item, targets[index], move, progress) }
     }
@@ -187,7 +187,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
         if (move && item.source == target.source && get(item).supportsMove) {
             get(item).move(item, target)
         } else {
-            val source = get(item).stat(item) ?: throw StorageError("來源已不存在")
+            val source = get(item).stat(item) ?: throw StorageError(ErrorCode.SOURCE_MISSING)
             val copied = mutableListOf<Entry>()
             try {
                 copy(source, target, copied, progress)
@@ -204,7 +204,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
                     val from = record.at
                     progress(from, 0)
                     if (!record.directory && get(from).stat(from) != record) {
-                        throw StorageError("來源已變更，已保留原始檔案")
+                        throw StorageError(ErrorCode.SOURCE_CHANGED_KEPT)
                     }
                     get(from).delete(from)
                 }
@@ -233,7 +233,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
             entries.add(item)
             if (item.directory) get(item.at).scan(item.at, { progress(item.at, 0) }) {
                 progress(it.at, 0)
-                if (depth >= MAX_DEPTH) throw StorageError("資料夾層級過深")
+                if (depth >= MAX_DEPTH) throw StorageError(ErrorCode.FOLDER_TOO_DEEP)
                 budget.charge(it.at)
                 pending.add(it to depth + 1)
             }
@@ -258,7 +258,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
                     }
                     copied.add(item)
                 }
-                if (volume.stat(target)?.size != item.size) throw StorageError("寫入的檔案大小不符")
+                if (volume.stat(target)?.size != item.size) throw StorageError(ErrorCode.WRITTEN_SIZE_MISMATCH)
             }
         }
         for (item in copied.asReversed()) {
@@ -273,7 +273,7 @@ class FileStore(val sources: List<Storage>, internal val journal: RecoveryJourna
 
     internal fun remove(item: Location, progress: Progress) {
         progress(item, 0)
-        val root = get(item).stat(item) ?: throw StorageError("找不到檔案")
+        val root = get(item).stat(item) ?: throw StorageError(ErrorCode.FILE_NOT_FOUND)
         for (entry in tree(root, progress).asReversed()) {
             progress(entry.at, 0)
             get(entry.at).delete(entry.at)
@@ -297,10 +297,10 @@ internal fun InputStream.transferChecked(output: OutputStream, expected: Long, o
     var remaining = expected
     transfer(output) { count ->
         if (expected >= 0) {
-            if (count > remaining) throw StorageError("來源大小已變更")
+            if (count > remaining) throw StorageError(ErrorCode.SOURCE_SIZE_CHANGED)
             remaining -= count
         }
         onChunk(count)
     }
-    if (remaining > 0) throw StorageError("來源未完整傳輸")
+    if (remaining > 0) throw StorageError(ErrorCode.SOURCE_INCOMPLETE)
 }

@@ -30,12 +30,12 @@ internal fun readListing(
             val row = line.toString().removeSuffix("\r")
             line.setLength(0)
             if (row.isNotEmpty() && (machine || !listHeader.matches(row))) {
-                val entry = parser.parseFTPEntry(row) ?: throw StorageError("FTP 目錄格式不支援，已停止操作")
+                val entry = parser.parseFTPEntry(row) ?: throw StorageError(ErrorCode.FTP_LISTING_UNSUPPORTED)
                 if (entry.name != "." && entry.name != "..") visit(entry)
             }
             if (ch < 0) return
         } else {
-            if (line.length >= 16384) throw StorageError("FTP 目錄記錄過長")
+            if (line.length >= 16384) throw StorageError(ErrorCode.FTP_LISTING_LINE_TOO_LONG)
             line.append(ch.toChar())
         }
     }
@@ -48,12 +48,12 @@ private class ListingClient : FTPClient() {
             else DefaultFTPFileEntryParserFactory().createFileEntryParser(systemType)
         if (parser is org.apache.commons.net.ftp.parser.MVSFTPEntryParser ||
             parser is org.apache.commons.net.ftp.parser.VMSFTPEntryParser) {
-            throw StorageError("此 FTP 目錄格式需要 MLSD 支援")
+            throw StorageError(ErrorCode.FTP_REQUIRES_MLSD)
         }
         val socket = if (machine) _openDataConnection_("MLSD", path) else {
-            if (!changeWorkingDirectory(path)) throw StorageError("FTP 無法進入資料夾")
+            if (!changeWorkingDirectory(path)) throw StorageError(ErrorCode.FTP_CWD_FAILED)
             _openDataConnection_("LIST", "-a") ?: _openDataConnection_("LIST", null)
-        } ?: throw StorageError("FTP 無法列出資料夾")
+        } ?: throw StorageError(ErrorCode.FTP_LIST_FAILED)
         try {
             socket.use { readListing(it.getInputStream(), parser, machine, checkpoint, visit) }
         } catch (e: Exception) {
@@ -61,7 +61,7 @@ private class ListingClient : FTPClient() {
             runCatching { disconnect() }
             throw e
         }
-        if (!completePendingCommand()) throw StorageError("FTP 目錄讀取未完成")
+        if (!completePendingCommand()) throw StorageError(ErrorCode.FTP_LIST_INCOMPLETE)
     }
 }
 
@@ -82,7 +82,7 @@ class FtpStorage private constructor(
     companion object {
         fun connect(profile: RemoteProfile, password: CharArray): FtpStorage = Protocol.FTP.io {
             require(profile.protocol == Protocol.FTP)
-            if (password.any { it == '\r' || it == '\n' || it == '\u0000' }) throw StorageError("FTP 密碼含無效字元")
+            if (password.any { it == '\r' || it == '\n' || it == '\u0000' }) throw StorageError(ErrorCode.FTP_PASSWORD_INVALID_CHARS)
             val storage = FtpStorage(profile, if (profile.guest) charArrayOf() else password.copyOf())
             try {
                 storage.apply {
@@ -98,7 +98,7 @@ class FtpStorage private constructor(
         }
 
         private fun Boolean.verify() {
-            if (!this) throw StorageError("FTP 伺服器拒絕操作，請檢查路徑與權限")
+            if (!this) throw StorageError(ErrorCode.FTP_REJECTED)
         }
     }
 
@@ -115,7 +115,7 @@ class FtpStorage private constructor(
                 connect(profile.host, profile.port)
                 FTPReply.isPositiveCompletion(replyCode).verify()
                 if (!login(if (profile.guest) "anonymous" else profile.username, String(password))) {
-                    throw StorageError("FTP 登入失敗，請檢查帳號與密碼")
+                    throw StorageError(ErrorCode.FTP_AUTH_FAILED)
                 }
                 enterLocalPassiveMode()
                 setIpAddressFromPasvResponse(false)
@@ -155,7 +155,7 @@ class FtpStorage private constructor(
                 if (it.name == name) found = it
             }
             val child = found ?: return null
-            if (!child.isDirectory && !child.isFile) throw StorageError("不支援符號連結或特殊檔案")
+            if (!child.isDirectory && !child.isFile) throw StorageError(ErrorCode.SYMLINK_OR_SPECIAL_UNSUPPORTED)
             entry = child.entry(entry.at.child(name))
         }
         return entry
@@ -175,7 +175,7 @@ class FtpStorage private constructor(
     override fun read(file: Location) = reader(file)
 
     override fun openReader(file: Location): RangeReader {
-        if (!canSeek(file)) throw StorageError("FTP 伺服器不支援定位讀取，請先複製到本機")
+        if (!canSeek(file)) throw StorageError(ErrorCode.FTP_NO_SEEK)
         return reader(file)
     }
 
@@ -183,7 +183,7 @@ class FtpStorage private constructor(
         checkpoint()
         val client = login()
         try {
-            if (lookup(item.at, client, checkpoint) != item) throw StorageError("檔案已變更，請重新整理")
+            if (lookup(item.at, client, checkpoint) != item) throw StorageError(ErrorCode.FILE_CHANGED_REFRESH)
             checkpoint()
             reader(item.at, item)
         } finally {
@@ -205,7 +205,7 @@ class FtpStorage private constructor(
                     val client = login()
                     session = client
                     client.restartOffset = offset
-                    input = client.retrieveFileStream(profile.absolute(file)) ?: throw StorageError("FTP 無法讀取檔案")
+                    input = client.retrieveFileStream(profile.absolute(file)) ?: throw StorageError(ErrorCode.FTP_READ_FAILED)
                 }
                 input!!.read(buffer, start, length).also { next = offset + it }
             }
@@ -221,13 +221,13 @@ class FtpStorage private constructor(
 
     private fun vacant(at: Location): String {
         val path = profile.absolute(at, writable = true)
-        if (stat(at) != null) throw StorageError("目的地已存在")
+        if (stat(at) != null) throw StorageError(ErrorCode.DESTINATION_EXISTS)
         return path
     }
 
     private fun FTPClient.uploadFailure(): Nothing = throw StorageError(when (replyCode) {
-        FTPReply.INSUFFICIENT_STORAGE, FTPReply.STORAGE_ALLOCATION_EXCEEDED -> "FTP 空間或配額不足"
-        else -> "FTP 無法完成上傳，請確認路徑與權限"
+        FTPReply.INSUFFICIENT_STORAGE, FTPReply.STORAGE_ALLOCATION_EXCEEDED -> ErrorCode.FTP_NO_SPACE
+        else -> ErrorCode.FTP_UPLOAD_FAILED
     })
 
     @Synchronized override fun create(file: Location): OutputStream = Protocol.FTP.io {

@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import dev.ferro.commander.core.Entry
@@ -30,7 +31,7 @@ import dev.ferro.commander.core.ListFormat
                 Text("格式  ·  共 ${entries.size} 項", color = colors.primary)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     ListFormat.entries.forEach { option ->
-                        FilterChip(format == option, { format = option }, label = { Text(option.label) })
+                        FilterChip(format == option, { format = option }, label = { Text(stringResource(option.labelRes())) })
                     }
                 }
                 Text(if (format == ListFormat.Simple) "每行一個名稱，資料夾以 / 結尾。"

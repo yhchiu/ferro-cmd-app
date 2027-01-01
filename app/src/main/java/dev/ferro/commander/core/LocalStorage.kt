@@ -17,17 +17,17 @@ class LocalStorage(
     override val supportsReplace = true
 
     fun resolve(at: Location): File {
-        if (at.source != id) throw StorageError("此位置無法存取")
+        if (at.source != id) throw StorageError(ErrorCode.LOCATION_INACCESSIBLE)
         var file = base
         if (!at.root) for (part in at.path.split('/')) {
             file = File(file, part)
-            if (Files.isSymbolicLink(file.toPath())) throw StorageError("不支援符號連結")
+            if (Files.isSymbolicLink(file.toPath())) throw StorageError(ErrorCode.SYMLINK_UNSUPPORTED)
         }
         return file
     }
 
     private fun writable(item: Location): File {
-        if (item.root) throw StorageError("無法修改儲存空間根目錄")
+        if (item.root) throw StorageError(ErrorCode.CANNOT_MODIFY_STORAGE_ROOT)
         return resolve(item)
     }
 
@@ -45,7 +45,7 @@ class LocalStorage(
     override fun scan(folder: Location, checkpoint: () -> Unit, visit: (Entry) -> Unit) {
         Files.newDirectoryStream(resolve(folder).toPath()).use { files ->
             for (path in files) {
-                if (Files.isSymbolicLink(path)) throw StorageError("此資料夾含有不支援的符號連結")
+                if (Files.isSymbolicLink(path)) throw StorageError(ErrorCode.SYMLINK_IN_FOLDER)
                 visit(entry(folder.child(path.fileName.toString()), path.toFile()))
             }
         }

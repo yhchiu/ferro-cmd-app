@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +46,7 @@ import dev.ferro.commander.core.*
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.clickable { usePane(); dialogs.show(Menu.Sort) }.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(p.options.order.label, fontSize = 14.sp, color = colors.primary, fontWeight = FontWeight.Medium)
+                Text(stringResource(p.options.order.labelRes()), fontSize = 14.sp, color = colors.primary, fontWeight = FontWeight.Medium)
                 Icon(Icons.Rounded.ArrowDropDown, "排序方式", Modifier.size(18.dp), tint = colors.primary)
             }
             IconAction(if (p.options.descending) Icons.Rounded.ArrowDownward else Icons.Rounded.ArrowUpward,

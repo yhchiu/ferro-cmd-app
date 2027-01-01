@@ -1,0 +1,244 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Ferro Commander</string>
+
+    <!-- Dates and times -->
+    <string name="date_unknown">Unknown date</string>
+    <string name="time_unknown">Unknown time</string>
+    <string name="date_today_time">Today  %1$s</string>
+
+    <!-- Enum labels -->
+    <string name="sort_name">Name</string>
+    <string name="sort_modified">Modified</string>
+    <string name="sort_size">Size</string>
+    <string name="sort_type">Type</string>
+    <string name="list_format_simple">Simple</string>
+    <string name="list_format_detailed">Detailed</string>
+    <string name="selection_scope_both">Both</string>
+    <string name="selection_scope_files">Files</string>
+    <string name="selection_scope_folders">Folders</string>
+
+    <!-- Generic & system errors -->
+    <string name="err_operation_failed">Operation failed</string>
+    <string name="err_permission_denied">Permission denied. Check storage access settings.</string>
+    <string name="err_local_space_stopped">Not enough local storage. Write stopped.</string>
+    <string name="err_io_failed">Read or write failed. Check permissions, file name, and available space.</string>
+    <string name="err_unknown_retry">Could not complete the operation. Please try again.</string>
+
+    <!-- Core file & storage errors -->
+    <string name="err_invalid_file_name">Please enter a valid file name.</string>
+    <string name="err_location_offline">This location is offline.</string>
+    <string name="err_location_inaccessible">This location cannot be accessed.</string>
+    <string name="err_already_exists">“%1$s” already exists.</string>
+    <string name="err_destination_exists">Destination already exists.</string>
+    <string name="err_cannot_rename_root">Cannot rename the root directory.</string>
+    <string name="err_cannot_modify_storage_root">Cannot modify the storage root directory.</string>
+    <string name="err_cannot_modify_connection_root">Cannot modify the connection root directory.</string>
+    <string name="err_cannot_modify_share_root">Cannot modify the share root directory.</string>
+    <string name="err_invalid_selection">Selected items are invalid.</string>
+    <string name="err_select_at_least_one">Please select at least one item.</string>
+    <string name="err_selection_contains_child">Do not select both a folder and its contents.</string>
+    <string name="err_read_only_destination">Please choose a writable destination folder.</string>
+    <string name="err_read_only_copy_only">Read-only items can only be copied.</string>
+    <string name="err_source_missing">Source no longer exists.</string>
+    <string name="err_file_not_found">File not found.</string>
+    <string name="err_file_missing">File no longer exists.</string>
+    <string name="err_total_size_too_large">Total file size is too large.</string>
+    <string name="err_destination_inside_source">Destination cannot be inside the source folder.</string>
+    <string name="err_duplicate_selected_names">Selected items contain duplicate names.</string>
+    <string name="err_source_changed_kept">Source changed; original file was kept.</string>
+    <string name="err_source_changed_stopped">Source changed; transfer stopped.</string>
+    <string name="err_source_changed_reselect">Source changed; please select again.</string>
+    <string name="err_source_changed">Source changed.</string>
+    <string name="err_source_or_dest_changed">Source or destination file changed; overwrite stopped.</string>
+    <string name="err_dest_changed_stopped">Destination file changed; overwrite stopped.</string>
+    <string name="err_file_changed_refresh">File changed; please refresh.</string>
+    <string name="err_file_size_changed_reopen">File size changed; please reopen.</string>
+    <string name="err_file_length_changed">File length changed.</string>
+    <string name="err_file_length_or_incomplete">File length changed or data is incomplete.</string>
+    <string name="err_source_size_changed">Source size changed.</string>
+    <string name="err_source_incomplete">Source transfer was incomplete.</string>
+    <string name="err_source_size_invalid">Source size is invalid.</string>
+    <string name="err_written_size_mismatch">Written file size does not match.</string>
+    <string name="err_downloaded_size_mismatch">Downloaded file size does not match.</string>
+    <string name="err_folder_too_deep">Folder nesting is too deep.</string>
+    <string name="err_cannot_replace_same_or_type">Cannot overwrite the same item or an item of a different type.</string>
+    <string name="err_symlink_unsupported">Symbolic links are not supported.</string>
+    <string name="err_symlink_in_folder">This folder contains unsupported symbolic links.</string>
+    <string name="err_symlink_or_special_unsupported">Symbolic links or special files are not supported.</string>
+    <string name="err_rename_unsupported">This location does not support renaming.</string>
+    <string name="err_replace_unsupported">This location does not support safe overwrite.</string>
+    <string name="err_seek_unsupported">This source does not support positional reads.</string>
+    <string name="err_seek_copy_first">Cannot seek. Copy or extract to a regular folder first.</string>
+    <string name="err_reader_closed">Reader is closed.</string>
+    <string name="err_read_out_of_range">Read range exceeds file size.</string>
+    <string name="err_listing_limit">Too many items or paths are too long. Please narrow your scope.</string>
+
+    <!-- Space, recovery, export cache, and import -->
+    <string name="err_local_space_low">Not enough local storage. 16 MiB must remain free.</string>
+    <string name="err_temp_file_not_found">Temporary file not found.</string>
+    <string name="err_temp_file_changed">Temporary file changed. Please check again.</string>
+    <string name="err_original_changed_manual">Original item changed. Please inspect it manually.</string>
+    <string name="err_temp_not_file">Temporary item is not a file.</string>
+    <string name="err_download_size_unknown">Cannot determine download size.</string>
+    <string name="err_stream_unsupported">Cannot stream this item.</string>
+    <string name="err_local_space_no_download">Not enough local storage to download.</string>
+    <string name="err_export_cache_delete_partial">Some share cache files could not be deleted.</string>
+    <string name="err_export_cache_limit">Share cache limit is 2 GiB.</string>
+    <string name="err_export_cache_limit_use_copy_or_stream">Share cache limit is 2 GiB. Use copy or stream instead.</string>
+    <string name="err_export_space_or_cache_low">Not enough free space or share cache quota.</string>
+    <string name="err_import_name_unavailable">Could not get file name.</string>
+    <string name="err_import_open_failed">Could not read file.</string>
+
+    <!-- Text, viewer, and images -->
+    <string name="err_text_too_large">Text editor supports files up to 1 MiB.</string>
+    <string name="err_text_not_utf8">Please choose a UTF-8 text file.</string>
+    <string name="err_text_binary_unsupported">Cannot edit binary files.</string>
+    <string name="err_text_modified_save_as">Original file was modified. Please use Save as.</string>
+    <string name="err_viewer_query_length">Please enter 1 to 1,024 characters.</string>
+    <string name="err_viewer_query_hex">Please enter pairs of hex digits, e.g. 41 42.</string>
+    <string name="err_image_dimensions_invalid">Image dimensions are too large or format is unsupported.</string>
+    <string name="err_image_oom">Not enough memory to decode image. Close other previews.</string>
+    <string name="err_image_too_large_or_changed">Image is too large or has changed.</string>
+    <string name="err_image_incomplete">Image data is incomplete.</string>
+    <string name="err_image_size_changed">Image size changed.</string>
+    <string name="err_image_decode_failed">Could not decode image.</string>
+    <string name="err_image_bitmap_limit">Decoded image exceeds memory limit.</string>
+
+    <!-- Archives and ZIP -->
+    <string name="err_archive_inside_source">Cannot create an archive inside a source folder.</string>
+    <string name="err_archive_over_2gib">Content exceeds 2 GiB. Split into smaller archives or allow external extraction.</string>
+    <string name="err_archive_missing">Archive no longer exists.</string>
+    <string name="err_zip_empty">ZIP archive has no entries.</string>
+    <string name="err_archive_path_unsafe">Archive path is unsafe or nested too deeply.</string>
+    <string name="err_archive_must_extract">This item must be extracted first.</string>
+    <string name="err_archive_compressed_must_extract">Compressed items must be extracted first.</string>
+    <string name="err_archive_entry_size_invalid">Entry size is invalid.</string>
+    <string name="err_archive_duplicate_or_conflict">Archive contains duplicate entries or path conflicts.</string>
+    <string name="err_archive_path_file_conflict">Archive folder path conflicts with a file.</string>
+    <string name="err_archive_too_many_entries">Archive contains too many entries.</string>
+    <string name="err_archive_format_unsupported">This archive format is not supported.</string>
+    <string name="err_archive_max_nesting">Up to three nested archive layers can be browsed.</string>
+    <string name="err_archive_remote_no_seek">Server does not support positional reads. Copy the ZIP locally first.</string>
+    <string name="err_archive_local_no_seek">This item cannot be read directly. Copy or extract it to another folder first.</string>
+    <string name="err_archive_folder_not_found">Folder not found in archive.</string>
+    <string name="err_archive_entry_not_found">Archive entry not found.</string>
+    <string name="err_archive_extract_size_limit">Extracted content exceeds size limit.</string>
+    <string name="err_archive_read_only">Archives are read-only. Copy items to another location.</string>
+    <string name="err_zip_incomplete">ZIP directory or file content is incomplete.</string>
+    <string name="err_zip_directory_not_found">ZIP central directory not found.</string>
+    <string name="err_zip_index_too_large">ZIP index is too large or has too many entries.</string>
+    <string name="err_zip_encrypted_unsupported">Encrypted ZIP archives are not supported.</string>
+    <string name="err_zip_symlink_unsupported">Symbolic links inside ZIP archives are not supported.</string>
+    <string name="err_zip_utf8_required">ZIP file names must use UTF-8 encoding.</string>
+    <string name="err_zip_ratio_unsafe">Entry size or compression ratio exceeds safety limits.</string>
+    <string name="err_zip_method_unsupported">This ZIP compression method is not supported.</string>
+    <string name="err_zip_crc_mismatch">ZIP entry CRC mismatch. Content may be corrupted.</string>
+
+    <!-- Batch rename -->
+    <string name="err_rename_cannot_move_target">Cannot move to this location.</string>
+    <string name="err_rename_duplicate_target">Duplicate destination name.</string>
+    <string name="err_rename_target_exists">An item with the same name already exists at the destination.</string>
+    <string name="err_rename_path_conflict">Destination path conflicts with another item.</string>
+    <string name="err_rename_item_failed">%1$s: %2$s</string>
+    <string name="err_rename_nothing_to_do">No items need to be renamed.</string>
+    <string name="err_rename_verify_failed">Could not verify rename result.</string>
+    <string name="err_rename_rollback_incomplete">Could not fully roll back. Show hidden files and check .ferro temporary files.</string>
+    <string name="err_rename_empty_token">Empty token.</string>
+    <string name="err_rename_exif_unavailable">Could not read EXIF date.</string>
+    <string name="err_rename_date_unavailable">Date unavailable.</string>
+    <string name="err_rename_missing_bracket">Missing closing bracket ].</string>
+    <string name="err_rename_path_too_long">Generated path is too long.</string>
+    <string name="err_rename_too_many_folders">Too many folder levels.</string>
+    <string name="err_rename_name_too_long">Name is too long.</string>
+    <string name="err_rename_step_invalid">Counter step is invalid.</string>
+    <string name="err_rename_repeat_invalid">Repeat count must be greater than zero.</string>
+    <string name="err_rename_letter_counter_range">Letter counter is out of range.</string>
+    <string name="err_rename_start_invalid">Counter start value is invalid.</string>
+    <string name="err_rename_width_invalid">Digits must be 1 to 32 or a.</string>
+    <string name="err_rename_invalid_token">Invalid token [%1$s].</string>
+    <string name="err_rename_empty_search_term">Search term cannot be empty.</string>
+    <string name="err_rename_invalid_regex">Invalid regular expression.</string>
+    <string name="err_rename_invalid_group_number">Invalid group number.</string>
+    <string name="err_rename_group_not_found">Specified capture group not found.</string>
+    <string name="err_rename_replacement_too_long">Replacement result is too long.</string>
+
+    <!-- Remote profiles & credentials -->
+    <string name="err_remote_host_invalid">Enter only a host name or IP address.</string>
+    <string name="err_remote_port_invalid">Port must be between 1 and 65535.</string>
+    <string name="err_remote_smb_share_invalid">Enter a single share name without paths.</string>
+    <string name="err_remote_path_absolute">Enter an absolute path starting with /.</string>
+    <string name="err_remote_nfs_ids_invalid">UID and GID must be non-negative integers.</string>
+    <string name="err_remote_nfs_mount_port_invalid">Mount port must be 1 to 65535, or leave blank to auto-detect.</string>
+    <string name="err_remote_username_required">Please enter a username.</string>
+    <string name="err_remote_guest_unsupported">This protocol does not support guest login.</string>
+    <string name="err_remote_fields_invalid_chars">Connection details contain invalid characters.</string>
+    <string name="err_remote_smb_name_invalid">This file name cannot be used on a Samba share.</string>
+    <string name="err_remote_duplicate_location">This location already exists. Select or edit the existing connection.</string>
+    <string name="err_protocol_operation_failed">%1$s operation failed. Check connection, path, and permissions.</string>
+    <string name="err_protocol_timeout">%1$s connection timed out.</string>
+    <string name="err_credential_too_large">Credentials exceed maximum storable size.</string>
+    <string name="err_credential_decrypt_failed">Could not decrypt credentials. Clear saved credentials and re-enter them.</string>
+    <string name="err_credential_save_failed">Could not save credentials securely. Check screen lock and storage.</string>
+    <string name="err_credential_remove_failed">Could not clear credentials. Please try again.</string>
+    <string name="err_credential_unlock_failed">Failed to unlock credentials.</string>
+    <string name="err_credential_not_unlocked">Credentials were not unlocked. Ensure a screen lock is set and try again.</string>
+
+    <!-- Samba / SMB -->
+    <string name="err_smb_guest_only">Server only allows guest access. Check your account or use guest login.</string>
+    <string name="err_smb_not_disk_share">This share is not a file folder.</string>
+    <string name="err_smb_unsupported_link">This shared folder contains unsupported links.</string>
+    <string name="err_smb_guest_signing">Cannot create a signed connection as guest. Check username and password.</string>
+    <string name="err_smb_logon_failure">Sign-in failed. Check username, password, and domain.</string>
+    <string name="err_smb_access_denied">Samba access denied. Check credentials and share permissions.</string>
+    <string name="err_smb_share_not_found">Shared folder not found. Check the share name.</string>
+    <string name="err_smb_name_collision">An item with the same name already exists in the share.</string>
+    <string name="err_smb_sharing_violation">File is in use by another program.</string>
+    <string name="err_smb_disk_full">Shared storage is full.</string>
+    <string name="err_smb_operation_failed">Samba operation failed. Check files, permissions, or reconnect.</string>
+    <string name="err_smb_connect_failed">Could not connect to Samba. Check network, host, port, and credentials.</string>
+
+    <!-- SFTP -->
+    <string name="err_sftp_no_space">SFTP storage or quota exceeded.</string>
+    <string name="err_sftp_host_key_required">Verify the SFTP host fingerprint first.</string>
+    <string name="err_sftp_key_required">Please import an SFTP private key first.</string>
+    <string name="err_sftp_key_parse_failed">Could not read SFTP private key. Check format and passphrase.</string>
+    <string name="err_sftp_key_read_failed">Could not read private key.</string>
+    <string name="err_sftp_key_size_invalid">Private key cannot be empty. Maximum size is 128 KiB.</string>
+    <string name="err_sftp_key_auth_failed">SFTP private key sign-in failed. Check username and authorized public key.</string>
+    <string name="err_sftp_host_key_mismatch">SFTP host fingerprint mismatch; connection rejected. Verify with the administrator, then remove and re-add the connection.</string>
+    <string name="err_sftp_auth_failed">SFTP sign-in failed. Check username, password, and server settings.</string>
+
+    <!-- FTP -->
+    <string name="err_ftp_listing_unsupported">FTP directory format is unsupported. Operation stopped.</string>
+    <string name="err_ftp_listing_line_too_long">FTP directory entry is too long.</string>
+    <string name="err_ftp_requires_mlsd">This FTP directory format requires MLSD support.</string>
+    <string name="err_ftp_cwd_failed">FTP could not enter folder.</string>
+    <string name="err_ftp_list_failed">FTP could not list folder.</string>
+    <string name="err_ftp_list_incomplete">FTP directory listing did not complete.</string>
+    <string name="err_ftp_password_invalid_chars">FTP password contains invalid characters.</string>
+    <string name="err_ftp_rejected">FTP server rejected the operation. Check path and permissions.</string>
+    <string name="err_ftp_auth_failed">FTP sign-in failed. Check username and password.</string>
+    <string name="err_ftp_no_seek">FTP server does not support positional reads. Copy locally first.</string>
+    <string name="err_ftp_read_failed">FTP could not read file.</string>
+    <string name="err_ftp_no_space">FTP storage or quota exceeded.</string>
+    <string name="err_ftp_upload_failed">FTP could not complete upload. Check path and permissions.</string>
+
+    <!-- NFS -->
+    <string name="err_nfs_name_too_long">NFS path or file name is too long.</string>
+    <string name="err_nfs_bad_response">Invalid NFS response format.</string>
+    <string name="err_nfs_bad_size">Invalid NFS response size.</string>
+    <string name="err_nfs_access_denied">NFS access denied. Check export settings, source port restrictions, and UID/GID.</string>
+    <string name="err_nfs_not_found">NFS path not found.</string>
+    <string name="err_nfs_no_space">NFS storage or quota exceeded.</string>
+    <string name="err_nfs_read_only">This NFS location is read-only.</string>
+    <string name="err_nfs_stale_handle">NFS file handle expired. Please reconnect.</string>
+    <string name="err_nfs_failed">NFS operation failed (%1$d).</string>
+    <string name="err_nfs_response_too_large">NFS response exceeded limit.</string>
+    <string name="err_nfs_too_many_fragments">Too many NFS response fragments.</string>
+    <string name="err_nfs_rpc_rejected">NFS server rejected the RPC request.</string>
+    <string name="err_nfs_proc_unsupported">Server does not support this NFSv3 procedure.</string>
+    <string name="err_nfs_mount_port_failed">Could not query NFSv3 mount port. Check rpcbind or specify the mount port manually.</string>
+    <string name="err_nfs_auth_sys_unsupported">NFS export does not support AUTH_SYS.</string>
+    <string name="err_nfs_invalid_path">Invalid NFS path.</string>
+</resources>

@@ -1,6 +1,6 @@
 package dev.ferro.commander.core
 
-internal class ListingLimit : StorageError("項目太多或路徑過長，請縮小範圍")
+internal class ListingLimit : StorageError(ErrorCode.LISTING_LIMIT)
 
 /** Bound both the object count and the retained UTF-16 paths. */
 internal class ListingBudget {

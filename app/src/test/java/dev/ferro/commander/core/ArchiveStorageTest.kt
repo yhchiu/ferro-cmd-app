@@ -183,7 +183,7 @@ class ArchiveStorageTest {
             data[index + 16] = (data[index + 16].toInt() xor 1).toByte()
             val damaged = mount(data)
             val error = assertThrows(StorageError::class.java) { damaged.verify { _, _ -> } }
-            assertTrue(error.message!!.contains("CRC"))
+            assertEquals(ErrorCode.ZIP_CRC_MISMATCH, error.code)
         }
         assertEquals(listOf(file), disk.list(disk.root).map { it.at })
     }

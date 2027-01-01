@@ -60,11 +60,11 @@ internal fun RangeReader.page(anchor: Long, hex: Boolean, checkpoint: () -> Unit
 }
 
 internal fun queryBytes(input: String, hex: Boolean): ByteArray {
-    if (input.isEmpty() || input.length > QUERY_LIMIT) throw StorageError("請輸入 1 至 1024 個字元")
+    if (input.isEmpty() || input.length > QUERY_LIMIT) throw StorageError(ErrorCode.VIEWER_QUERY_LENGTH)
     if (!hex) return input.toByteArray()
     val s = input.filterNot { it.isWhitespace() }
     if (s.isEmpty() || s.length % 2 != 0 || s.any { it.digitToIntOrNull(16) == null }) {
-        throw StorageError("請輸入成對的十六進位數字，例如 41 42")
+        throw StorageError(ErrorCode.VIEWER_QUERY_HEX)
     }
     return ByteArray(s.length / 2) { i -> (16 * s[2 * i].digitToInt(16) + s[2 * i + 1].digitToInt(16)).toByte() }
 }

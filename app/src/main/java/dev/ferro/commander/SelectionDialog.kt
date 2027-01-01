@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ferro.commander.core.*
@@ -75,7 +76,7 @@ import dev.ferro.commander.core.*
                 Text("不分大小寫，* 可代表任意長度的文字。", style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     SelectionScope.entries.forEach { option ->
-                        FilterChip(scope == option, { scope = option }, label = { Text(option.label) },
+                        FilterChip(scope == option, { scope = option }, label = { Text(stringResource(option.labelRes())) },
                             leadingIcon = if (scope == option) {
                                 { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) }
                             } else null)

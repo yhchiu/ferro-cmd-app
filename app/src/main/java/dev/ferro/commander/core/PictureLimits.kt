@@ -10,7 +10,7 @@ internal const val METADATA_LIMIT = 256 * 1024
 
 internal fun sampleSize(width: Int, height: Int, edge: Int, maxPixels: Long = 100_000_000L): Int {
     if (width !in 1..32768 || height !in 1..32768 || width.toLong() * height > maxPixels) {
-        throw StorageError("圖片尺寸過大或格式不支援")
+        throw StorageError(ErrorCode.IMAGE_DIMENSIONS_INVALID)
     }
     require(edge > 0)
     var step = 1

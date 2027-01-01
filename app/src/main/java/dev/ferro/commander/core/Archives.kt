@@ -17,24 +17,24 @@ fun FileStore.compress(items: List<Location>, destination: Location, progress: P
                        allowExternal: Boolean = false) {
     validateSelection(items)
     requireNew(destination)
-    if (items.any { contains(it, destination) }) throw StorageError("不能在來源資料夾內建立壓縮檔")
-    if (items.map { it.name }.distinct().size != items.size) throw StorageError("選取的項目中有重複名稱")
+    if (items.any { contains(it, destination) }) throw StorageError(ErrorCode.ARCHIVE_INSIDE_SOURCE)
+    if (items.map { it.name }.distinct().size != items.size) throw StorageError(ErrorCode.DUPLICATE_SELECTED_NAMES)
     val names = ListingBudget()
     val paths = ListingBudget()
     val plan = mutableListOf<Pair<Entry, String>>()
     var total = 0L
     for (item in items) {
-        val source = get(item).stat(item) ?: throw StorageError("來源已不存在")
+        val source = get(item).stat(item) ?: throw StorageError(ErrorCode.SOURCE_MISSING)
         for (entry in tree(source, progress)) {
             val name = source.name + entry.at.path.removePrefix(source.at.path)
             checkZipPath(name)
             val path = if (entry.directory) "$name/" else name
             names.charge(path.length)
             paths.charge(entry.at)
-            if (entry.size < 0 || entry.size > Long.MAX_VALUE - total) throw StorageError("來源大小無效")
+            if (entry.size < 0 || entry.size > Long.MAX_VALUE - total) throw StorageError(ErrorCode.SOURCE_SIZE_INVALID)
             total += entry.size
             if (!allowExternal && total > MAX_EXTRACTED) {
-                throw StorageError("內容超過 2 GiB，請分批壓縮或勾選由其他工具解壓")
+                throw StorageError(ErrorCode.ARCHIVE_OVER_2GIB)
             }
             plan.add(entry to path)
         }
@@ -66,14 +66,14 @@ fun FileStore.extract(
     progress: Progress = { _, _ -> },
     maxBytes: Long = MAX_EXTRACTED,
 ) {
-    val item = get(archive).stat(archive) ?: throw StorageError("壓縮檔已不存在")
+    val item = get(archive).stat(archive) ?: throw StorageError(ErrorCode.ARCHIVE_MISSING)
     val source = mountArchive(item) { progress(archive, 0) }
     source.extractionSize(listOf(source.root), maxBytes)
     extract(source, destination, progress)
 }
 
 fun FileStore.extract(source: ArchiveStorage, destination: Location, progress: Progress) {
-    if (source.list(source.root).isEmpty()) throw StorageError("ZIP 檔案沒有內容")
+    if (source.list(source.root).isEmpty()) throw StorageError(ErrorCode.ZIP_EMPTY)
     source.extractionSize(listOf(source.root))
     val files = if (source in sources) this else FileStore(sources + source, journal)
     files.transferNew(source.root, destination, move = false, progress)

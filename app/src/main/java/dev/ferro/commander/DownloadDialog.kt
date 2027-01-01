@@ -111,7 +111,7 @@ import dev.ferro.commander.core.*
                     Text(if (warningMb == 0) "已設定每次下載前詢問" else "下載警告門檻為 $warningMb MB",
                         style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 } else if (space.blocked != null) {
-                    Text(space.blocked, color = colors.error)
+                    Text(space.blocked.toUiText().asString(), color = colors.error)
                 } else if (!allowed) {
                     Text("請先釋放本機儲存空間，再重新檢查。", color = colors.error)
                     OutlinedButton({ answer.complete(DownloadAction.Refresh) }, Modifier.fillMaxWidth()) {

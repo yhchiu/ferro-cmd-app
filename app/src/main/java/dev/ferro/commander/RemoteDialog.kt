@@ -356,10 +356,10 @@ internal fun readPrivateKey(stream: InputStream): ByteArray {
         while (count < bytes.size) {
             val read = stream.read(bytes, count, bytes.size - count)
             if (read < 0) break
-            if (read == 0) throw StorageError("無法讀取私鑰")
+            if (read == 0) throw StorageError(ErrorCode.SFTP_KEY_READ_FAILED)
             count += read
         }
-        if (count !in 1..MAX_KEY_BYTES) throw StorageError("私鑰不可為空，大小上限為 128 KiB")
+        if (count !in 1..MAX_KEY_BYTES) throw StorageError(ErrorCode.SFTP_KEY_SIZE_INVALID)
         return bytes.copyOf(count)
     } finally {
         bytes.fill(0)

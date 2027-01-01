@@ -11,7 +11,7 @@ private const val MAX_LAYERS = 3
 internal fun checkZipPath(path: String) {
     if (path.length > 1024 || ':' in path || '\\' in path ||
         path.count { it == '/' } >= MAX_DEPTH) {
-        throw StorageError("壓縮檔路徑不安全或層級過深")
+        throw StorageError(ErrorCode.ARCHIVE_PATH_UNSAFE)
     }
 }
 
@@ -29,7 +29,7 @@ interface ArchiveMember {
     val seekable: Boolean
     fun checkRead() {}
     fun open(reader: RangeReader): InputStream
-    fun openRange(reader: RangeReader): RangeReader = throw StorageError("此項目需要先解壓縮")
+    fun openRange(reader: RangeReader): RangeReader = throw StorageError(ErrorCode.ARCHIVE_MUST_EXTRACT)
 }
 
 /** A read-only layer on any seekable source, including a stored member of another archive. */
@@ -51,17 +51,17 @@ class ArchiveStorage private constructor(
         val budget = ListingBudget()
         for (member in records) {
             checkZipPath(member.path)
-            if (member.size < 0) throw StorageError("項目大小無效")
+            if (member.size < 0) throw StorageError(ErrorCode.ARCHIVE_ENTRY_SIZE_INVALID)
             val at = Location(id, member.path)
             if (at.root || !seen.add(at) || (at in entries && !member.directory)) {
-                throw StorageError("壓縮檔項目重複或路徑衝突")
+                throw StorageError(ErrorCode.ARCHIVE_DUPLICATE_OR_CONFLICT)
             }
             var parent = at.parent
             while (parent != null) {
                 val folder = parent
                 val existing = entries[folder]
                 if (existing != null) {
-                    if (!existing.directory) throw StorageError("壓縮檔路徑與檔案衝突")
+                    if (!existing.directory) throw StorageError(ErrorCode.ARCHIVE_PATH_FILE_CONFLICT)
                     break
                 }
                 budget.charge(folder)
@@ -71,7 +71,7 @@ class ArchiveStorage private constructor(
             if (at !in entries) budget.charge(at)
             entries[at] = Entry(at, member.directory, member.size, member.modified)
             if (!member.directory) members[at] = member
-            if (entries.size - 1 > MAX_ENTRIES) throw StorageError("壓縮檔項目過多")
+            if (entries.size - 1 > MAX_ENTRIES) throw StorageError(ErrorCode.ARCHIVE_TOO_MANY_ENTRIES)
         }
         children = entries.values.groupBy { it.at.parent }
     }
@@ -82,12 +82,12 @@ class ArchiveStorage private constructor(
 
         fun mount(base: Storage, archive: Entry, checkpoint: () -> Unit = {}): ArchiveStorage {
             val format = formats.firstOrNull { it.extension == archive.extension }
-                ?: throw StorageError("不支援此壓縮格式")
+                ?: throw StorageError(ErrorCode.ARCHIVE_FORMAT_UNSUPPORTED)
             val depth = ((base as? ArchiveStorage)?.depth ?: 0) + 1
-            if (depth > MAX_LAYERS) throw StorageError("最多可瀏覽三層巢狀壓縮檔")
+            if (depth > MAX_LAYERS) throw StorageError(ErrorCode.ARCHIVE_MAX_NESTING)
             if (!base.canSeek(archive.at)) {
-                if (base is RemoteStorage) throw StorageError("伺服器不支援定位讀取，請先將 ZIP 複製到本機")
-                throw StorageError("此項目無法直接定位，請先複製解壓至其他資料夾")
+                if (base is RemoteStorage) throw StorageError(ErrorCode.ARCHIVE_REMOTE_NO_SEEK)
+                throw StorageError(ErrorCode.ARCHIVE_LOCAL_NO_SEEK)
             }
             val index = base.checkedRange(archive, checkpoint).use { reader ->
                 format.index(reader, checkpoint)
@@ -105,7 +105,7 @@ class ArchiveStorage private constructor(
     override fun scan(folder: Location, checkpoint: () -> Unit, visit: (Entry) -> Unit) = list(folder).forEach(visit)
 
     override fun list(folder: Location): List<Entry> {
-        if (entries[folder]?.directory != true) throw StorageError("找不到壓縮檔內的資料夾")
+        if (entries[folder]?.directory != true) throw StorageError(ErrorCode.ARCHIVE_FOLDER_NOT_FOUND)
         return children[folder].orEmpty()
     }
 
@@ -113,8 +113,8 @@ class ArchiveStorage private constructor(
     fun extractionSize(paths: Collection<Location>, maxBytes: Long = MAX_EXTRACTED): Long {
         var bytes = 0L
         fun visit(at: Location) {
-            val entry = entries[at] ?: throw StorageError("找不到壓縮檔項目")
-            if (entry.size > minOf(MAX_EXTRACTED, maxBytes) - bytes) throw StorageError("解壓縮內容超過大小限制")
+            val entry = entries[at] ?: throw StorageError(ErrorCode.ARCHIVE_ENTRY_NOT_FOUND)
+            if (entry.size > minOf(MAX_EXTRACTED, maxBytes) - bytes) throw StorageError(ErrorCode.ARCHIVE_EXTRACT_SIZE_LIMIT)
             bytes += entry.size
             if (entry.directory) for (child in list(at)) visit(child.at) else checkRead(at)
         }
@@ -142,7 +142,7 @@ class ArchiveStorage private constructor(
     }
 
     private fun <T> open(at: Location, checkpoint: () -> Unit, read: (ArchiveMember, RangeReader) -> T): T {
-        val member = members[at] ?: throw StorageError("找不到壓縮檔項目")
+        val member = members[at] ?: throw StorageError(ErrorCode.ARCHIVE_ENTRY_NOT_FOUND)
         val reader = base.checkedRange(archive, checkpoint)
         try {
             return read(member, reader)
@@ -153,7 +153,7 @@ class ArchiveStorage private constructor(
     }
 
     internal fun checkRead(file: Location) =
-        members[file]?.checkRead() ?: throw StorageError("找不到壓縮檔項目")
+        members[file]?.checkRead() ?: throw StorageError(ErrorCode.ARCHIVE_ENTRY_NOT_FOUND)
 
     override fun canSeek(file: Location) = members[file]?.seekable == true
     override fun openReader(file: Location): RangeReader = openReader(file) {}
@@ -163,7 +163,7 @@ class ArchiveStorage private constructor(
     internal fun read(file: Location, checkpoint: () -> Unit) =
         open(file, checkpoint) { member, reader -> member.open(reader) }
 
-    private fun immutable(): Nothing = throw StorageError("壓縮檔內為唯讀，請複製到其他位置")
+    private fun immutable(): Nothing = throw StorageError(ErrorCode.ARCHIVE_READ_ONLY)
     override fun create(file: Location) = immutable()
     override fun mkdir(folder: Location) = immutable()
     override fun delete(item: Location) = immutable()

@@ -103,9 +103,9 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
             app.expireExports()
             val blocked = try {
                 files.checkExport(items)
-                if (downloadSize(items) > MAX_EXTRACTED) "分享快取上限為 2 GiB，請改用複製或串流" else null
+                if (downloadSize(items) > MAX_EXTRACTED) ErrorDetail(ErrorCode.EXPORT_CACHE_LIMIT_USE_COPY_OR_STREAM) else null
             } catch (e: StorageError) {
-                describe(e)
+                e.detail
             }
             if (blocked != null && !streamable) throw StorageError(blocked)
             val action = checkDownload(items, warning, { app.exportCache.available() }, streamable, media, blocked) { space ->
@@ -528,10 +528,10 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                         ?: return@use null
                     Entry(Location("import").child(name), false, number(OpenableColumns.SIZE) ?: -1L,
                         number(DocumentsContract.Document.COLUMN_LAST_MODIFIED) ?: 0L)
-                }?.also { budget.charge(it.at) } ?: throw StorageError("無法取得檔名")
+                }?.also { budget.charge(it.at) } ?: throw StorageError(ErrorCode.IMPORT_NAME_UNAVAILABLE)
             }
             batch.importFiles(items, parent) { index ->
-                resolver.openInputStream(uris[index]) ?: throw StorageError("無法讀取檔案")
+                resolver.openInputStream(uris[index]) ?: throw StorageError(ErrorCode.IMPORT_OPEN_FAILED)
             }
             report("匯入", batch)
         }
@@ -583,7 +583,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
             if (name == null) files.saveText(doc.file, doc.original, content)
             else {
                 val bytes = content.toByteArray()
-                if (bytes.size > TEXT_LIMIT) throw StorageError("文字編輯器支援 1 MB 以內的檔案")
+                if (bytes.size > TEXT_LIMIT) throw StorageError(ErrorCode.TEXT_TOO_LARGE)
                 batch.generate(doc.file.parent!!.child(name), listOf(doc.file)) { at ->
                     files.importFile(at, bytes.inputStream(), bytes.size.toLong(), progress)
                 }
@@ -614,7 +614,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     private suspend fun checkExtraction(files: FileStore, folder: Location, items: List<Entry>, size: Long) {
         val volume = files[folder]
-        if (volume.readOnly) throw StorageError("請選擇可寫入的目的資料夾")
+        if (volume.readOnly) throw StorageError(ErrorCode.READ_ONLY_DESTINATION)
         val local = (volume as? LocalStorage)?.resolve(folder)
         checkDownload(listOf(items.first().copy(size = size)), warningMb,
             { local?.let { writableBytes(it.usableSpace) } ?: Long.MAX_VALUE }) { space ->

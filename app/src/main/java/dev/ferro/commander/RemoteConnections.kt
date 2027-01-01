@@ -49,7 +49,7 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
                 val profile = if (protocol == Protocol.SFTP && !pin.isNullOrBlank()) requested.copy(hostKey = pin) else requested
                 attempted = profile
                 if (profiles.saved.any { it.id != profile.id && it.sameShare(profile) }) {
-                    throw StorageError("已有這個位置，請選取或編輯原連線")
+                    throw StorageError(ErrorCode.REMOTE_DUPLICATE_LOCATION)
                 }
                 val previous = saved?.let { vault.options(it.id) } ?: Remember()
                 val useKey = profile.privateKeyLogin
@@ -72,7 +72,7 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
                     if (reuse.key) input.key = checkNotNull(old.key).copyOf()
                     if (reuse.passphrase) input.passphrase = checkNotNull(old.passphrase).copyOf()
                 }
-                if (useKey && input.key == null) throw StorageError("請先匯入 SFTP 私鑰")
+                if (useKey && input.key == null) throw StorageError(ErrorCode.SFTP_KEY_REQUIRED)
                 val password = input.password ?: charArrayOf()
                 val storage = withContext(Dispatchers.IO) {
                     when (protocol) {

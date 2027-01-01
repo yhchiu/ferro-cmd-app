@@ -4,7 +4,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-enum class ListFormat(val label: String) { Simple("簡潔"), Detailed("詳細") }
+enum class ListFormat { Simple, Detailed }
 
 /** Stream entries in their visible order, including selected folders as individual rows. */
 fun FileStore.writeFileList(
@@ -14,7 +14,7 @@ fun FileStore.writeFileList(
     progress: Progress = { _, _ -> },
     zone: ZoneId = ZoneId.systemDefault(),
 ) {
-    if (entries.isEmpty()) throw StorageError("請選取至少一個項目")
+    if (entries.isEmpty()) throw StorageError(ErrorCode.SELECT_AT_LEAST_ONE)
     val dates = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(zone)
     writeNew(target) { stream ->
         val writer = stream.bufferedWriter(Charsets.UTF_8)

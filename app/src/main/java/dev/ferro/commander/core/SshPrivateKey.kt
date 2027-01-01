@@ -63,7 +63,7 @@ internal object SshPrivateKey {
             }
         }
     } catch (_: Exception) {
-        throw StorageError("無法讀取 SFTP 私鑰，請檢查格式及 Passphrase")
+        throw StorageError(ErrorCode.SFTP_KEY_PARSE_FAILED)
     }
 
     // Traditional OpenSSL PEM uses password bytes. The lightweight BC API consumes

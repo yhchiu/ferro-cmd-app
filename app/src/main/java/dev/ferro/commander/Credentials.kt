@@ -1,5 +1,6 @@
 package dev.ferro.commander
 
+import dev.ferro.commander.core.ErrorCode
 import dev.ferro.commander.core.RemoteProfile
 import dev.ferro.commander.core.StorageError
 import java.io.Closeable
@@ -35,7 +36,7 @@ internal class Credentials(
         val bytes = if (remember.key) checkNotNull(key) else null
         val phrase = if (remember.passphrase) checkNotNull(passphrase) else null
         if ((pass?.size ?: 0) > MAX_CHARS || (phrase?.size ?: 0) > MAX_CHARS ||
-            (bytes != null && bytes.size !in 1..MAX_KEY_BYTES)) throw StorageError("憑證超過可儲存大小")
+            (bytes != null && bytes.size !in 1..MAX_KEY_BYTES)) throw StorageError(ErrorCode.CREDENTIAL_TOO_LARGE)
         val buffer = ByteBuffer.allocate(12 + 2 * ((pass?.size ?: 0) + (phrase?.size ?: 0)) + (bytes?.size ?: 0))
         buffer.putInt(pass?.size ?: 0).putInt(bytes?.size ?: 0).putInt(phrase?.size ?: 0)
         pass?.forEach { buffer.putChar(it) }

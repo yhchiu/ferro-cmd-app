@@ -1,6 +1,6 @@
 package dev.ferro.commander.core
 
-enum class SelectionScope(val label: String) { Both("兩者"), Files("檔案"), Folders("資料夾") }
+enum class SelectionScope { Both, Files, Folders }
 enum class SelectionAction { Select, Remove, Invert }
 
 class NameFilter(pattern: String, private val scope: SelectionScope) {

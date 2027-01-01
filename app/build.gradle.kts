@@ -20,9 +20,18 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    androidResources {
+        generateLocaleConfig = true
+    }
+    lint {
+        error += setOf("MissingTranslation", "MissingDefaultResource")
+    }
     packaging.resources.excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
     packaging.resources.merges += "META-INF/LICENSE.md"
     buildTypes {
+        debug {
+            isPseudoLocalesEnabled = true
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true

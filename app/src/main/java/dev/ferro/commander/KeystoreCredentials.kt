@@ -8,6 +8,7 @@ import android.os.CancellationSignal
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import dev.ferro.commander.core.ErrorCode
 import dev.ferro.commander.core.RemoteProfile
 import dev.ferro.commander.core.StorageError
 import kotlinx.coroutines.*
@@ -89,7 +90,7 @@ internal class KeystoreCredentials(context: Context) : CredentialStore {
     // Unauthenticated flags are hints for the dialog only. A read always authenticates the full record.
     override fun options(id: String) = runCatching { record(id).options() }.getOrDefault(Remember())
 
-    private suspend fun <T> access(message: String, action: suspend () -> T) = withContext(Dispatchers.IO) {
+    private suspend fun <T> access(errorCode: ErrorCode, action: suspend () -> T) = withContext(Dispatchers.IO) {
         try {
             credentialAccess.withLock { action() }
         } catch (e: CancellationException) {
@@ -97,14 +98,14 @@ internal class KeystoreCredentials(context: Context) : CredentialStore {
         } catch (e: StorageError) {
             throw e
         } catch (_: Exception) {
-            throw StorageError(message)
+            throw StorageError(errorCode)
         }
     }
 
     override suspend fun read(profile: RemoteProfile, unlock: Unlock): Credentials {
         var decoded: Credentials? = null
         try {
-            access("無法解密憑證，請清除已儲存的憑證並重新輸入") {
+            access(ErrorCode.CREDENTIAL_DECRYPT_FAILED) {
                 val bytes = record(profile.id)
                 val saved = bytes.options()
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -147,7 +148,7 @@ internal class KeystoreCredentials(context: Context) : CredentialStore {
         profile: RemoteProfile, values: Credentials, remember: Remember, unlock: Unlock, profiles: String?,
     ) {
         if (!remember.any) return remove(profile.id, profiles)
-        access("無法安全儲存憑證，請檢查螢幕鎖定與儲存空間") {
+        access(ErrorCode.CREDENTIAL_SAVE_FAILED) {
             val name = alias(profile.id, remember.locked)
             val existing = keys.getKey(name, null) as? SecretKey
             val key = existing ?: createKey(name, remember.locked)
@@ -177,7 +178,7 @@ internal class KeystoreCredentials(context: Context) : CredentialStore {
     }
 
     override suspend fun remove(id: String, profiles: String?) {
-        access("無法清除憑證，請重試") {
+        access(ErrorCode.CREDENTIAL_REMOVE_FAILED) {
             currentCoroutineContext().ensureActive()
             commit(id, null, profiles)
             deleteKey(alias(id, true))
@@ -198,11 +199,11 @@ internal suspend fun Activity.requestUnlock(cipher: Cipher) = withContext(Dispat
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(auth: BiometricPrompt.AuthenticationResult) {
                     if (auth.cryptoObject?.cipher === cipher) result.resume(Unit)
-                    else result.resumeWithException(StorageError("憑證解鎖失敗"))
+                    else result.resumeWithException(StorageError(ErrorCode.CREDENTIAL_UNLOCK_FAILED))
                 }
 
                 override fun onAuthenticationError(code: Int, message: CharSequence) {
-                    result.resumeWithException(StorageError("未解鎖憑證，請確認裝置已設定螢幕鎖定後重試"))
+                    result.resumeWithException(StorageError(ErrorCode.CREDENTIAL_NOT_UNLOCKED))
                 }
             })
     }

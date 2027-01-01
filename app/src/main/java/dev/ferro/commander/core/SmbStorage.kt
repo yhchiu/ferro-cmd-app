@@ -58,10 +58,10 @@ class SmbStorage private constructor(
                     auth.password.fill('\u0000')
                 }
                 if (!profile.guest && (session.isGuest || session.isAnonymous)) {
-                    throw StorageError("伺服器只允許訪客存取，請確認帳號或改用訪客登入")
+                    throw StorageError(ErrorCode.SMB_GUEST_ONLY)
                 }
                 val tree = session.connectShare(profile.share) as? DiskShare
-                    ?: throw StorageError("此共享不是檔案資料夾")
+                    ?: throw StorageError(ErrorCode.SMB_NOT_DISK_SHARE)
                 // Keep all path resolution inside this tree, including server-reported symlinks.
                 val disk = DiskShare(tree.smbPath, tree.treeConnect, PathResolver.LOCAL)
                 SmbStorage(profile, client, connection, disk)
@@ -76,7 +76,7 @@ class SmbStorage private constructor(
 
     private fun entry(at: Location, attributes: Long, size: Long, modified: FileTime): Entry {
         if (attributes and FileAttributes.FILE_ATTRIBUTE_REPARSE_POINT.value != 0L) {
-            throw StorageError("此共享資料夾含有不支援的連結")
+            throw StorageError(ErrorCode.SMB_UNSUPPORTED_LINK)
         }
         val directory = attributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value != 0L
         return Entry(at, directory, if (directory) 0 else size, modified.toEpochMillis())
@@ -175,17 +175,17 @@ private inline fun <T> smb(block: () -> T): T = try {
 } catch (e: StorageError) {
     throw e
 } catch (_: SMB2GuestSigningRequiredException) {
-    throw StorageError("無法以訪客身分建立簽署連線，請確認帳號與密碼")
+    throw StorageError(ErrorCode.SMB_GUEST_SIGNING)
 } catch (e: SMBApiException) {
     throw StorageError(when (e.status) {
-        NtStatus.STATUS_LOGON_FAILURE -> "登入失敗，請確認帳號、密碼與網域"
-        NtStatus.STATUS_ACCESS_DENIED -> "Samba 拒絕存取，請確認登入資料與共享權限"
-        NtStatus.STATUS_BAD_NETWORK_NAME -> "找不到共享資料夾，請確認共享名稱"
-        NtStatus.STATUS_OBJECT_NAME_COLLISION -> "共享資料夾內已有同名項目"
-        NtStatus.STATUS_SHARING_VIOLATION -> "檔案正由其他程式使用"
-        NtStatus.STATUS_DISK_FULL -> "共享儲存空間不足"
-        else -> "Samba 操作失敗，請確認檔案、權限或重新連線"
+        NtStatus.STATUS_LOGON_FAILURE -> ErrorCode.SMB_LOGON_FAILURE
+        NtStatus.STATUS_ACCESS_DENIED -> ErrorCode.SMB_ACCESS_DENIED
+        NtStatus.STATUS_BAD_NETWORK_NAME -> ErrorCode.SMB_SHARE_NOT_FOUND
+        NtStatus.STATUS_OBJECT_NAME_COLLISION -> ErrorCode.SMB_NAME_COLLISION
+        NtStatus.STATUS_SHARING_VIOLATION -> ErrorCode.SMB_SHARING_VIOLATION
+        NtStatus.STATUS_DISK_FULL -> ErrorCode.SMB_DISK_FULL
+        else -> ErrorCode.SMB_OPERATION_FAILED
     })
 } catch (_: Exception) {
-    throw StorageError("無法連線至 Samba，請確認網路、主機、連接埠與登入資料")
+    throw StorageError(ErrorCode.SMB_CONNECT_FAILED)
 }

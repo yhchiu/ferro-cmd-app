@@ -1,6 +1,5 @@
 package dev.ferro.commander
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -24,25 +23,6 @@ import androidx.compose.ui.unit.dp
 import dev.ferro.commander.core.Entry
 import dev.ferro.commander.core.LocalStorage
 import dev.ferro.commander.core.IMAGE_LIMIT
-import java.text.SimpleDateFormat
-import java.util.*
-
-private val day = SimpleDateFormat("yyyy/MM/dd  HH:mm", Locale.TAIWAN)
-fun dateText(time: Long): String = when {
-    time <= 0 -> "日期不明"
-    DateUtils.isToday(time) -> "今天  " + SimpleDateFormat("HH:mm", Locale.TAIWAN).format(Date(time))
-    else -> day.format(Date(time))
-}
-
-fun bytes(size: Long): String {
-    if (size < 1024) return "$size B"
-    var number = size.toDouble()
-    for (unit in listOf("KB", "MB", "GB", "TB")) {
-        number /= 1024
-        if (number < 1024 || unit == "TB") return String.format(Locale.US, "%.1f %s", number, unit)
-    }
-    return ""
-}
 
 val Day = lightColorScheme(
     primary = Color(0xff006e60), onPrimary = Color.White, primaryContainer = Color(0xffd3f3ea),

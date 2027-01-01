@@ -30,11 +30,11 @@ class TransferBatch(
 
     suspend fun transfer(items: List<Location>, folder: Location, move: Boolean) {
         files.validateTransfer(items, folder, move)
-        if (items.any { files.contains(it, folder) }) throw StorageError("目的地不可位於來源資料夾內")
+        if (items.any { files.contains(it, folder) }) throw StorageError(ErrorCode.DESTINATION_INSIDE_SOURCE)
         val plan = (files[folder] as? LocalStorage)?.let { LocalPlan(it) }
         sources = items
         for (item in items) {
-            val source = files[item].stat(item) ?: throw StorageError("來源已不存在")
+            val source = files[item].stat(item) ?: throw StorageError(ErrorCode.SOURCE_MISSING)
             send(source, folder.child(item.name), move, plan = plan)
         }
         plan?.publish()
@@ -48,7 +48,7 @@ class TransferBatch(
 
         fun add(at: Location, bytes: Long, action: suspend () -> Unit) {
             budget.charge(at)
-            if (bytes < 0 || bytes > Long.MAX_VALUE - total) throw StorageError("檔案總量過大")
+            if (bytes < 0 || bytes > Long.MAX_VALUE - total) throw StorageError(ErrorCode.TOTAL_SIZE_TOO_LARGE)
             total += bytes
             actions.add(action)
         }
@@ -89,7 +89,7 @@ class TransferBatch(
                 }
                 Decision.Skip, Decision.SkipAll -> if (answer == Decision.SkipAll) policy = answer
                 Decision.Replace, Decision.ReplaceAll, Decision.ReplaceOlder -> {
-                    if (!canReplace) throw StorageError("無法覆寫相同項目或不同類型的項目")
+                    if (!canReplace) throw StorageError(ErrorCode.CANNOT_REPLACE_SAME_OR_TYPE)
                     if (answer != Decision.Replace) policy = answer
                     if (answer != Decision.ReplaceOlder ||
                         (existing.modified > 0 && source.modified > existing.modified)) {
@@ -104,10 +104,10 @@ class TransferBatch(
 
     private suspend fun send(source: Entry, destination: Location, move: Boolean, merge: Boolean = true,
                              depth: Int = 1, plan: LocalPlan? = null, agreed: Target? = null) {
-        if (depth > MAX_DEPTH) throw StorageError("資料夾層級過深")
+        if (depth > MAX_DEPTH) throw StorageError(ErrorCode.FOLDER_TOO_DEEP)
         val target = agreed ?: choose(source, destination, merge) ?: return
         val from = files[source.at]
-        if (from.stat(source.at) != source) throw StorageError("來源已變更，已停止傳輸")
+        if (from.stat(source.at) != source) throw StorageError(ErrorCode.SOURCE_CHANGED_STOPPED)
         when {
             source.directory && target.existing != null -> {
                 val before = skipped
@@ -144,18 +144,18 @@ class TransferBatch(
                 // A same-volume rename replaces atomically without staging another copy.
                 progress(source.at, 0)
                 if (from.stat(source.at) != source || from.stat(target.at) != target.existing) {
-                    throw StorageError("來源或目的檔案已變更，已停止覆寫")
+                    throw StorageError(ErrorCode.SOURCE_OR_DEST_CHANGED)
                 }
                 from.replace(source.at, target.at)
             }
             else -> {
                 replace(target.existing) { temp ->
                     files.transferNew(source.at, temp, move = false, progress)
-                    if (from.stat(source.at) != source) throw StorageError("來源已變更，已保留原始檔案")
+                    if (from.stat(source.at) != source) throw StorageError(ErrorCode.SOURCE_CHANGED_KEPT)
                 }
                 if (move) {
                     progress(source.at, 0)
-                    if (from.stat(source.at) != source) throw StorageError("來源已變更，已保留原始檔案")
+                    if (from.stat(source.at) != source) throw StorageError(ErrorCode.SOURCE_CHANGED_KEPT)
                     from.delete(source.at)
                 }
             }
@@ -188,7 +188,7 @@ class TransferBatch(
         sources = inputs
         files.withOutput(destination) { temp ->
             writer(temp)
-            val meta = volume.stat(temp) ?: throw StorageError("找不到暫存檔")
+            val meta = volume.stat(temp) ?: throw StorageError(ErrorCode.TEMP_FILE_NOT_FOUND)
             val source = meta.copy(at = Location("generated").child(destination.name))
             val target = choose(source, destination, merge = false) ?: return
             if (target.existing != null) commit(temp, target.existing)
@@ -206,7 +206,7 @@ class TransferBatch(
     private fun commit(temp: Location, existing: Entry) {
         val volume = files[existing.at]
         progress(existing.at, 0)
-        if (volume.stat(existing.at) != existing) throw StorageError("目的檔案已變更，已停止覆寫")
+        if (volume.stat(existing.at) != existing) throw StorageError(ErrorCode.DEST_CHANGED_STOPPED)
         volume.replace(temp, existing.at)
     }
 }

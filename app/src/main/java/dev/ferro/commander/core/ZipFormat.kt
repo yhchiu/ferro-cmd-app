@@ -12,7 +12,7 @@ private const val UINT_MAX = 0xffffffffL
 private const val INDEX_LIMIT = 4L * 1024 * 1024
 
 private fun valid(condition: Boolean) {
-    if (!condition) throw StorageError("ZIP 索引或檔案內容不完整")
+    if (!condition) throw StorageError(ErrorCode.ZIP_INCOMPLETE)
 }
 
 private fun ByteArray.u16(i: Int): Int {
@@ -43,7 +43,7 @@ internal object ZipFormat : ArchiveFormat {
             val tail = reader.bytesAt(maxOf(0, last - 65535), minOf(reader.size, 65557L).toInt(), checkpoint)
             val i = (tail.size - 22 downTo 0).firstOrNull {
                 tail.u32(it) == 0x06054b50L && it + 22 + tail.u16(it + 20) == tail.size
-            } ?: throw StorageError("找不到 ZIP 目錄索引")
+            } ?: throw StorageError(ErrorCode.ZIP_DIRECTORY_NOT_FOUND)
             footer = tail.copyOfRange(i, i + 22)
             end = reader.size - tail.size + i
         }
@@ -66,7 +66,7 @@ internal object ZipFormat : ArchiveFormat {
 
     override fun index(reader: RangeReader, checkpoint: () -> Unit): List<ArchiveMember> {
         val dir = directory(reader, checkpoint)
-        if (dir.count > MAX_ENTRIES || dir.length > INDEX_LIMIT) throw StorageError("ZIP 索引過大或項目過多")
+        if (dir.count > MAX_ENTRIES || dir.length > INDEX_LIMIT) throw StorageError(ErrorCode.ZIP_INDEX_TOO_LARGE)
         valid(dir.offset <= dir.end - dir.length)
         val data = reader.bytesAt(dir.offset, dir.length.toInt(), checkpoint)
         val names = ListingBudget()
@@ -85,13 +85,13 @@ internal object ZipFormat : ArchiveFormat {
             val stop = extra + data.u16(i + 30)
             val next = stop + data.u16(i + 32)
             valid(nameLength in 1..4096 && next <= data.size && data.u16(i + 34) == 0)
-            if (flags and 0x41 != 0) throw StorageError("不支援加密 ZIP")
-            if (data.u16(i + 40) and 0xf000 == 0xa000) throw StorageError("不支援 ZIP 內的符號連結")
+            if (flags and 0x41 != 0) throw StorageError(ErrorCode.ZIP_ENCRYPTED_UNSUPPORTED)
+            if (data.u16(i + 40) and 0xf000 == 0xa000) throw StorageError(ErrorCode.ZIP_SYMLINK_UNSUPPORTED)
             val raw = data.copyOfRange(i + 46, extra)
             val name = try {
                 Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(raw)).toString()
             } catch (_: java.nio.charset.CharacterCodingException) {
-                throw StorageError("ZIP 檔名需要 UTF-8 編碼")
+                throw StorageError(ErrorCode.ZIP_UTF8_REQUIRED)
             }
             names.charge(name.length)
             if (size == UINT_MAX || packed == UINT_MAX || offset == UINT_MAX) {
@@ -126,7 +126,7 @@ internal object ZipFormat : ArchiveFormat {
 internal fun checkZipSizes(size: Long, packed: Long) {
     if (packed < 0 || size > MAX_EXTRACTED || (size > INDEX_LIMIT && packed < size / 1000) ||
         packed > size + maxOf(1024L * 1024, size / 50)) {
-        throw StorageError("項目大小或壓縮比超過安全限制")
+        throw StorageError(ErrorCode.ZIP_RATIO_UNSAFE)
     }
 }
 
@@ -156,12 +156,12 @@ private class ZipMember(
     }
 
     override fun openRange(reader: RangeReader): RangeReader {
-        if (!seekable) throw StorageError("壓縮項目必須先解壓縮")
+        if (!seekable) throw StorageError(ErrorCode.ARCHIVE_COMPRESSED_MUST_EXTRACT)
         return payload(reader)
     }
 
     override fun checkRead() {
-        if (method != 0 && method != 8) throw StorageError("不支援此 ZIP 壓縮方式")
+        if (method != 0 && method != 8) throw StorageError(ErrorCode.ZIP_METHOD_UNSUPPORTED)
         checkZipSizes(size, packed)
     }
 
@@ -183,7 +183,7 @@ private class ZipMember(
                 val n = source.read(b, off, minOf(len.toLong(), size - count + 1).toInt())
                 if (n < 0) {
                     valid(count == size)
-                    if (checksum.value != crc) throw StorageError("ZIP 項目 CRC 不符，內容可能已損壞")
+                    if (checksum.value != crc) throw StorageError(ErrorCode.ZIP_CRC_MISMATCH)
                     if (inflater != null) valid(inflater.finished() && inflater.bytesRead == packed)
                 } else {
                     count += n

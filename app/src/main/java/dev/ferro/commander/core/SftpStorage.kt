@@ -13,7 +13,7 @@ import java.security.MessageDigest
 import java.security.PublicKey
 import java.util.Base64
 
-class HostKeyRequired(val fingerprint: String) : StorageError("請先核對 SFTP 主機指紋")
+class HostKeyRequired(val fingerprint: String) : StorageError(ErrorCode.SFTP_HOST_KEY_REQUIRED)
 
 private class PinnedHost(private val expected: String) : HostKeyVerifier {
     @Volatile var seen: String? = null
@@ -55,7 +55,7 @@ class SftpStorage private constructor(
             try {
                 client.authPublickey(profile.username, provider)
             } catch (_: UserAuthException) {
-                throw StorageError("SFTP 私鑰登入失敗，請檢查帳號及已授權的公鑰")
+                throw StorageError(ErrorCode.SFTP_KEY_AUTH_FAILED)
             }
         }
 
@@ -84,9 +84,9 @@ class SftpStorage private constructor(
                 val seen = verifier.seen
                 if (seen != null && profile.hostKey.isEmpty()) throw HostKeyRequired(seen)
                 if (seen != null && seen != profile.hostKey) {
-                    throw StorageError("SFTP 主機指紋不符，已拒絕連線。請向管理員核對後再移除並重建連線。")
+                    throw StorageError(ErrorCode.SFTP_HOST_KEY_MISMATCH)
                 }
-                if (e is UserAuthException) throw StorageError("SFTP 登入失敗，請檢查帳號、密碼及伺服器設定")
+                if (e is UserAuthException) throw StorageError(ErrorCode.SFTP_AUTH_FAILED)
                 throw e
             }
         }
@@ -113,7 +113,7 @@ class SftpStorage private constructor(
                 throw e
             }
             if (attrs.type != FileMode.Type.REGULAR && attrs.type != FileMode.Type.DIRECTORY) {
-                throw StorageError("不支援符號連結或特殊檔案")
+                throw StorageError(ErrorCode.SYMLINK_OR_SPECIAL_UNSUPPORTED)
             }
             return attrs
         }
@@ -154,7 +154,7 @@ class SftpStorage private constructor(
 
     private fun vacant(at: Location): String {
         val path = profile.absolute(at, writable = true)
-        if (stat(at) != null) throw StorageError("目的地已存在")
+        if (stat(at) != null) throw StorageError(ErrorCode.DESTINATION_EXISTS)
         return path
     }
 
