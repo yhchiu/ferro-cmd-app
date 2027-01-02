@@ -1,5 +1,6 @@
 package dev.ferro.commander.servers
 
+import dev.ferro.commander.Relay
 import dev.ferro.commander.core.*
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.OpenMode

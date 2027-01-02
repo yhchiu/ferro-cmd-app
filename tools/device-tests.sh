@@ -8,14 +8,19 @@ set -eu
 cd "$(dirname "$0")/.."
 # Below 1024 a device does not let adb listen, so that rpcbind is found at 1111. FTP needs a port
 # for every transfer.
-for port in 1446 1447 1448 2222 2622 2623 2624 2120 2121 2625 1111 2049 20048 \
+for port in 1446 1447 1448 2222 2622 2623 2624 2120 2121 2122 2625 1111 2049 20048 \
         $(seq 23000 23029) $(seq 23100 23129); do
     adb reverse "tcp:$port" "tcp:$port" >/dev/null
+done
+# `PlaybackTest` counts what passes, for which it listens itself at the ports that the server names.
+for port in $(seq 24000 24029); do
+    adb reverse "tcp:$((port + 10000))" "tcp:$port" >/dev/null
 done
 adb shell svc power stayon true
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
-set -- :app:connectedDebugAndroidTest "$@"
+# The app opens videos in the module `player`.
+set -- :player:installDebug :app:connectedDebugAndroidTest "$@"
 for argument in smbPort=1446 zipPort=1446 largeZipPort=1446 basicFtpPort=2120 networkFixture=true \
         rememberedPasswords=true sshKeyFixture=true; do
     set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.$argument"

@@ -1,5 +1,6 @@
 package dev.ferro.commander.servers
 
+import dev.ferro.commander.Relay
 import dev.ferro.commander.core.*
 import org.junit.Assert.*
 import org.junit.Before

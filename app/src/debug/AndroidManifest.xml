@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The device tests operate the player while they run as the app. -->
+    <queries>
+        <package android:name="dev.ferro.player" />
+    </queries>
+</manifest>
