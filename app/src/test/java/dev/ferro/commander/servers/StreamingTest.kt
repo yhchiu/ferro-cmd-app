@@ -5,6 +5,10 @@ import dev.ferro.commander.core.*
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.OpenMode
 import net.schmizz.sshj.sftp.RenameFlags
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
@@ -28,6 +32,13 @@ class StreamingTest(private val kind: String) {
     /** A read that never ends is an error as well. */
     @get:Rule val limit: Timeout = Timeout.seconds(60)
     private val server get() = Server.valueOf(kind)
+    /** What is fetched ahead at most. */
+    private val Server.ahead get() = when (this) {
+        Server.SFTP -> 7 * ReadAhead.BLOCK
+        Server.FTP, Server.NFS -> 0
+        else -> 4 * ReadAhead.BLOCK
+    }
+    private val Server.quarter get() = if (this == Server.SFTP) 1.6 else if (smb) 0.8 else 20.0
 
     @Before fun servers() = Servers.require()
 
@@ -114,7 +125,8 @@ class StreamingTest(private val kind: String) {
                     assertTrue("$moved bytes", moved < asked + 3 * 8 * MIB)
                     assertTrue("${relay.connections.get()} connections", relay.connections.get() <= 8)
                 } else {
-                    assertTrue("$moved bytes", moved < asked * 1.2)
+                    // After both jumps a few blocks are on their way that nobody waits for any more.
+                    assertTrue("$moved bytes", moved < asked * 1.05 + 2 * server.ahead)
                     assertEquals(0, relay.connections.get())
                 }
             }
@@ -139,17 +151,37 @@ class StreamingTest(private val kind: String) {
         }
     }
 
-    /** The delay decides the time here, not the computer. Recorded as a basis for improvements. */
+    /** The delay decides the time here, not the computer. */
     @Test fun farAwayServer() = Relay(*server.ports).use { relay ->
         server.connect(relay).use { storage ->
             StreamedFile(storage, storage.item("Film.mp4")).use { file ->
                 file.bytes(0, 1)
                 relay.roundTripMillis = 50
                 val time = seconds { file.play(0, 4 * MIB) }
-                println("$kind, 50 ms away: 4 MiB in %.1f s, %.0f Mbit/s".format(time, 4 * 8.388608 / time))
-                assertTrue("$time s", time < 20)
+                val jumps = List(5) { seconds { file.bytes((it + 1) * 512 * MIB, READ) } }.sorted()
+                println("$kind, 50 ms away: 4 MiB in %.2f s, %.0f Mbit/s, a jump takes %.2f s".format(
+                    time, 4 * 8.388608 / time, jumps[2]))
                 relay.roundTripMillis = 0
+                // A quarter of what version 1.5.1 took, and no later start at another place.
+                assertTrue("$time s", time < server.quarter)
+                if (server != Server.FTP) assertTrue("$jumps s", jumps[2] < 0.3)
             }
+        }
+    }
+
+    /** What is fetched by several threads has to come together in the right order. */
+    @Test fun aCopyIsTheSame() = Relay(*server.ports).use { relay ->
+        fun InputStream.digest() = DigestInputStream(this, MessageDigest.getInstance("SHA-256"))
+            .also { input -> input.use { it.copyTo(OutputStream.nullOutputStream(), 64 * 1024) } }.messageDigest.digest()
+        val expected = Servers.change { sftp ->
+            sftp.open("$FOLDER/Short.mp4").use { it.RemoteFileInputStream().digest() }
+        }
+        server.connect(relay).use { storage ->
+            relay.roundTripMillis = 5
+            val film = storage.item("Short.mp4")
+            assertArrayEquals(expected, storage.checkedInput(film) {}.digest())
+            val zip = ArchiveStorage.mount(storage, storage.item("Big.zip"))
+            assertArrayEquals(expected, zip.checkedInput(zip.item("Film.mp4")) {}.digest())
         }
     }
 

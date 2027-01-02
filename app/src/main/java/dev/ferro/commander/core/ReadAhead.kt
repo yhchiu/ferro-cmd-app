@@ -16,8 +16,14 @@ import kotlin.concurrent.withLock
  * once. Two places can take turns, as in films whose sound is stored apart from the pictures.
  */
 internal class ReadAhead(
-    private val source: RangeReader, private val parallel: Int, private val memory: Semaphore = shared,
+    private val source: RangeReader, private val parallel: Int, private val budget: Budget = shared,
 ) : RangeReader(source.size) {
+    /** What all files together may use. Without any of it left, a file is read as if this class was not there. */
+    class Budget(blocks: Int, threads: Int) {
+        val blocks = Semaphore(blocks)
+        val threads = Semaphore(threads)
+    }
+
     private enum class State { Waiting, Running, Ready, Failed, Dropped }
 
     private class Block(val start: Long, val length: Int) {
@@ -106,14 +112,14 @@ internal class ReadAhead(
         val ahead = minOf(reach, lane.consumed + length)
         val target = minOf(size, wanted + ahead)
         if (lane.end < minOf(size, wanted) || target - lane.end >= minOf(BLOCK.toLong(), ahead)) {
-            while (lane.end < target && lane.blocks.size < LANE_BLOCKS && memory.tryAcquire()) {
-                val block = Block(lane.end, minOf(BLOCK.toLong(), target - lane.end).toInt())
-                lane.blocks.add(block)
-                queue.add(block)
-                if (workers < parallel) {
-                    workers++
-                    threads.execute(::work)
-                }
+            while (lane.end < target && lane.blocks.size < LANE_BLOCKS) {
+                val help = workers < parallel && budget.threads.tryAcquire()
+                if (help) workers++
+                val block = if (workers > 0 && budget.blocks.tryAcquire()) {
+                    Block(lane.end, minOf(BLOCK.toLong(), target - lane.end).toInt()).also(lane.blocks::add).also(queue::add)
+                } else null
+                if (help) threads.execute(::work)
+                if (block == null) break
             }
         }
         return lane.blocks.firstOrNull()
@@ -121,8 +127,8 @@ internal class ReadAhead(
 
     private fun drop(block: Block) {
         when (block.state) {
-            State.Waiting -> { queue.remove(block); memory.release() }
-            State.Ready -> memory.release()
+            State.Waiting -> { queue.remove(block); budget.blocks.release() }
+            State.Ready -> budget.blocks.release()
             // Its thread does the rest, or has done so.
             State.Running, State.Failed, State.Dropped -> Unit
         }
@@ -149,7 +155,7 @@ internal class ReadAhead(
             block.state = State.Ready
         } else {
             if (block.state == State.Running) block.state = State.Failed
-            memory.release()
+            budget.blocks.release()
         }
         changed.signalAll()
     }
@@ -157,6 +163,7 @@ internal class ReadAhead(
     private fun work() {
         val last = lock.withLock {
             while (true) load(queue.removeFirstOrNull() ?: break)
+            budget.threads.release()
             --workers == 0 && released
         }
         // Nobody waits for an answer on a handle that is closed already.
@@ -180,8 +187,14 @@ internal class ReadAhead(
         private const val LANE_BLOCKS = 8
         private const val STARTS = 4
 
-        /** 24 MiB for all files together. A file takes 4 MiB at most. */
-        private val shared = Semaphore(96)
+        /**
+         * 24 MiB, of which a file takes 4 MiB at most, and no more than a quarter of what the system allows
+         * the app. An answer on its way needs memory in the library that receives it, too, so there are
+         * fewer threads than blocks.
+         */
+        private val shared = Budget(
+            blocks = minOf(96, (Runtime.getRuntime().maxMemory() / 4 / BLOCK).toInt()), threads = 24,
+        )
         private val threads = ThreadPoolExecutor(0, Int.MAX_VALUE, 10, TimeUnit.SECONDS, SynchronousQueue()) {
             Thread(it, "FerroReadAhead").apply { isDaemon = true }
         }

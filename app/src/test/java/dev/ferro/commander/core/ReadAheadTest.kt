@@ -4,7 +4,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -53,7 +52,7 @@ class ReadAheadTest {
     }
 
     @get:Rule val limit: Timeout = Timeout.seconds(30)
-    private val memory = Semaphore(96)
+    private val budget = ReadAhead.Budget(blocks = 96, threads = 24)
 
     private fun RangeReader.check(offset: Long, length: Int = READ) {
         val data = bytesAt(offset, length)
@@ -71,6 +70,11 @@ class ReadAheadTest {
         assertEquals(1, closes.get())
     }
 
+    private fun ReadAhead.Budget.isFree(blocks: Int, threads: Int) {
+        assertEquals(blocks, this.blocks.availablePermits())
+        assertEquals(threads, this.threads.availablePermits())
+    }
+
     private fun Source.settle() {
         var before = -1L
         while (now.get() > 0 || before != bytes.get()) { before = bytes.get(); Thread.sleep(20) }
@@ -78,7 +82,7 @@ class ReadAheadTest {
 
     @Test fun readingOnWaitsOnlyOnceForManyBlocks() {
         val source = Source(64 * MIB, millis = 50)
-        ReadAhead(source, 4, memory).use { reader ->
+        ReadAhead(source, 4, budget).use { reader ->
             val start = System.nanoTime()
             reader.play(0, 16 * MIB)
             val millis = (System.nanoTime() - start) / 1_000_000
@@ -90,7 +94,7 @@ class ReadAheadTest {
 
     @Test fun nothingButWhatIsAskedForAfterAJump() {
         val source = Source(5L shl 30)
-        ReadAhead(source, 8, memory).use { reader ->
+        ReadAhead(source, 8, budget).use { reader ->
             for (offset in listOf(0, (5L shl 30) - READ, 3L shl 30, 7L)) reader.check(offset)
             source.settle()
             assertEquals(4L * READ, source.bytes.get())
@@ -103,7 +107,7 @@ class ReadAheadTest {
         val random = Random(1)
         for (length in listOf(READ, 4 * KIB, 512)) {
             val source = Source(5L shl 30)
-            ReadAhead(source, 8, memory).use { reader ->
+            ReadAhead(source, 8, budget).use { reader ->
                 var asked = 0L
                 repeat(100) {
                     val from = random.nextLong(4L shl 30)
@@ -114,12 +118,12 @@ class ReadAheadTest {
             }
             source.ended()
         }
-        assertEquals(96, memory.availablePermits())
+        budget.isFree(96, 24)
     }
 
     @Test fun twoPlacesInTurnAreReadOnce() {
         val source = Source(5L shl 30, millis = 20)
-        ReadAhead(source, 4, memory).use { reader ->
+        ReadAhead(source, 4, budget).use { reader ->
             val start = System.nanoTime()
             repeat(64) {
                 reader.check(it * READ.toLong())
@@ -135,7 +139,7 @@ class ReadAheadTest {
 
     @Test fun aLookAtTheIndexDoesNotDisturbWhoReadsOn() {
         val source = Source(5L shl 30)
-        ReadAhead(source, 4, memory).use { reader ->
+        ReadAhead(source, 4, budget).use { reader ->
             repeat(40) {
                 reader.check(it * READ.toLong())
                 if (it % 10 == 9) reader.check(4L shl 30, 4 * KIB)
@@ -150,7 +154,7 @@ class ReadAheadTest {
         val random = Random(2)
         val size = 9 * MIB + 77
         val source = Source(size, most = 50_000)
-        ReadAhead(source, 8, memory).use { reader ->
+        ReadAhead(source, 8, budget).use { reader ->
             var at = 0L
             repeat(3000) {
                 val length = random.nextInt(1, 200_000)
@@ -168,12 +172,12 @@ class ReadAheadTest {
             }
         }
         source.ended()
-        assertEquals(96, memory.availablePermits())
+        budget.isFree(96, 24)
     }
 
     @Test fun asAStreamFromFrontToBack() {
         val source = Source(3 * MIB + 5)
-        val read = ReadAhead(source, 8, memory).use { it.readBytes() }
+        val read = ReadAhead(source, 8, budget).use { it.readBytes() }
         assertEquals(3 * MIB + 5, read.size.toLong())
         assertTrue(read.indices.all { read[it] == at(it.toLong()) })
         assertEquals("no byte twice", 3 * MIB + 5, source.bytes.get())
@@ -183,11 +187,11 @@ class ReadAheadTest {
     @Test fun anErrorAheadIsTriedAgain() {
         val tried = ConcurrentHashMap.newKeySet<Long>()
         val source = Source(8 * MIB, broken = { it >= MIB && tried.add(it) })
-        ReadAhead(source, 4, memory).use { it.play(0, 8 * MIB) }
+        ReadAhead(source, 4, budget).use { it.play(0, 8 * MIB) }
         assertTrue("${tried.size} errors", tried.size > 20)
 
         val lasting = Source(8 * MIB, broken = { it >= 2 * MIB })
-        ReadAhead(lasting, 4, memory).use { reader ->
+        ReadAhead(lasting, 4, budget).use { reader ->
             reader.play(0, 2 * MIB)
             val error = assertThrows(StorageError::class.java) { reader.check(2 * MIB) }
             assertEquals(ErrorCode.SMB_CONNECT_FAILED, error.code)
@@ -195,13 +199,13 @@ class ReadAheadTest {
         }
         lasting.ended()
         source.ended()
-        assertEquals(96, memory.availablePermits())
+        budget.isFree(96, 24)
     }
 
     /** Old orders that wait for their turn are cancelled, and those on their way hold up nobody. */
     @Test fun aJumpDoesNotWaitForWhatWasOrderedBefore() {
         val source = Source(64 * MIB)
-        ReadAhead(source, 2, memory).use { reader ->
+        ReadAhead(source, 2, budget).use { reader ->
             reader.play(0, 2 * MIB)
             source.settle()
             val gate = CountDownLatch(1)
@@ -225,7 +229,7 @@ class ReadAheadTest {
 
     @Test fun closingStopsReadingAndReturnsTheMemory() {
         val source = Source(64 * MIB)
-        val reader = ReadAhead(source, 4, memory)
+        val reader = ReadAhead(source, 4, budget)
         reader.play(0, 2 * MIB)
         source.settle()
         val gate = CountDownLatch(1)
@@ -241,14 +245,14 @@ class ReadAheadTest {
         gate.countDown()
         assertEquals(ErrorCode.READER_CLOSED, (error.get() as StorageError).code)
         source.ended()
-        assertEquals(96, memory.availablePermits())
+        budget.isFree(96, 24)
         assertThrows(StorageError::class.java) { reader.read() }
     }
 
     /** More programs than there is memory for. They read one after the other then. */
     @Test fun sixteenFilesShareTheMemory() {
         val sources = List(16) { Source(5L shl 30, millis = 1) }
-        val few = Semaphore(20)
+        val few = ReadAhead.Budget(blocks = 20, threads = 6)
         val readers = sources.map { ReadAhead(it, 8, few) }
         val pool = Executors.newFixedThreadPool(16)
         try {
@@ -259,7 +263,7 @@ class ReadAheadTest {
             readers.forEach { it.close() }
         }
         sources.forEach { it.ended() }
-        assertEquals(20, few.availablePermits())
+        few.isFree(20, 6)
     }
 }
 

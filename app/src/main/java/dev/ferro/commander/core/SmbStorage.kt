@@ -142,21 +142,21 @@ class SmbStorage private constructor(
         val handle = disk.openFile(profile.path(file), setOf(AccessMask.GENERIC_READ),
             null, SMB2ShareAccess.ALL, FILE_OPEN, null)
         try {
-            object : RangeReader(handle.fileInformation.standardInformation.endOfFile) {
+            val file = object : RangeReader(handle.fileInformation.standardInformation.endOfFile) {
                 override fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int) = smb {
-                    // Direct SMB READ has no sequential stream read-ahead.
-                    handle.read(buffer, offset, start, minOf(length, 64 * 1024))
+                    // SMBJ asks for less if the server does not allow as much at once.
+                    handle.read(buffer, offset, start, minOf(length, ReadAhead.BLOCK))
                 }
 
                 override fun release() = smb { handle.close() }
             }
+            ReadAhead(file, parallel = 4)
         } catch (e: Throwable) {
             handle.close()
             throw e
         }
     }
 
-    // Use the same bounded handle for sequential reads, without speculative reads past EOF.
     override fun read(file: Location): InputStream = openReader(file)
 
     override fun create(file: Location): OutputStream = smb {

@@ -8,6 +8,8 @@ import dev.ferro.commander.servers.Servers
 import dev.ferro.commander.servers.item
 import dev.ferro.commander.servers.place
 import java.io.RandomAccessFile
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
@@ -76,6 +78,30 @@ class LargeServerFileTest(private val kind: String) {
         disk.view(disk.stat(source)!!) {
             assertEquals(128 * MIB, it.size)
             assertEquals("TAIL", String(it.bytesAt(it.size - 4, 4)))
+        }
+    }
+
+    /** As many as the app allows, at two places each. */
+    @Test fun sixteenPlayersAtOnce() = connected { server ->
+        val film = server.item("Places.bin")
+        val pool = Executors.newFixedThreadPool(16)
+        try {
+            List(16) { number ->
+                pool.submit {
+                    StreamedFile(server, film).use { file ->
+                        val buffer = ByteArray(128 * 1024)
+                        for (at in listOf(number * 8 * MIB, 4 * GIB)) {
+                            for (offset in at until at + 4 * MIB step buffer.size.toLong()) {
+                                assertEquals(buffer.size, file.read(offset, buffer))
+                            }
+                            file.read(4 * GIB, buffer)
+                            assertEquals(place(4 * GIB), String(buffer, 0, 20))
+                        }
+                    }
+                }
+            }.forEach { it.get(100, TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdownNow()
         }
     }
 

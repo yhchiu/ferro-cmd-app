@@ -146,13 +146,15 @@ class SftpStorage private constructor(
         val item = stat(file)
         check(item != null && !item.directory)
         val handle = sftp.open(profile.absolute(file), setOf(OpenMode.READ))
-        object : RangeReader(item.size) {
+        val open = object : RangeReader(item.size) {
             override fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int) = Protocol.SFTP.io {
-                handle.read(offset, buffer, start, minOf(length, 32768))
+                // Servers answer with what they allow, many of them with less.
+                handle.read(offset, buffer, start, minOf(length, 128 * 1024))
             }
 
             override fun release() = Protocol.SFTP.io { handle.close() }
         }
+        ReadAhead(open, parallel = 8)
     }
 
     private fun vacant(at: Location): String {
