@@ -6,13 +6,17 @@ du -sm /srv | cut -f1 | sed 's/$/ MiB of fixtures/'
 printf 'not-a-secret\nnot-a-secret\n' | smbpasswd -s -a tester >/dev/null
 
 smbd --foreground --no-process-group --configfile=/servers/smb.conf &
-# The same shares, for a server that knows nothing newer than SMB 2.1.
-mkdir -p /servers/old
-sed 's/^smb ports = .*/smb ports = 1447\nserver max protocol = SMB2_10/' /servers/smb.conf >/servers/old/smb.conf
-for folder in 'lock directory' 'state directory' 'cache directory' 'pid directory' 'ncalrpc dir'; do
-    sed -i "s|^\[Files\]|$folder = /servers/old\n&|" /servers/old/smb.conf
-done
-smbd --foreground --no-process-group --configfile=/servers/old/smb.conf &
+# The same shares on servers that know nothing newer than SMB 2.1, and that encrypt everything.
+smb() {
+    mkdir -p "/servers/$1"
+    sed "s/^smb ports = .*/smb ports = $1\n$2/" /servers/smb.conf >"/servers/$1/smb.conf"
+    for folder in 'lock directory' 'state directory' 'cache directory' 'pid directory' 'ncalrpc dir'; do
+        sed -i "s|^\[Files\]|$folder = /servers/$1\n&|" "/servers/$1/smb.conf"
+    done
+    smbd --foreground --no-process-group --configfile="/servers/$1/smb.conf" &
+}
+smb 1447 'server max protocol = SMB2_10'
+smb 1448 'server smb encrypt = required'
 
 mkdir -p /run/sshd
 /usr/sbin/sshd -o Port=2222 -o MaxStartups=100 -o MaxSessions=100
@@ -23,7 +27,7 @@ mkdir -p /var/run/ganesha /var/lib/nfs/ganesha
 rpcbind
 ganesha.nfsd -F -L STDOUT -f /servers/nfs.conf &
 
-for port in 1446 1447 2222 2121 2120 2625 111 2049 20048; do
+for port in 1446 1447 1448 2222 2121 2120 2625 111 2049 20048; do
     for _ in $(seq 100); do
         python3 -c "import socket; socket.create_connection(('127.0.0.1', $port), 1)" 2>/dev/null && break
         sleep 0.2

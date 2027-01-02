@@ -27,7 +27,7 @@ Ferro Commander 原生支援 **Samba（SMB 2/3）**、**SFTP**、**FTP** 與 **N
 
 - 使用 [SMBJ](https://github.com/hierynomus/smbj) 支援 SMB 2 與 SMB 3。
 - 帳密登入要求 SMB 簽章，失敗時不會自動降級為訪客。訪客模式在 SMB 2 使用匿名登入、在 SMB 3 使用 Guest。
-- SMB 簽章僅驗證訊息完整性，不保證傳輸內容加密，請在可信任的網路或 VPN 使用。
+- SMB 簽章僅驗證訊息完整性，不保證傳輸內容加密，請在可信任的網路或 VPN 使用。要求加密的 SMB 3 共享與伺服器會加密傳輸，其他則不加密。
 - 需手動指定共享名稱；未提供區網掃描、SMB 1、DFS 轉介或 Kerberos 登入。
 - 使用 Samba **不需要** Android「所有檔案存取權」。
 

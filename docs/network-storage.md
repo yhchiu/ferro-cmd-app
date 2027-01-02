@@ -27,7 +27,7 @@ Both panes can share an active connection. Saved profiles store the host, port, 
 
 - Built on [SMBJ](https://github.com/hierynomus/smbj) supporting SMB 2 and SMB 3.
 - Authenticated sessions require SMB signing and never silently fall back to guest access. Guest mode uses anonymous login on SMB 2 and Guest login on SMB 3.
-- SMB signing protects message integrity, not transport encryption—use a trusted network or VPN.
+- SMB signing protects message integrity, not transport encryption—use a trusted network or VPN. SMB 3 shares and servers that require encryption are encrypted; all others are not.
 - Manual share entry is required; LAN discovery, SMB 1, DFS referrals, and Kerberos are not supported.
 - Using Samba does **not** require Android's *All files access* permission.
 

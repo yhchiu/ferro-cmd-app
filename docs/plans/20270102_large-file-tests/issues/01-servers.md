@@ -4,7 +4,7 @@
 
 | 服務 | 內容 |
 |---|---|
-| Samba | 一般共享 `Files`、訪客共享 `Public`、要求加密的共享 `Encrypted`、沒有權限的共享 `Locked`。另開一個只支援 SMB 2.1 的埠 |
+| Samba | 一般共享 `Files`、訪客共享 `Public`、要求加密的共享 `Encrypted`、沒有權限的共享 `Locked`。另開兩個埠，一個只支援 SMB 2.1，一個要求全部加密 |
 | OpenSSH | 密碼登入的 SFTP |
 | FTP | 支援 `REST`、`MLST`、`MLSD` 的伺服器，以及三者都不支援的伺服器 |
 | NFSv3 | 使用者空間的 NFS-Ganesha，含 rpcbind |

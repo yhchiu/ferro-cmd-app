@@ -12,6 +12,19 @@ import org.junit.Test
 
 /** Opt in with a loopback fixture and a disposable credential in memory. */
 class SmbIntegrationTest {
+    /** The system has to offer the ciphers of SMB 3. */
+    @Test fun shareThatRequiresEncryption() {
+        val port = InstrumentationRegistry.getArguments().getString("smbPort")?.toInt()
+        assumeTrue(port != null)
+        val profile = RemoteProfile("localhost", "Encrypted", port = port!!, username = "tester")
+        SmbStorage.connect(profile, fixturePassword()).use { server ->
+            val file = server.root.child(UUID.randomUUID().toString())
+            server.create(file).use { it.write(42) }
+            assertEquals(42, server.read(file).use { it.read() })
+            server.delete(file)
+        }
+    }
+
     @Test fun authenticatedRoundTripAndGuestAccess() {
         val port = InstrumentationRegistry.getArguments().getString("smbPort")?.toInt()
         assumeTrue(port != null)

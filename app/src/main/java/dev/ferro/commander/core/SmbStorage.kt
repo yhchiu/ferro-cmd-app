@@ -37,15 +37,22 @@ class SmbStorage private constructor(
     companion object {
         fun connect(profile: RemoteProfile, password: CharArray): SmbStorage = smb {
             require(profile.protocol == Protocol.SMB)
+            open(profile, password, encrypt = false)
+        }
+
+        private fun open(profile: RemoteProfile, password: CharArray, encrypt: Boolean): SmbStorage {
             val config = SmbConfig.builder()
                 .withSocketFactory(ProxySocketFactory(10_000))
                 .withTimeout(30, TimeUnit.SECONDS)
                 .withSigningRequired(!profile.guest)
                 .withDfsEnabled(false)
+                .withEncryptData(encrypt)
                 .build()
             val client = SMBClient(config)
+            var mayEncrypt = false
             try {
                 val connection = client.connect(profile.host, profile.port)
+                mayEncrypt = !encrypt && !profile.guest && connection.negotiatedProtocol.dialect.isSmb3x
                 // SMBJ uses different guest contexts for SMB 2 and SMB 3 negotiation.
                 val auth = when {
                     !profile.guest -> AuthenticationContext(profile.username, password, profile.domain)
@@ -64,10 +71,17 @@ class SmbStorage private constructor(
                     ?: throw StorageError(ErrorCode.SMB_NOT_DISK_SHARE)
                 // Keep all path resolution inside this tree, including server-reported symlinks.
                 val disk = DiskShare(tree.smbPath, tree.treeConnect, PathResolver.LOCAL)
-                SmbStorage(profile, client, connection, disk)
+                return SmbStorage(profile, client, connection, disk)
             } catch (e: Throwable) {
                 client.close()
-                throw e
+                // A share or server that requires encryption refuses clients that did not offer it. With
+                // the offer SMBJ encrypts ordinary shares as well, which slows them down.
+                if (!mayEncrypt || (e as? SMBApiException)?.status != NtStatus.STATUS_ACCESS_DENIED) throw e
+                return try {
+                    open(profile, password, encrypt = true)
+                } catch (_: Exception) {
+                    throw e
+                }
             }
         }
     }

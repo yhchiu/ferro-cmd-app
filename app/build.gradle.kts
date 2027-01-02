@@ -73,6 +73,28 @@ android {
     }
 }
 
+// These use the classes of the unit tests, but need more than a JVM: `serverTest` the servers of
+// tools/with-test-servers.sh.
+val extraTests = mapOf("serverTest" to "servers")
+tasks.withType<Test>().configureEach {
+    if (name.endsWith("UnitTest")) exclude(extraTests.values.map { "dev/ferro/commander/$it/**" })
+}
+extraTests.forEach { (task, folder) ->
+    tasks.register<Test>(task) {
+        group = "verification"
+        val unitTest = tasks.named<Test>("testDebugUnitTest").get()
+        testClassesDirs = unitTest.testClassesDirs
+        classpath = unitTest.classpath
+        include("dev/ferro/commander/$folder/**")
+        outputs.upToDateWhen { false }
+        testLogging {
+            events("passed", "skipped", "failed")
+            exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            showStandardStreams = true
+        }
+    }
+}
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.06.01")
     implementation(composeBom)
