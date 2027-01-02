@@ -94,6 +94,7 @@ class TransferTest {
         copy("Film.mp4")
         val start = System.nanoTime()
         BackgroundTest.await("the service starts") { BackgroundTest.service(TransferService::class.java) }
+        BackgroundTest.await("keeps the device awake") { staysAwake() }
         scenario.recreate()
         device.pressHome()
         Thread.sleep(3000)
@@ -108,7 +109,7 @@ class TransferTest {
         BackgroundTest.await("finishes", 600_000) { model.work == null }
         Log.i("TransferTest", "5 GiB in %.0f s".format((System.nanoTime() - start) / 1e9))
         BackgroundTest.await("the service ends") { !BackgroundTest.service(TransferService::class.java) }
-        assertFalse("does not keep the device awake", "ferro:transfer" in shell("dumpsys power"))
+        BackgroundTest.await("lets the device sleep") { !staysAwake() }
         assertEquals(listOf("Film.mp4"), folder.list()!!.toList())
         if (Build.VERSION.SDK_INT < 33) assertTrue("says that it is done", Notices.FINISHED in notifications())
         val original = SmbStorage.connect(server, fixturePassword())
@@ -116,8 +117,11 @@ class TransferTest {
         assertEquals(expected, digest(folder.resolve("Film.mp4").inputStream()))
         launch()
         assertNotSame("nothing was going on any more", before, model)
-        assertFalse(Notices.FINISHED in notifications())
+        BackgroundTest.await("somebody has seen it") { Notices.FINISHED !in notifications() }
     }
+
+    /** What is held now looks like `PARTIAL_WAKE_LOCK 'ferro:transfer'`. The history says it in another way. */
+    private fun staysAwake() = Regex("WAKE_LOCK +'ferro:transfer'") in shell("dumpsys power")
 
     /** What is shown at the moment. From Android 13 nobody has allowed any here. */
     private fun notifications() = app.getSystemService(NotificationManager::class.java).activeNotifications.map { it.id }
