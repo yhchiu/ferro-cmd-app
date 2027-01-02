@@ -63,6 +63,7 @@ README 宣稱可以直接播放 Samba、SFTP、NFS、FTP 和 ZIP 內的影片。
 | [10](issues/10-minified.md) | 縮減後 APK 的串流測試 | 08 |
 | [11](issues/11-release.md) | 文件、驗證紀錄與 v1.5.1 | 全部 |
 | [12](issues/12-sftp-uploads.md) | 修正：SFTP 傳輸中不必要的停頓（工單 05 的測試發現） | 03 |
+| [13](issues/13-smb2-guests.md) | 修正：訪客無法寫入只支援 SMB 2 的伺服器（工單 07 的測試發現） | 07 |
 
 每張工單各自提交，提交前跑完受影響的測試。
 
