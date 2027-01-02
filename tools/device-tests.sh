@@ -28,11 +28,16 @@ done
 ./gradlew "$@"
 python3 - <<'PYTHON'
 import pathlib
+import re
 import xml.etree.ElementTree as xml
 
 # This one needs a screen lock, which would get into the way of all others.
 ALLOWED = {"CredentialStoreTest#cancelledUnlockPreservesStoredPolicyAndReleasesPendingKey"}
 results = pathlib.Path("app/build/outputs/androidTest-results/connected")
+for log in sorted(results.rglob("logcat-*.txt")):
+    for line in log.read_text(errors="replace").splitlines():
+        if found := re.search(r" I (?:PlaybackTest|TransferTest) *: (.*)", line):
+            print(f"{log.stem.rsplit('.', 1)[1]}: {found[1]}")
 tests = [case for file in results.rglob("TEST-*.xml") for case in xml.parse(file).iter("testcase")]
 skipped = {case.get("classname").rsplit(".", 1)[1] + "#" + case.get("name")
            for case in tests if case.find("skipped") is not None}

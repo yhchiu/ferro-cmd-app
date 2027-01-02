@@ -58,6 +58,19 @@ class StreamGrantsTest {
         issued.drop(1).forEach { assertNotNull(find(it)) }
     }
 
+    @Test fun whatIsPlayedStaysWhenThereAreTooManyGrants() {
+        val issued = List(16) { grants.issue(disk, file()) }
+        now++
+        val stream = grants.open(find(issued[0])!!)
+        grants.open(find(issued[1])!!).close()
+        val another = grants.issue(disk, file())
+        assertNotNull("is open", find(issued[0]))
+        assertNotNull("was used last", find(issued[1]))
+        ends(StreamGrants.End.Expired) { find(issued[2]) }
+        assertNotNull(find(another))
+        stream.close()
+    }
+
     @Test fun grantsEnd30MinutesAfterTheirLastUse() {
         val half = TimeUnit.MINUTES.toMillis(30)
         val never = grants.issue(disk, file())

@@ -99,6 +99,8 @@ class PreviewTest {
         player("seek", 45_000)
         await("does not go on") { it.getInt("frames") > 20 && it.getInt("position") in 46_000..60_000 }
         meanwhile()
+        // The app would ask whether the player could not use the file if it was closed at once.
+        Thread.sleep(5_000)
         player("close")
     }
 

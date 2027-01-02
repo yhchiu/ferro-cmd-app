@@ -102,6 +102,18 @@ class ReadAheadTest {
         }
     }
 
+    /** Otherwise somebody who looks for a scene would wait for all that is no longer wanted. */
+    @Test fun aJumpEndsWhatHasNotBegun() {
+        val source = Source(5L shl 30, millis = 50)
+        ReadAhead(source, 4, ReadAhead.Budget(blocks = 96, threads = 1)).use { reader ->
+            reader.play(0, 3 * MIB)
+            reader.check(4L shl 30)
+            source.settle()
+            val last = source.asked.filter { it < 4L shl 30 }.max()
+            assertTrue("${(last - 3 * MIB) / ReadAhead.BLOCK} blocks", last <= 3 * MIB + ReadAhead.BLOCK)
+        }
+    }
+
     /** Neither by many jumps nor by a lot of short reads. */
     @Test fun neverReadsMoreAheadThanWasRead() {
         val random = Random(1)

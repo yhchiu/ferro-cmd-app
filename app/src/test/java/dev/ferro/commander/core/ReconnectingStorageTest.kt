@@ -141,7 +141,7 @@ class ReconnectingStorageTest {
         val times = server.tried.drop(1).map { it - start }
         for ((time, expected) in times.zip(listOf(0L, 50L, 150L, 350L))) assertTrue("$times", time in expected..expected + 60)
         server.here = true
-        storage.retryNow()
+        ReconnectingStorage.networkReturned()
         assertTrue(millis { assertEquals(1000L, read.get()!!.size) } < 150)
         assertEquals(ReconnectingStorage.State.Connected, storage.state)
         assertEquals(6, server.logins.get())
@@ -174,7 +174,7 @@ class ReconnectingStorageTest {
             server.cut()
             repeat(3) { assertEquals(code, assertThrows(StorageError::class.java) { reader.bytesAt(1, 1) }.code) }
             assertEquals(code, assertThrows(StorageError::class.java) { storage.list(storage.root) }.code)
-            storage.retryNow()
+            ReconnectingStorage.networkReturned()
             assertThrows(StorageError::class.java) { storage.stat(storage.film) }
         }
         assertEquals(2, server.logins.get())
@@ -244,7 +244,7 @@ class ReconnectingStorageTest {
         assertTrue(server.forgotten)
         val logins = server.logins.get()
         server.here = true
-        storage.retryNow()
+        ReconnectingStorage.networkReturned()
         assertThrows(StorageError::class.java) { storage.stat(storage.film) }
         assertThrows(StorageError::class.java) { storage.mkdir(storage.root.child("new")) }
         assertEquals(logins, server.logins.get())

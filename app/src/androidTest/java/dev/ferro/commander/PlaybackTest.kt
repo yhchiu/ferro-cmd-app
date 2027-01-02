@@ -25,9 +25,12 @@ import org.junit.Test
 class PlaybackTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val model by lazy { ui.runOnIdle { ui.activity.model } }
+    private lateinit var model: CommanderModel
 
-    @Before fun servers() = assumeTrue(InstrumentationRegistry.getArguments().getString("networkFixture") == "true")
+    @Before fun servers() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("networkFixture") == "true")
+        model = ui.runOnIdle { ui.activity.model }
+    }
     @After fun close() { if (player("state") != null) player("close") }
 
     @Test fun samba() = plays(RemoteProfile(HOST, "Files", port = 1446, username = "tester"))
@@ -112,14 +115,14 @@ class PlaybackTest {
     /** Android asks which app to use if there is another one for videos. */
     private fun choosePlayer() {
         val device = UiDevice.getInstance(instrumentation)
-        val end = SystemClock.uptimeMillis() + 30_000
-        while (player("state") == null && SystemClock.uptimeMillis() < end) {
+        // The app opens it with its next frame, and there are none unless the test waits for something.
+        ui.waitUntil(60_000) {
             for (choice in listOf(By.text("Test player").pkg("android"), By.res("android:id/button_once"),
                 // Without notifications everything has to work as well.
                 By.res("com.android.permissioncontroller:id/permission_deny_button"))) {
                 device.findObject(choice)?.click()
             }
-            Thread.sleep(200)
+            player("state") != null
         }
     }
 

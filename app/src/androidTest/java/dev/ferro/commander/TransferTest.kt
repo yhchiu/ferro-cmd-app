@@ -29,7 +29,11 @@ class TransferTest {
     private lateinit var target: Location
     private val folder get() = (model.store[target] as LocalStorage).resolve(target)
 
-    @Before fun servers() = assumeTrue(InstrumentationRegistry.getArguments().getString("networkFixture") == "true")
+    @Before fun servers() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("networkFixture") == "true")
+        // Android asks about notifications only once, and nobody is here to answer. See PlaybackTest for the question.
+        app.getSharedPreferences("browser", 0).edit().putBoolean("askedForNotifications", true).commit()
+    }
 
     @After fun clean() {
         if (!::target.isInitialized) return
@@ -56,9 +60,10 @@ class TransferTest {
     private fun copy(name: String, host: String = "localhost", port: Int = 1446, existing: String? = null) {
         launch()
         server = RemoteProfile(host, "Files", port = port, username = "tester")
+        val login = Credentials(fixturePassword())
         main {
             model.showLogin()
-            model.connect(Credentials(fixturePassword()), Remember(), { error("Nothing to unlock") }) { server }
+            model.connect(login, Remember(), { error("Nothing to unlock") }) { server }
         }
         BackgroundTest.await("connects", 30_000) { model.login == null }
         val item = (model.store.sources.single { it is RemoteStorage }).let { it.stat(it.root.child(name))!! }
