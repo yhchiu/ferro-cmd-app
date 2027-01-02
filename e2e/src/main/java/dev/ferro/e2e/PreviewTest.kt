@@ -166,7 +166,8 @@ class PreviewTest {
             device.findObjects(By.pkg(APP)).mapNotNull { it.text ?: it.contentDescription })
 
     private fun click(what: BySelector) = find(what).click()
-    private fun click(label: String) = click(By.text(label))
+    /** Buttons do nothing while the app reads something. */
+    private fun click(label: String) = click(By.text(label).enabled(true))
 
     private fun fill(label: String, value: String) {
         val field = By.clazz(EditText::class.java).hasDescendant(By.text(label))
