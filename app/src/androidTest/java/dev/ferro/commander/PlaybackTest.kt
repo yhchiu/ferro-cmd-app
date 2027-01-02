@@ -3,6 +3,7 @@ package dev.ferro.commander
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -27,6 +28,7 @@ class PlaybackTest {
     @After fun close() { if (player("state") != null) player("close") }
 
     @Test fun samba() = plays(RemoteProfile(HOST, "Files", port = 1446, username = "tester"))
+    @Test fun samba2() = plays(RemoteProfile(HOST, "Files", port = 1447, username = "tester"))
     @Test fun sftp() = plays(RemoteProfile(HOST, "/srv/storage", Protocol.SFTP, 2222, "tester"))
     @Test fun nfs() = plays(RemoteProfile(HOST, "/srv/storage", Protocol.NFS, 2049, mountPort = 20048))
     @Test fun ftp() = plays(RemoteProfile(HOST, "/", Protocol.FTP, 2122, "tester"))
@@ -123,10 +125,8 @@ class PlaybackTest {
             continues(paused, "after a pause")
 
             val mib = relay.received.get() / 1048576.0
-            instrumentation.sendStatus(0, Bundle().apply {
-                putString("stream", "${profile.protocol} ${archive ?: ""}: %.1f MiB, %d requests, %d connections\n"
-                    .format(mib, relay.requests.get(), relay.connections.get()))
-            })
+            Log.i("PlaybackTest", "${profile.protocol} ${archive ?: ""}: %.1f MiB, %d requests, %d connections"
+                .format(mib, relay.requests.get(), relay.connections.get()))
             assertTrue("$mib MiB", mib < if (profile.protocol == Protocol.FTP) 60.0 else 20.0)
             assertEquals("bytes in the cache", cached, app.exportCache.used())
 

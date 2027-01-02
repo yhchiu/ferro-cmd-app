@@ -7,6 +7,7 @@ import com.hierynomus.msfscc.FileAttributes
 import com.hierynomus.msfscc.fileinformation.FileBasicInformation
 import com.hierynomus.mssmb2.SMB2CreateDisposition.FILE_CREATE
 import com.hierynomus.mssmb2.SMB2CreateDisposition.FILE_OPEN
+import com.hierynomus.mssmb2.SMB2Dialect
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.protocol.commons.socket.ProxySocketFactory
@@ -37,26 +38,38 @@ class SmbStorage private constructor(
     companion object {
         fun connect(profile: RemoteProfile, password: CharArray): SmbStorage = smb {
             require(profile.protocol == Protocol.SMB)
-            open(profile, password, encrypt = false)
+            open(profile, password)
         }
 
-        private fun open(profile: RemoteProfile, password: CharArray, encrypt: Boolean): SmbStorage {
+        private fun open(
+            profile: RemoteProfile, password: CharArray, encrypt: Boolean = false, unsigned: Boolean = false,
+        ): SmbStorage {
             val config = SmbConfig.builder()
                 .withSocketFactory(ProxySocketFactory(10_000))
                 .withTimeout(30, TimeUnit.SECONDS)
                 .withSigningRequired(!profile.guest)
                 .withDfsEnabled(false)
                 .withEncryptData(encrypt)
+                .apply { if (unsigned) withDialects(SMB2Dialect.SMB_2_1, SMB2Dialect.SMB_2_0_2).withSigningEnabled(false) }
                 .build()
             val client = SMBClient(config)
             var mayEncrypt = false
             try {
                 val connection = client.connect(profile.host, profile.port)
-                mayEncrypt = !encrypt && !profile.guest && connection.negotiatedProtocol.dialect.isSmb3x
-                // SMBJ uses different guest contexts for SMB 2 and SMB 3 negotiation.
+                val smb3 = connection.negotiatedProtocol.dialect.isSmb3x
+                mayEncrypt = !encrypt && !profile.guest && smb3
+                if (profile.guest && !smb3 && !unsigned) {
+                    // SMBJ signs what guests send with SMB 2, and servers refuse that. An anonymous login works, but
+                    // may not change the files that it created itself.
+                    try {
+                        return open(profile, password, unsigned = true).also { client.close() }
+                    } catch (_: Exception) {
+                        // Some servers know only the anonymous login.
+                    }
+                }
                 val auth = when {
                     !profile.guest -> AuthenticationContext(profile.username, password, profile.domain)
-                    connection.negotiatedProtocol.dialect.isSmb3x -> AuthenticationContext.guest()
+                    smb3 || unsigned -> AuthenticationContext.guest()
                     else -> AuthenticationContext.anonymous()
                 }
                 val session = try {
