@@ -20,7 +20,11 @@ class SmbBrowserTest {
     private fun icon(label: String) = ui.onNodeWithContentDescription(label)
     private fun field(tag: String) = ui.onNodeWithTag("smb" + tag)
     private fun waitFor(label: String) {
-        ui.waitUntil(15_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        try {
+            ui.waitUntil(15_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("$label is not among ${ui.texts()}", e)
+        }
     }
 
     private fun add() {

@@ -11,7 +11,10 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /** Counts connections and bytes on their way from the servers. Also slows them down and cuts them. */
-internal class Relay(vararg ports: Int, private val target: String = "127.0.0.1") : AutoCloseable {
+internal class Relay(private val ports: Map<Int, Int>) : AutoCloseable {
+    /** For servers on 127.0.0.1 at the same ports. */
+    constructor(vararg ports: Int) : this(ports.associateWith { it })
+
     /** Another loopback address, because FTP names the ports for its data. */
     val host = "127.0.0.2"
     val received = AtomicLong()
@@ -19,12 +22,12 @@ internal class Relay(vararg ports: Int, private val target: String = "127.0.0.1"
     val connections = AtomicInteger()
     @Volatile var roundTripMillis = 0L
     private val sockets = CopyOnWriteArrayList<Socket>()
-    private val listeners = ports.map { ServerSocket(it, 50, InetAddress.getByName(host)) }
+    private val listeners = ports.keys.map { ServerSocket(it, 50, InetAddress.getByName(host)) }
     private val threads = listeners.map { listener ->
         thread(isDaemon = true) {
             while (true) {
                 val near = try { listener.accept() } catch (_: Exception) { break }
-                val far = try { Socket(target, listener.localPort) } catch (_: Exception) { near.close(); continue }
+                val far = try { Socket("127.0.0.1", ports.getValue(listener.localPort)) } catch (_: Exception) { near.close(); continue }
                 connections.incrementAndGet()
                 for (socket in listOf(near, far)) {
                     socket.tcpNoDelay = true

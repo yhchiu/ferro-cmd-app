@@ -24,13 +24,13 @@ class PlaybackTest {
     @Before fun servers() = assumeTrue(InstrumentationRegistry.getArguments().getString("networkFixture") == "true")
     @After fun close() { if (player("state") != null) player("close") }
 
-    @Test fun samba() = plays(RemoteProfile(HOST, "Files", port = 1446, username = "tester"), 1446)
-    @Test fun sftp() = plays(RemoteProfile(HOST, "/srv/storage", Protocol.SFTP, 2222, "tester"), 2222)
-    @Test fun nfs() = plays(RemoteProfile(HOST, "/srv/storage", Protocol.NFS, 2049, mountPort = 20048), 2049, 20048)
-    @Test fun ftp() = plays(RemoteProfile(HOST, "/", Protocol.FTP, 2121, "tester"), 2121, *(23000..23029).toList().toIntArray())
+    @Test fun samba() = plays(RemoteProfile(HOST, "Files", port = 1446, username = "tester"))
+    @Test fun sftp() = plays(RemoteProfile(HOST, "/srv/storage", Protocol.SFTP, 2222, "tester"))
+    @Test fun nfs() = plays(RemoteProfile(HOST, "/srv/storage", Protocol.NFS, 2049, mountPort = 20048))
+    @Test fun ftp() = plays(RemoteProfile(HOST, "/", Protocol.FTP, 2122, "tester"))
 
     /** The film stands behind 4 GiB in an archive of 20 GiB. */
-    @Test fun archiveOnSamba() = plays(RemoteProfile(HOST, "Public", port = 1446, guest = true), 1446, archive = "Big.zip")
+    @Test fun archiveOnSamba() = plays(RemoteProfile(HOST, "Public", port = 1446, guest = true), archive = "Big.zip")
 
     /** Starts a command of the player. Answers what it does then, or null if nothing is open. */
     private fun player(command: String, value: Int? = null): Bundle? =
@@ -62,7 +62,16 @@ class PlaybackTest {
         continues(to, "after the jump to $to ms")
     }
 
-    private fun plays(profile: RemoteProfile, vararg ports: Int, archive: String? = null) = Relay(*ports).use { relay ->
+    /** Everything passes a [Relay], at other ports than those of `adb reverse`. */
+    private fun plays(server: RemoteProfile, archive: String? = null) {
+        val ports = mutableMapOf(server.port + SHIFT to server.port)
+        if (server.mountPort != 0) ports[server.mountPort + SHIFT] = server.mountPort
+        if (server.protocol == Protocol.FTP) for (port in 24000..24029) ports[port] = port + 10_000
+        val profile = server.copy(port = server.port + SHIFT, mountPort = server.mountPort.let { if (it == 0) 0 else it + SHIFT })
+        Relay(ports).use { relay -> plays(profile, relay, archive) }
+    }
+
+    private fun plays(profile: RemoteProfile, relay: Relay, archive: String?) {
         val app = ui.activity.application
         val cached = app.exportCache.used()
         var target = profile
@@ -71,9 +80,9 @@ class PlaybackTest {
             target = profile.copy(hostKey = key.fingerprint)
         }
         val before = model.folder()
+        val login = if (profile.guest || profile.protocol == Protocol.NFS) Credentials() else Credentials(fixturePassword())
         ui.runOnIdle {
             model.showLogin(protocol = target.protocol)
-            val login = if (profile.guest || profile.protocol == Protocol.NFS) Credentials() else Credentials(fixturePassword())
             model.connect(login, Remember(), { error("Nothing to unlock") }) { target }
         }
         try {
@@ -129,8 +138,9 @@ class PlaybackTest {
     }
 
     private companion object {
-        /** See [Relay]. The ports of the servers come from `adb reverse`. */
+        /** See [Relay]. */
         const val HOST = "127.0.0.2"
+        const val SHIFT = 10_000
         val CONTROL: Uri = Uri.parse("content://dev.ferro.player.control")
     }
 }

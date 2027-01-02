@@ -4,13 +4,14 @@
 #     tools/with-test-servers.sh ./gradlew serverTest
 #
 # It needs Docker. The ports are 1446 to 1448 (Samba), 2222 (SSH), 2622 to 2624 (SSH with keys),
-# 2120 and 2121 (FTP), 1111, 2049 and 20048 (NFS) and 2625 (test password).
+# 2120 to 2122 (FTP), 1111, 2049 and 20048 (NFS) and 2625 (test password).
 set -eu
 folder=$(cd "$(dirname "$0")" && pwd)
 image=ferro-commander-test-servers
 docker build --quiet --tag "$image" --file "$folder/test-servers/Dockerfile" "$folder" >/dev/null
 ports=
-for port in 1446 1447 1448 2222 2120 2121 2622 2623 2624 2625 2049 20048 1111:111 23000-23029 23100-23129; do
+for port in 1446 1447 1448 2222 2120 2121 2122 2622 2623 2624 2625 2049 20048 1111:111 \
+        23000-23029 23100-23129 24000-24029; do
     case $port in
         *:*) ports="$ports --publish 127.0.0.1:$port" ;;
         *) ports="$ports --publish 127.0.0.1:$port:$port" ;;
