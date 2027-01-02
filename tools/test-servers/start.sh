@@ -23,11 +23,13 @@ mkdir -p /run/sshd
 setpriv --reuid 1000 --regid 1000 --clear-groups python3 /servers/ftp.py 2121 23000 full &
 setpriv --reuid 1000 --regid 1000 --clear-groups python3 /servers/ftp.py 2120 23100 basic &
 python3 /servers/password.py &
+# Two more SSH servers that accept only keys, and a service that hands out these keys.
+(cd / && FIXTURE_ADDRESS=0.0.0.0 exec python3 /servers/ssh_key_fixture.py sleep infinity) &
 mkdir -p /var/run/ganesha /var/lib/nfs/ganesha
 rpcbind
 ganesha.nfsd -F -L STDOUT -f /servers/nfs.conf &
 
-for port in 1446 1447 1448 2222 2121 2120 2625 111 2049 20048; do
+for port in 1446 1447 1448 2222 2120 2121 2622 2623 2624 2625 111 2049 20048; do
     for _ in $(seq 100); do
         python3 -c "import socket; socket.create_connection(('127.0.0.1', $port), 1)" 2>/dev/null && break
         sleep 0.2

@@ -20,7 +20,13 @@ class SmbBrowserTest {
     private fun icon(label: String) = ui.onNodeWithContentDescription(label)
     private fun field(tag: String) = ui.onNodeWithTag("smb" + tag)
     private fun waitFor(label: String) {
-        ui.waitUntil(15_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        // Messages disappear again, but tell why something does not happen.
+        val shown = linkedSetOf<String>()
+        try {
+            ui.waitUntil(15_000) { ui.texts().also(shown::addAll).contains(label) }
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("$label is not among $shown", e)
+        }
     }
 
     private fun add() {
@@ -31,7 +37,12 @@ class SmbBrowserTest {
     private fun openWarningDialog() {
         icon(ui.str(R.string.cd_more_options)).performClick()
         text(ui.str(R.string.menu_settings)).performClick()
-        ui.onNodeWithTag("settingsDownloadWarning").performScrollTo().performClick()
+        val row = ui.onNodeWithTag("settingsDownloadWarning").performScrollTo()
+        // A message about what was done before may cover it for a while.
+        ui.waitUntil(15_000) {
+            row.performClick()
+            ui.onAllNodesWithTag("warningMb").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test fun warningSettingValidatesPersistsAndResets() {
@@ -77,7 +88,8 @@ class SmbBrowserTest {
         assumeTrue(port != null)
         val profile = RemoteProfile("localhost", "Public", port = port!!, guest = true)
         val prefs = ui.activity.getSharedPreferences("samba", 0)
-        val input = File(File(ui.activity.filesDir, PRIVATE), UUID.randomUUID().toString() + ".bin")
+        // At the top of the list, where it is on the screen whatever else there is.
+        val input = File(File(ui.activity.filesDir, PRIVATE), "0-" + UUID.randomUUID().toString() + ".bin")
         val label = "Test NAS"
         input.writeText("round trip")
         try {

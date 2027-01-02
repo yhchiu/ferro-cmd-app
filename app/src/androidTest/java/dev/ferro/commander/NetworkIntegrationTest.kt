@@ -71,7 +71,7 @@ class NetworkIntegrationTest {
         val profile = RemoteProfile("localhost", "/srv/storage", Protocol.NFS)
         // Android's unprivileged adb reverse cannot bind the standard rpcbind port.
         val mountPort = mountDaemonPort(profile, rpcbindPort = 1111)
-        assertEquals(2049, mountPort)
+        assertEquals(20048, mountPort)
         NfsStorage.connect(profile.copy(mountPort = mountPort)).use(::exercise)
     }
 

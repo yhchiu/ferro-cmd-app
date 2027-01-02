@@ -3,6 +3,8 @@ package dev.ferro.commander
 import android.content.Context
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.test.ext.junit.rules.ActivityScenarioRule
 import dev.ferro.commander.core.ErrorCode
@@ -33,3 +35,8 @@ internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActi
 
 internal fun Context.str(@StringRes id: Int, vararg args: Any): String =
     if (args.isEmpty()) getString(id) else getString(id, *args)
+
+/** Everything that can be read on the screen, for messages about failures. */
+internal fun AndroidComposeTestRule<ActivityScenarioRule<MainActivity>, MainActivity>.texts(): List<String> =
+    onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Text)).fetchSemanticsNodes()
+        .flatMap { it.config[SemanticsProperties.Text] }.map { it.text }

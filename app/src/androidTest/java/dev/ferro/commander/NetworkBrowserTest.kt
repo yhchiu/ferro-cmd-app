@@ -136,7 +136,7 @@ class NetworkBrowserTest {
             field(tag + "Host").performTextReplacement("localhost")
             if (protocol != Protocol.FTP) field(tag + "Share").performTextReplacement("/srv/storage")
             if (protocol == Protocol.NFS) {
-                field("nfsMountPort").performTextReplacement("2049")
+                field("nfsMountPort").performTextReplacement("20048")
             } else {
                 field(tag + "Port").performTextReplacement(if (protocol == Protocol.SFTP) "2222" else "2121")
                 field(tag + "Username").performTextReplacement("tester")

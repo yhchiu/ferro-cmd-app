@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) Yu-Hsiung Chiu
+
+name: Run on a virtual device
+description: Starts an Android device with a screen of a phone and runs a command while it is there
+
+inputs:
+  api:
+    description: The version of Android as an API level
+    required: true
+  script:
+    description: What to run
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Allow hardware acceleration
+      shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+          sudo tee /etc/udev/rules.d/99-kvm.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+    - uses: reactivecircus/android-emulator-runner@v2
+      with:
+        api-level: ${{ inputs.api }}
+        target: aosp_atd
+        arch: x86_64
+        profile: pixel_2
+        ram-size: 3072M
+        disk-size: 8G
+        emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu swiftshader_indirect
+        script: ${{ inputs.script }}

@@ -2,6 +2,7 @@
 
 Requires root, a root-owned working directory with secure ancestors, /run/sshd,
 the nobody account, and Python cryptography. Only disposable test keys are served.
+In a container, FIXTURE_ADDRESS=0.0.0.0 lets the ports be published.
 """
 import os
 from pathlib import Path
@@ -17,6 +18,8 @@ import time
 
 from cryptography.hazmat.primitives import serialization as ser
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, rsa
+
+ADDRESS = os.environ.get("FIXTURE_ADDRESS", "localhost")
 
 
 def public(key):
@@ -47,7 +50,7 @@ def start_server(port, host, jail, auth):
     os.fchmod(fd, 0o600)
     os.write(fd, host.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.OpenSSH, ser.NoEncryption()))
     config = f"""
-ListenAddress localhost
+ListenAddress {ADDRESS}
 AddressFamily inet
 Port {port}
 PidFile none
@@ -111,7 +114,7 @@ def main(command):
                         time.sleep(0.1)
                 else:
                     raise SystemExit("OpenSSH fixture timeout")
-            with Loopback(("localhost", 2624), Fixture) as fixture:
+            with Loopback((ADDRESS, 2624), Fixture) as fixture:
                 threading.Thread(target=fixture.serve_forever, daemon=True).start()
                 try:
                     return subprocess.call(command)

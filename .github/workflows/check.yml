@@ -55,3 +55,30 @@ jobs:
         with:
           name: servers
           path: app/build/reports
+
+  # The oldest and the newest Android that the app supports.
+  device:
+    name: Android ${{ matrix.api }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Build the app and its tests
+        run: ./gradlew $GRADLE_FLAGS assembleDebug :app:assembleDebugAndroidTest
+      - uses: ./.github/actions/device
+        with:
+          api: ${{ matrix.api }}
+          script: tools/with-test-servers.sh tools/device-tests.sh $GRADLE_FLAGS
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-${{ matrix.api }}
+          path: |
+            app/build/reports
+            app/build/outputs/androidTest-results
