@@ -11,7 +11,7 @@ abstract class RangeReader(val size: Long) : InputStream() {
 
     var position = 0L
         private set
-    private var closed = false
+    @Volatile private var closed = false
     private val single = ByteArray(1)
 
     protected abstract fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int): Int

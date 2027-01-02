@@ -6,6 +6,8 @@ import dev.ferro.commander.servers.MIB
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.file.Files
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.*
@@ -126,6 +128,35 @@ class LargeFileTest {
         } finally {
             // JUnit lists the whole folder at once before it deletes it.
             Files.newDirectoryStream(file("many").toPath()).use { it.forEach(Files::delete) }
+        }
+    }
+
+    /** As many as other programs may open. Together their blocks would fill the memory. */
+    @Test fun sixteenFilesAreReadAheadAtOnce() {
+        val readers = List(16) {
+            ReadAhead(object : RangeReader(5 * GIB) {
+                override fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int): Int {
+                    Thread.sleep(1)
+                    return length.also { buffer.fill(1, start, start + length) }
+                }
+                override fun release() = Unit
+            }, 8)
+        }
+        val pool = Executors.newFixedThreadPool(readers.size)
+        try {
+            readers.map { reader ->
+                pool.submit {
+                    val buffer = ByteArray(128 * 1024)
+                    for (at in listOf(0L, 4 * GIB)) {
+                        reader.seek(at)
+                        // Each of them goes on while its blocks are still there.
+                        while (reader.position < at + 32 * MIB) assertTrue(reader.read(buffer) > 0)
+                    }
+                }
+            }.forEach { it.get(60, TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdownNow()
+            readers.forEach { it.close() }
         }
     }
 }
