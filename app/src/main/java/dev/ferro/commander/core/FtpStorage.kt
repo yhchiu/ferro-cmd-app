@@ -270,6 +270,7 @@ class FtpStorage private constructor(
         private var time: String? = null
 
         override fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int) = Protocol.FTP.io {
+            trim(if (crowded) 1 else 2)
             // A transfer may be over. Servers do not wait forever for somebody who has paused.
             goOn(offset, buffer, start, length) ?: open(offset).let {
                 transfers.add(it)
@@ -287,24 +288,35 @@ class FtpStorage private constructor(
 
         private fun open(offset: Long): Transfer {
             check(offset == 0L || restart)
-            val client = connect()
-            try {
-                verify(client)
-                client.restartOffset = offset
-                val input = client.retrieveFileStream(path) ?: throw StorageError(ErrorCode.FTP_READ_FAILED)
-                return Transfer(client, input, offset)
-            } catch (e: Throwable) {
-                release(client)
-                throw e
+            var tries = 0
+            while (true) {
+                val client = connect()
+                var later = false
+                try {
+                    verify(client)
+                    client.restartOffset = offset
+                    client.retrieveFileStream(path)?.let { return Transfer(client, it, offset) }
+                    later = !FTPReply.isNegativePermanent(client.replyCode)
+                    throw StorageError(ErrorCode.FTP_READ_FAILED)
+                } catch (e: Throwable) {
+                    release(client)
+                    if (!later || ++tries == 4) throw e
+                }
+                // The server accepts the connection, but has no room for what it should send.
+                if (transfers.isNotEmpty()) {
+                    trim(0)
+                    crowded = true
+                }
+                Thread.sleep(300)
             }
         }
 
+        /** Ends those that were not used for the longest time. */
+        private fun trim(count: Int) { while (transfers.size > count) transfers.removeFirst().end() }
+
         private fun connect(): FTPClient {
-            if (transfers.size == (if (crowded) 1 else 2)) {
-                transfers.removeFirst().end()
-                return if (crowded) again() else login()
-            }
-            return try {
+            trim(if (crowded) 0 else 1)
+            return if (crowded) again() else try {
                 login()
             } catch (e: Exception) {
                 // Maybe the server does not want that many connections from one place.

@@ -34,6 +34,7 @@ The [release workflow](releasing.md) tries the minified app as well and publishe
 | OpenSSH with a password, with private keys | 2222, 2622 to 2624 |
 | FTP with and without `REST`, `MLST` and `MLSD` | 2121 and 2122, 2120. Data: 23000 to 23029, 23100 to 23129, 24000 to 24029 |
 | FTP without `MLST` and `MLSD` that allows a client only two connections | 2123. Data: 25000 to 25029 |
+| FTP that sends only one file at a time | 2124. Data: 26000 to 26029 |
 | NFSv3: rpcbind, NFS, mountd | 1111, 2049, 20048 |
 | Password of `tester` for device tests | 2625 |
 

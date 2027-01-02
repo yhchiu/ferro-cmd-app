@@ -58,6 +58,25 @@ class BasicFtpTest {
         }
     }
 
+    /** It accepts every connection, but not that anything is sent to more than one. */
+    @Test fun playsWithOneTransferAtATime() {
+        val profile = RemoteProfile(Servers.host!!, "/", Protocol.FTP, port = 2124, username = "tester")
+        FtpStorage.connect(profile, Servers.password()).use { server ->
+            val places = server.item("Places.bin")
+            StreamedFile(server, places).use { file ->
+                val buffer = ByteArray(20)
+                for (at in listOf(0L, 4 * GIB, 2 * GIB, 4 * GIB, 0L)) {
+                    assertEquals(20, file.read(at, buffer))
+                    assertEquals(place(at), String(buffer))
+                }
+                // Nobody waits forever for the other one.
+                assertThrows(StorageError::class.java) { server.openReader(places.at).use { it.bytesAt(0, 20) } }
+                assertEquals(20, file.read(4 * GIB, buffer))
+            }
+            server.openReader(places.at).use { assertEquals(place(0), String(it.bytesAt(0, 20))) }
+        }
+    }
+
     /** Without MLST, the size and the time have to do. */
     @Test fun noticesAnotherFileOfTheSameSize() {
         fun write(letter: Char, age: Int) = Servers.change { sftp ->
