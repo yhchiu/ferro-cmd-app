@@ -70,6 +70,7 @@ Provide signing credentials via environment variables (`RELEASE_STORE_FILE`, `RE
   - [ADR 0002 — Overlayable Storage & On-Demand Reading](adr/0002-archive-vfs.md) (Traditional Chinese)
   - [ADR 0003 — Localization, Error Codes & UiText](adr/0003-i18n-and-errors.md) (Traditional Chinese)
   - [ADR 0004 — Material 3 Theme System & Extensibility](adr/0004-theme-system.md) (Traditional Chinese)
+  - [ADR 0005 — Reconnecting and Login Data in Memory](adr/0005-connection-lifecycle.md) (Traditional Chinese)
 
 ---
 

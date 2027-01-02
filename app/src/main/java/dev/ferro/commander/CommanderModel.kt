@@ -100,6 +100,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         }
 
     init {
+        NetworkWatch.start(app)
         viewModelScope.launch(Dispatchers.IO) { runCatching { app.expireExports() } }
     }
 
@@ -154,6 +155,29 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     val remotes = RemoteProfiles(app.getSharedPreferences("samba", 0))
     private val sessions get() = store.sources.filterIsInstance<RemoteStorage>()
     private val archives get() = store.sources.filterIsInstance<ArchiveStorage>()
+    private val interrupted = mutableStateMapOf<String, ReconnectingStorage.State>()
+
+    private fun watch(server: ReconnectingStorage) {
+        interrupted.remove(server.id)
+        server.listener = {
+            // Another connection with the same settings may have taken its place.
+            val state = server.state
+            if (state != ReconnectingStorage.State.Closed) interrupted[server.id] = state
+        }
+    }
+
+    /** Null while the connection for this pane works, or after the server has refused it. */
+    fun connectionNotice(p: Pane): UiText? {
+        val layer = archive(p.folder)
+        val server = if (layer == null) p.folder.source else sessions.find { layer.dependsOn(it.id) }?.id
+        return when (interrupted[server]) {
+            ReconnectingStorage.State.Connecting -> UiText.Resource(R.string.msg_connection_retrying)
+            ReconnectingStorage.State.Lost ->
+                UiText.Resource(if (p.loading) R.string.msg_connection_retrying else R.string.msg_connection_interrupted)
+            else -> null
+        }
+    }
+
     fun archive(at: Location) = archives.find { it.id == at.source }
     fun parent(at: Location) = at.parent ?: archive(at)?.archive?.at?.parent
 
@@ -220,6 +244,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         request.connect(viewModelScope, remotes, credentials, input, remember, unlock, settings, ::reconcileLogin) { server ->
             val old = sessions.find { it.id == server.id }
             if (old != null) detachArchives(old.id)
+            (server as? ReconnectingStorage)?.let(::watch)
             store = snapshot(store.sources.filterNot { it.id == server.id } + server)
             login = null
             old?.let { StreamFiles.revoke(it); it.closeAsync() }

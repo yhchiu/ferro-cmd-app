@@ -158,6 +158,7 @@ fun ErrorCode.stringRes(): Int = when (this) {
     ErrorCode.REMOTE_DUPLICATE_LOCATION -> R.string.err_remote_duplicate_location
     ErrorCode.PROTOCOL_OPERATION_FAILED -> R.string.err_protocol_operation_failed
     ErrorCode.PROTOCOL_TIMEOUT -> R.string.err_protocol_timeout
+    ErrorCode.CONNECTION_LOST -> R.string.err_connection_lost
     ErrorCode.CREDENTIAL_TOO_LARGE -> R.string.err_credential_too_large
     ErrorCode.CREDENTIAL_DECRYPT_FAILED -> R.string.err_credential_decrypt_failed
     ErrorCode.CREDENTIAL_SAVE_FAILED -> R.string.err_credential_save_failed

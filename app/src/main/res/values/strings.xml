@@ -177,6 +177,7 @@
     <string name="err_remote_duplicate_location">This location already exists. Select or edit the existing connection.</string>
     <string name="err_protocol_operation_failed">%1$s operation failed. Check connection, path, and permissions.</string>
     <string name="err_protocol_timeout">%1$s connection timed out.</string>
+    <string name="err_connection_lost">Could not reach the %1$s server, or the connection was lost.</string>
     <string name="err_credential_too_large">Credentials exceed maximum storable size.</string>
     <string name="err_credential_decrypt_failed">Could not decrypt credentials. Clear saved credentials and re-enter them.</string>
     <string name="err_credential_save_failed">Could not save credentials securely. Check screen lock and storage.</string>
@@ -544,6 +545,8 @@
     <string name="share_files_chooser">Share files</string>
     <string name="msg_no_app_to_open">Cannot open file. Make sure an app supporting this file type is installed.</string>
     <string name="msg_stream_revoked">Stream access was revoked</string>
+    <string name="msg_connection_interrupted">Connection interrupted. The app connects again when it needs the server.</string>
+    <string name="msg_connection_retrying">Connecting again…</string>
     <string name="msg_stream_interrupted">File stream was interrupted. Check connection and source, then open again.</string>
 
     <!-- ViewModel notices, warnings & operations -->

@@ -124,6 +124,15 @@ class PlaybackTest {
             player("play")
             continues(paused, "after a pause")
 
+            // No network for five seconds, and something is needed that was not read yet.
+            relay.away = true
+            relay.cut()
+            player("seek", 50_000)
+            Thread.sleep(5000)
+            relay.away = false
+            continues(50_000, "after an interruption")
+            ui.waitUntil(30_000) { ui.runOnIdle { model.connectionNotice(model.pane) } == null }
+
             val mib = relay.received.get() / 1048576.0
             Log.i("PlaybackTest", "${profile.protocol} ${archive ?: ""}: %.1f MiB, %d requests, %d connections"
                 .format(mib, relay.requests.get(), relay.connections.get()))
@@ -132,7 +141,7 @@ class PlaybackTest {
 
             // What the player has read already goes on for a while, but another place is out of reach.
             ui.activity.runOnUiThread { model.disconnect(target.id) }
-            player("seek", 55_000)
+            player("seek", 5_000)
             await("the player does not notice that the connection ended") { it.getString("error") != null }
         } finally {
             runCatching { player("close") }

@@ -161,6 +161,7 @@ enum class ErrorCode(val english: String) {
     REMOTE_DUPLICATE_LOCATION("This location already exists; select or edit the existing connection"),
     PROTOCOL_OPERATION_FAILED("Protocol operation failed"),
     PROTOCOL_TIMEOUT("Protocol connection timed out"),
+    CONNECTION_LOST("The server cannot be reached, or the connection was lost"),
     CREDENTIAL_TOO_LARGE("Credentials exceed maximum storable size"),
     CREDENTIAL_DECRYPT_FAILED("Could not decrypt credentials; clear saved credentials and re-enter them"),
     CREDENTIAL_SAVE_FAILED("Could not save credentials securely; check screen lock and storage"),
@@ -251,3 +252,6 @@ open class StorageError(
     constructor(code: ErrorCode, vararg args: Any, cause: Throwable? = null) :
         this(ErrorDetail(code, args.toList()), cause)
 }
+
+/** The network failed, and not the operation. Another connection may do better. */
+class ConnectionLost(code: ErrorCode, vararg args: Any) : StorageError(code, *args)

@@ -73,16 +73,13 @@ class RemoteLogin(val saved: RemoteProfile?, val destination: Location?, val pro
                     if (reuse.passphrase) input.passphrase = checkNotNull(old.passphrase).copyOf()
                 }
                 if (useKey && input.key == null) throw StorageError(ErrorCode.SFTP_KEY_REQUIRED)
-                val password = input.password ?: charArrayOf()
                 val storage = withContext(Dispatchers.IO) {
-                    when (protocol) {
-                        Protocol.SMB -> SmbStorage.connect(profile, password.copyOf())
-                        Protocol.FTP -> FtpStorage.connect(profile, password)
-                        Protocol.NFS -> NfsStorage.connect(profile)
-                        Protocol.SFTP -> if (useKey) {
-                            SftpStorage.connectKey(profile, checkNotNull(input.key), input.passphrase ?: charArrayOf())
-                        } else SftpStorage.connect(profile, password)
-                    }.also {
+                    val login = ServerLogin(profile, input)
+                    val first = try { login.connect() } catch (e: Throwable) {
+                        login.close()
+                        throw e
+                    }
+                    ReconnectingStorage(first, login).also {
                         pending = it
                         ensureActive()
                         // Check browsing rights before persisting the profile or changing panes.

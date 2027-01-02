@@ -63,14 +63,16 @@ internal class ExportCache(private val root: File, private val limit: Long = MAX
             val result = items.mapIndexed { index, entry ->
                 progress(entry.at, 0)
                 val source = files[entry.at]
-                // FTP checks the same metadata on a cancellable socket in checkedInput.
-                if (entry.directory || (source !is FtpStorage && source.stat(entry.at) != entry)) {
+                // Servers compare it while they open it.
+                if (entry.directory || (source !is RemoteStorage && source.stat(entry.at) != entry)) {
                     throw StorageError(ErrorCode.SOURCE_CHANGED_RESELECT)
                 }
                 val parent = pending.child(index.toString())
                 cache.mkdir(parent)
                 val at = parent.child(entry.name)
-                source.checkedInput(entry) { progress(entry.at, 0) }.use { input ->
+                val checkpoint = { progress(entry.at, 0) }
+                val open = if (source is RemoteStorage) source.openChecked(entry, checkpoint) else source.checkedInput(entry, checkpoint)
+                open.use { input ->
                     targets.importFile(at, input, entry.size) { _, count ->
                         progress(entry.at, count)
                     }

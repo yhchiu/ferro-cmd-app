@@ -175,6 +175,7 @@
     <string name="err_remote_duplicate_location">已存在此位置，请选择或编辑原连接</string>
     <string name="err_protocol_operation_failed">%1$s 操作失败，请检查连接、路径与权限</string>
     <string name="err_protocol_timeout">%1$s 连接超时</string>
+    <string name="err_connection_lost">无法连接到 %1$s 服务器，或连接已中断</string>
     <string name="err_credential_too_large">凭据超过可存储大小</string>
     <string name="err_credential_decrypt_failed">无法解密凭据，请清除已保存的凭据并重新输入</string>
     <string name="err_credential_save_failed">无法安全保存凭据，请检查屏幕锁定与存储空间</string>
@@ -530,6 +531,8 @@
     <string name="share_files_chooser">分享文件</string>
     <string name="msg_no_app_to_open">无法打开，请确认已安装支持此类型的应用</string>
     <string name="msg_stream_revoked">流式访问授权已撤销</string>
+    <string name="msg_connection_interrupted">连接已中断，需要时会自动重新连接</string>
+    <string name="msg_connection_retrying">正在重新连接…</string>
     <string name="msg_stream_interrupted">文件流已中断，请检查连接与来源后重新打开</string>
 
     <!-- ViewModel notices, warnings & operations -->

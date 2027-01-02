@@ -175,6 +175,7 @@
     <string name="err_remote_duplicate_location">已有這個位置，請選取或編輯原連線</string>
     <string name="err_protocol_operation_failed">%1$s 操作失敗，請檢查連線、路徑與權限</string>
     <string name="err_protocol_timeout">%1$s 連線逾時</string>
+    <string name="err_connection_lost">無法連線至 %1$s 伺服器，或連線已中斷</string>
     <string name="err_credential_too_large">憑證超過可儲存大小</string>
     <string name="err_credential_decrypt_failed">無法解密憑證，請清除已儲存的憑證並重新輸入</string>
     <string name="err_credential_save_failed">無法安全儲存憑證，請檢查螢幕鎖定與儲存空間</string>
@@ -530,6 +531,8 @@
     <string name="share_files_chooser">分享檔案</string>
     <string name="msg_no_app_to_open">無法開啟，請確認已安裝支援此類型的應用程式</string>
     <string name="msg_stream_revoked">串流授權已撤銷</string>
+    <string name="msg_connection_interrupted">連線已中斷，需要時會自動重新連線</string>
+    <string name="msg_connection_retrying">正在重新連線…</string>
     <string name="msg_stream_interrupted">檔案串流中斷，請檢查連線與來源後重新開啟</string>
 
     <!-- ViewModel notices, warnings & operations -->

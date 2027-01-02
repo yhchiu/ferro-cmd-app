@@ -25,6 +25,8 @@ internal class Credentials(
     var key: ByteArray? = null,
     var passphrase: CharArray? = null,
 ) : Closeable {
+    fun copy() = Credentials(password?.copyOf(), key?.copyOf(), passphrase?.copyOf())
+
     override fun close() {
         password?.fill('\u0000')
         key?.fill(0)

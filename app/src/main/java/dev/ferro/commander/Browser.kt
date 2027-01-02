@@ -71,6 +71,7 @@ import dev.ferro.commander.core.*
             ) { vm.toggleGrid() }
         }
         p.warning?.let { Text(it.asString(), Modifier.padding(horizontal = 16.dp), color = colors.error) }
+        vm.connectionNotice(p)?.let { Text(it.asString(), Modifier.padding(horizontal = 16.dp), color = colors.error) }
         if (p.loading && !p.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
         val pull = rememberPullToRefreshState()
         var requested by remember(p) { mutableStateOf(false) }

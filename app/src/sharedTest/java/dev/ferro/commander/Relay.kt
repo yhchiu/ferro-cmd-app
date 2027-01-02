@@ -23,12 +23,15 @@ internal class Relay(private val ports: Map<Int, Int>) : AutoCloseable {
     @Volatile var roundTripMillis = 0L
     /** Connections stay, but nothing gets through any more, as when a server loses its power. */
     @Volatile var silent = false
+    /** Nobody gets through to the servers, as without a network. Use it together with [cut]. */
+    @Volatile var away = false
     private val sockets = CopyOnWriteArrayList<Socket>()
     private val listeners = ports.keys.map { ServerSocket(it, 50, InetAddress.getByName(host)) }
     private val threads = listeners.map { listener ->
         thread(isDaemon = true) {
             while (true) {
                 val near = try { listener.accept() } catch (_: Exception) { break }
+                if (away) { near.close(); continue }
                 val far = try { Socket("127.0.0.1", ports.getValue(listener.localPort)) } catch (_: Exception) { near.close(); continue }
                 connections.incrementAndGet()
                 for (socket in listOf(near, far)) {

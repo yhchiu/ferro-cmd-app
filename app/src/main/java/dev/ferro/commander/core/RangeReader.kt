@@ -12,6 +12,9 @@ abstract class RangeReader(val size: Long) : InputStream() {
     var position = 0L
         private set
     @Volatile private var closed = false
+    internal val isClosed get() = closed
+    /** What was opened, to find out later whether it is still the same. Servers tell it on the way. */
+    internal var entry: Entry? = null
     private val single = ByteArray(1)
 
     protected abstract fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int): Int
@@ -90,9 +93,10 @@ abstract class RangeReader(val size: Long) : InputStream() {
 internal fun Storage.checkedRange(item: Entry, checkpoint: () -> Unit): RangeReader {
     checkpoint()
     if (!canSeek(item.at)) throw StorageError(ErrorCode.SEEK_COPY_FIRST)
-    if (this is FtpStorage) return checkedReader(item, checkpoint)
-    if (stat(item.at) != item) throw StorageError(ErrorCode.FILE_CHANGED_REFRESH)
-    val reader = if (this is ArchiveStorage) openReader(item.at, checkpoint) else openReader(item.at)
+    val reader = if (this is RemoteStorage) openChecked(item, checkpoint) else {
+        if (stat(item.at) != item) throw StorageError(ErrorCode.FILE_CHANGED_REFRESH)
+        if (this is ArchiveStorage) openReader(item.at, checkpoint) else openReader(item.at)
+    }
     if (reader.size != item.size) {
         reader.close()
         throw StorageError(ErrorCode.FILE_LENGTH_CHANGED)
@@ -101,7 +105,7 @@ internal fun Storage.checkedRange(item: Entry, checkpoint: () -> Unit): RangeRea
 }
 
 internal fun Storage.checkedInput(item: Entry, checkpoint: () -> Unit): InputStream = when (this) {
-    is FtpStorage -> checkedReader(item, checkpoint)
+    is RemoteStorage -> openInput(item, checkpoint)
     is ArchiveStorage -> read(item.at, checkpoint)
     else -> read(item.at)
 }

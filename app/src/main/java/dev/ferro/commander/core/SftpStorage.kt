@@ -6,6 +6,7 @@ import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.common.Buffer
 import net.schmizz.sshj.common.SecurityUtils
 import net.schmizz.sshj.sftp.*
+import net.schmizz.sshj.transport.DisconnectListener
 import net.schmizz.sshj.transport.verification.HostKeyVerifier
 import net.schmizz.sshj.userauth.UserAuthException
 import java.io.OutputStream
@@ -39,6 +40,9 @@ class SftpStorage private constructor(
     override val supportsMove = true
     override val supportsReplace = sftp.sftpEngine.supportsServerExtension("posix-rename", "openssh.com")
     override val connected get() = client.isConnected && client.isAuthenticated
+    override fun whenLost(action: () -> Unit) {
+        client.transport.disconnectListener = DisconnectListener { _, _ -> action() }
+    }
     /**
      * SSHJ lets 2 MiB come in before the server has to wait for its permission to go on. With more than that
      * on the way for several players, a pane would wait, too.
@@ -161,7 +165,7 @@ class SftpStorage private constructor(
 
             override fun release() = Protocol.SFTP.io { handle.close() }
         }
-        ReadAhead(open, parallel = 8)
+        ReadAhead(open, parallel = 8).apply { entry = item }
     }
 
     private fun vacant(at: Location): String {

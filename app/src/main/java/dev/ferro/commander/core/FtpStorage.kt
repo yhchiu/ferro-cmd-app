@@ -84,6 +84,9 @@ class FtpStorage private constructor(
     override fun canSeek(file: Location) = restart && file.source == id
 
     companion object {
+        /** Some servers say so only after the password, and with the same code as for a wrong one. */
+        private val tooMany = Regex("maximum|too many", RegexOption.IGNORE_CASE)
+
         /** Reading this much is faster than a new connection. */
         private const val GAP = 256 * 1024L
 
@@ -122,7 +125,7 @@ class FtpStorage private constructor(
                 connect(profile.host, profile.port)
                 FTPReply.isPositiveCompletion(replyCode).verify()
                 if (!login(if (profile.guest) "anonymous" else profile.username, String(password))) {
-                    throw StorageError(ErrorCode.FTP_AUTH_FAILED)
+                    throw StorageError(if (tooMany.containsMatchIn(replyString)) ErrorCode.FTP_REJECTED else ErrorCode.FTP_AUTH_FAILED)
                 }
                 enterLocalPassiveMode()
                 setIpAddressFromPasvResponse(false)
@@ -214,7 +217,13 @@ class FtpStorage private constructor(
         return reader(file)
     }
 
-    internal fun checkedReader(item: Entry, checkpoint: () -> Unit): RangeReader = Protocol.FTP.io {
+    override fun probe() {
+        shared { if (!it.sendNoOp()) throw StorageError(ErrorCode.FTP_REJECTED) }
+    }
+
+    override fun openInput(item: Entry, checkpoint: () -> Unit) = openChecked(item, checkpoint)
+
+    override fun openChecked(item: Entry, checkpoint: () -> Unit): RangeReader = Protocol.FTP.io {
         checkpoint()
         val now = separately(checkpoint) { client, checked -> lookup(item.at, client, checked) }
         if (now != item) throw StorageError(ErrorCode.FILE_CHANGED_REFRESH)
@@ -224,14 +233,14 @@ class FtpStorage private constructor(
 
     private fun reader(file: Location, entry: Entry? = stat(file)): RangeReader = Protocol.FTP.io {
         check(entry != null && !entry.directory)
-        FtpReader(profile.absolute(file), entry)
+        FtpReader(profile.absolute(file), entry).apply { this.entry = entry }
     }
 
     /**
      * FTP sends a file from some place to its end, and another place needs another connection. So keep
      * two of them for programs that read at two places in turn, and read on to a place not far ahead.
      */
-    private inner class FtpReader(private val path: String, private val entry: Entry) : RangeReader(entry.size) {
+    private inner class FtpReader(private val path: String, private val opened: Entry) : RangeReader(opened.size) {
         private inner class Transfer(private val session: FTPClient, private val input: InputStream, var next: Long) {
             /** -1 if the server has ended it. */
             fun read(offset: Long, buffer: ByteArray, start: Int, length: Int): Int {
@@ -299,7 +308,7 @@ class FtpStorage private constructor(
                 login()
             } catch (e: Exception) {
                 // Maybe the server does not want that many connections from one place.
-                if (transfers.isEmpty()) throw e
+                if (transfers.isEmpty() || (e as? StorageError)?.code == ErrorCode.FTP_AUTH_FAILED) throw e
                 transfers.removeFirst().end()
                 again().also { crowded = true }
             }
@@ -315,7 +324,7 @@ class FtpStorage private constructor(
 
         /** Another file may have taken the place of this one, even with the same size. */
         private fun verify(client: FTPClient) {
-            val same = if (machineListing) client.mlistFile(path)?.entry(entry.at) == entry else {
+            val same = if (machineListing) client.mlistFile(path)?.entry(opened.at) == opened else {
                 val now = client.getModificationTime(path)
                 val before = time ?: now.also { time = it }
                 now == before && (client.getSize(path) ?: "$size") == "$size"

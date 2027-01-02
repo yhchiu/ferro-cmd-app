@@ -1,6 +1,8 @@
 package dev.ferro.commander.servers
 
+import dev.ferro.commander.Credentials
 import dev.ferro.commander.Relay
+import dev.ferro.commander.ServerLogin
 import dev.ferro.commander.core.*
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.sftp.SFTPClient
@@ -39,7 +41,16 @@ internal enum class Server(vararg val ports: Int) {
 
     val smb get() = this in setOf(SMB3, SMB2, ENCRYPTED_SMB)
 
-    fun connect(relay: Relay? = null): RemoteStorage {
+    fun connect(relay: Relay? = null): RemoteStorage = login(relay).use { it.connect() }
+
+    /** What the app keeps while it is connected. */
+    fun login(relay: Relay? = null, password: CharArray = Servers.password()): Login =
+        ServerLogin(profile(relay), Credentials(password))
+
+    /** With the connection that the app uses. */
+    fun steady(relay: Relay? = null) = login(relay).let { ReconnectingStorage(it.connect(), it) }
+
+    private fun profile(relay: Relay?): RemoteProfile {
         val host = relay?.host ?: Servers.host!!
         return when (this) {
             SFTP -> {
@@ -50,11 +61,11 @@ internal enum class Server(vararg val ports: Int) {
                 } catch (e: HostKeyRequired) {
                     e.fingerprint
                 }
-                SftpStorage.connect(profile.copy(hostKey = key), Servers.password())
+                profile.copy(hostKey = key)
             }
-            FTP -> FtpStorage.connect(RemoteProfile(host, "/", Protocol.FTP, ports[0], "tester"), Servers.password())
-            NFS -> NfsStorage.connect(RemoteProfile(host, FOLDER, Protocol.NFS, ports[0], mountPort = ports[1]))
-            else -> SmbStorage.connect(Servers.smb(port = ports[0], relay = relay), Servers.password())
+            FTP -> RemoteProfile(host, "/", Protocol.FTP, ports[0], "tester")
+            NFS -> RemoteProfile(host, FOLDER, Protocol.NFS, ports[0], mountPort = ports[1])
+            else -> Servers.smb(port = ports[0], relay = relay)
         }
     }
 }

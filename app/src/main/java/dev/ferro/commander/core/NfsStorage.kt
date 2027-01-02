@@ -171,7 +171,7 @@ class NfsStorage private constructor(
             }
             override fun release() = lines.leave()
         }
-        ReadAhead(open, parallel = 2)
+        ReadAhead(open, parallel = 2).apply { entry = node.attr.entry(file) }
     }
 
     private fun parent(at: Location): ByteArray {

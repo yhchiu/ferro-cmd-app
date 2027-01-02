@@ -13,10 +13,12 @@ import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.common.SMBRuntimeException
 import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.paths.PathResolver
 import com.hierynomus.smbj.session.SMB2GuestSigningRequiredException
 import com.hierynomus.smbj.share.DiskShare
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CancellationException
@@ -26,6 +28,7 @@ import java.util.concurrent.TimeUnit
 class SmbStorage private constructor(
     override val profile: RemoteProfile,
     private val client: SMBClient,
+    private val sockets: WatchedSockets,
     private val connection: Connection,
     private val disk: DiskShare,
 ) : RemoteStorage {
@@ -33,9 +36,10 @@ class SmbStorage private constructor(
     override val supportsReplace = true
     override val ignoreCase = true
     override val connected get() = connection.isConnected && disk.isConnected
+    override fun whenLost(action: () -> Unit) = sockets.whenLost(action)
 
     companion object {
-        fun connect(profile: RemoteProfile, password: CharArray): SmbStorage = smb {
+        fun connect(profile: RemoteProfile, password: CharArray): SmbStorage = smb(ErrorCode.SMB_CONNECT_FAILED) {
             require(profile.protocol == Protocol.SMB)
             open(profile, password)
         }
@@ -43,8 +47,9 @@ class SmbStorage private constructor(
         private fun open(
             profile: RemoteProfile, password: CharArray, encrypt: Boolean = false, unsigned: Boolean = false,
         ): SmbStorage {
+            val sockets = WatchedSockets()
             val config = SmbConfig.builder()
-                .withSocketFactory(WatchedSockets)
+                .withSocketFactory(sockets)
                 .withTimeout(30, TimeUnit.SECONDS)
                 .withSigningRequired(!profile.guest)
                 .withDfsEnabled(false)
@@ -83,7 +88,7 @@ class SmbStorage private constructor(
                     ?: throw StorageError(ErrorCode.SMB_NOT_DISK_SHARE)
                 // Keep all path resolution inside this tree, including server-reported symlinks.
                 val disk = DiskShare(tree.smbPath, tree.treeConnect, PathResolver.LOCAL)
-                return SmbStorage(profile, client, connection, disk)
+                return SmbStorage(profile, client, sockets, connection, disk)
             } catch (e: Throwable) {
                 client.close()
                 // A share or server that requires encryption refuses clients that did not offer it. With
@@ -137,8 +142,10 @@ class SmbStorage private constructor(
 
     override fun canSeek(file: Location) = file.source == id && !file.root
 
-    override fun openReader(file: Location): RangeReader = smb {
-        val handle = disk.openFile(profile.path(file), setOf(AccessMask.GENERIC_READ),
+    override fun openReader(file: Location): RangeReader = openFile(file)
+
+    private fun openFile(at: Location) = smb {
+        val handle = disk.openFile(profile.path(at), setOf(AccessMask.GENERIC_READ),
             null, SMB2ShareAccess.ALL, FILE_OPEN, null)
         try {
             val file = object : RangeReader(handle.fileInformation.standardInformation.endOfFile) {
@@ -149,7 +156,10 @@ class SmbStorage private constructor(
 
                 override fun release() = smb { handle.close() }
             }
-            ReadAhead(file, parallel = 4)
+            val basic = handle.fileInformation.basicInformation
+            ReadAhead(file, parallel = 4).apply {
+                entry = entry(at, basic.fileAttributes, size, basic.lastWriteTime)
+            }
         } catch (e: Throwable) {
             handle.close()
             throw e
@@ -194,7 +204,7 @@ class SmbStorage private constructor(
 }
 
 /** Never include raw endpoint, login details or server messages in user-facing errors. */
-private inline fun <T> smb(block: () -> T): T = try {
+private inline fun <T> smb(lost: ErrorCode = ErrorCode.CONNECTION_LOST, block: () -> T): T = try {
     block()
 } catch (e: CancellationException) {
     throw e
@@ -203,6 +213,7 @@ private inline fun <T> smb(block: () -> T): T = try {
 } catch (_: SMB2GuestSigningRequiredException) {
     throw StorageError(ErrorCode.SMB_GUEST_SIGNING)
 } catch (e: SMBApiException) {
+    if (e.status in gone) throw ConnectionLost(ErrorCode.CONNECTION_LOST, Protocol.SMB.title)
     throw StorageError(when (e.status) {
         NtStatus.STATUS_LOGON_FAILURE -> ErrorCode.SMB_LOGON_FAILURE
         NtStatus.STATUS_ACCESS_DENIED -> ErrorCode.SMB_ACCESS_DENIED
@@ -212,6 +223,16 @@ private inline fun <T> smb(block: () -> T): T = try {
         NtStatus.STATUS_DISK_FULL -> ErrorCode.SMB_DISK_FULL
         else -> ErrorCode.SMB_OPERATION_FAILED
     })
+} catch (_: IOException) {
+    throw ConnectionLost(lost, Protocol.SMB.title)
+} catch (_: SMBRuntimeException) {
+    throw ConnectionLost(lost, Protocol.SMB.title)
 } catch (_: Exception) {
-    throw StorageError(ErrorCode.SMB_CONNECT_FAILED)
+    throw StorageError(ErrorCode.SMB_OPERATION_FAILED)
 }
+
+/** The server has forgotten us. */
+private val gone = setOf(
+    NtStatus.STATUS_NETWORK_NAME_DELETED, NtStatus.STATUS_USER_SESSION_DELETED, NtStatus.STATUS_NETWORK_SESSION_EXPIRED,
+    NtStatus.STATUS_CONNECTION_DISCONNECTED, NtStatus.STATUS_CONNECTION_RESET,
+)

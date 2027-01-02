@@ -9,6 +9,18 @@ enum class Protocol(val title: String, val defaultPort: Int) {
 interface RemoteStorage : Storage, java.io.Closeable {
     val profile: RemoteProfile
     val connected: Boolean
+    /** Called once when [connected] changes without anybody using the connection, if the protocol tells. */
+    fun whenLost(action: () -> Unit) {}
+    /** Asks the server for something, so that a connection which no longer works shows it. */
+    fun probe() { stat(root) }
+    /** Opens [item] if it is still the same. */
+    fun openChecked(item: Entry, checkpoint: () -> Unit): RangeReader {
+        if (stat(item.at) != item) throw StorageError(ErrorCode.FILE_CHANGED_REFRESH)
+        checkpoint()
+        return openReader(item.at)
+    }
+    /** From the start, and for all servers. */
+    fun openInput(item: Entry, checkpoint: () -> Unit): java.io.InputStream = read(item.at)
     override val id get() = profile.id
     override val label get() = profile.label
 }
@@ -22,11 +34,17 @@ internal inline fun <T> Protocol.io(block: () -> T): T = try {
     throw e
 } catch (e: net.schmizz.sshj.sftp.SFTPException) {
     val code = e.statusCode
+    // Without an answer of the server there is no code.
+    if (code == net.schmizz.sshj.sftp.Response.StatusCode.UNKNOWN) throw ConnectionLost(ErrorCode.CONNECTION_LOST, title)
     if (code == net.schmizz.sshj.sftp.Response.StatusCode.NO_SPACE_ON_FILESYSTEM ||
         code == net.schmizz.sshj.sftp.Response.StatusCode.QUOTA_EXCEEDED) throw StorageError(ErrorCode.SFTP_NO_SPACE)
     throw StorageError(ErrorCode.PROTOCOL_OPERATION_FAILED, title)
 } catch (_: java.net.SocketTimeoutException) {
-    throw StorageError(ErrorCode.PROTOCOL_TIMEOUT, title)
+    throw ConnectionLost(ErrorCode.PROTOCOL_TIMEOUT, title)
+} catch (_: java.nio.charset.CharacterCodingException) {
+    throw StorageError(ErrorCode.PROTOCOL_OPERATION_FAILED, title)
+} catch (_: java.io.IOException) {
+    throw ConnectionLost(ErrorCode.CONNECTION_LOST, title)
 } catch (_: Exception) {
     throw StorageError(ErrorCode.PROTOCOL_OPERATION_FAILED, title)
 }
