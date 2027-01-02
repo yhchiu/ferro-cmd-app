@@ -12,10 +12,14 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * `call` with "seek" and a number of milliseconds, "pause", "play", "close" or "state". The answer is
- * the state afterwards, or null if nothing is open.
+ * the state afterwards, or null if nothing is open. With "file" it takes "data" as the PickedFile.
  */
 public final class PlayerControl extends ContentProvider {
     @Override public Bundle call(String method, String value, Bundle extras) {
+        if (method.equals("file")) {
+            PickedFile.data = extras.getByteArray("data");
+            return null;
+        }
         FutureTask<Bundle> task = new FutureTask<>(() -> {
             PlayerActivity player = PlayerActivity.current;
             if (player == null) return null;

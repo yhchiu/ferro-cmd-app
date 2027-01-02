@@ -82,3 +82,7 @@ jobs:
           path: |
             app/build/reports
             app/build/outputs/androidTest-results
+
+  minified:
+    name: Minified app
+    uses: ./.github/workflows/minified.yml

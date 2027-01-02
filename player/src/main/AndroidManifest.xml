@@ -12,10 +12,26 @@
                 <data android:mimeType="video/*" android:scheme="content" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".PickActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.OPEN_DOCUMENT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.OPENABLE" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
         <!-- How the tests operate it. See PlayerControl. -->
         <provider
             android:name=".PlayerControl"
             android:authorities="dev.ferro.player.control"
             android:exported="true" />
+        <provider
+            android:name=".PickedFile"
+            android:authorities="dev.ferro.player.picked"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

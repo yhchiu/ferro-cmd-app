@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) Yu-Hsiung Chiu
+
+# Tries the `preview` build, which is made like a release apart from its signature.
+name: Minified app
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: What to check out. The commit that started the workflow if empty
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_FLAGS: --no-daemon -Dorg.gradle.jvmargs=-Xmx3072m --max-workers=4
+
+jobs:
+  try:
+    name: Android 36
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: ./.github/actions/setup
+      - name: Build the app and its tests
+        run: ./gradlew $GRADLE_FLAGS :player:assembleDebug :app:assemblePreview :e2e:assemblePreview
+      - uses: ./.github/actions/device
+        with:
+          api: 36
+          script: tools/with-test-servers.sh tools/preview-tests.sh $GRADLE_FLAGS
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minified
+          path: |
+            e2e/build/reports
+            e2e/build/outputs/androidTest-results

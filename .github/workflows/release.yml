@@ -27,8 +27,17 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  minified:
+    name: Minified app
+    permissions:
+      contents: read
+    uses: ./.github/workflows/minified.yml
+    with:
+      ref: refs/tags/${{ inputs.tag || github.ref_name }}
+
   release:
     name: Build, Verify & Publish APK
+    needs: minified
     runs-on: ubuntu-latest
     timeout-minutes: 30
 

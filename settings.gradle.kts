@@ -19,3 +19,4 @@ dependencyResolutionManagement {
 rootProject.name = "FerroCommander"
 include(":app")
 include(":player")
+include(":e2e")
