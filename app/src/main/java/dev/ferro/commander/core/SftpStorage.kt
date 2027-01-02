@@ -12,6 +12,7 @@ import java.io.OutputStream
 import java.security.MessageDigest
 import java.security.PublicKey
 import java.util.Base64
+import java.util.concurrent.Semaphore
 
 class HostKeyRequired(val fingerprint: String) : StorageError(ErrorCode.SFTP_HOST_KEY_REQUIRED)
 
@@ -38,6 +39,11 @@ class SftpStorage private constructor(
     override val supportsMove = true
     override val supportsReplace = sftp.sftpEngine.supportsServerExtension("posix-rename", "openssh.com")
     override val connected get() = client.isConnected && client.isAuthenticated
+    /**
+     * SSHJ lets 2 MiB come in before the server has to wait for its permission to go on. With more than that
+     * on the way for several players, a pane would wait, too.
+     */
+    private val answers = Semaphore(12)
     override fun canSeek(file: Location) = file.source == id
 
     companion object {
@@ -149,7 +155,8 @@ class SftpStorage private constructor(
         val open = object : RangeReader(item.size) {
             override fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int) = Protocol.SFTP.io {
                 // Servers answer with what they allow, many of them with less.
-                handle.read(offset, buffer, start, minOf(length, 128 * 1024))
+                answers.acquireUninterruptibly()
+                try { handle.read(offset, buffer, start, minOf(length, 128 * 1024)) } finally { answers.release() }
             }
 
             override fun release() = Protocol.SFTP.io { handle.close() }
