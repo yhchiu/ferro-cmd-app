@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) Yu-Hsiung Chiu
+
+name: Check
+
+on:
+  push:
+    # Push a branch `check/...` to try something before it gets into master.
+    branches: [master, "check/**"]
+    paths-ignore: ["**.md", "docs/**", LICENSE]
+  pull_request:
+    paths-ignore: ["**.md", "docs/**", LICENSE]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GRADLE_FLAGS: --no-daemon -Dorg.gradle.jvmargs=-Xmx3072m --max-workers=4 --continue
+
+jobs:
+  unit:
+    name: Unit tests and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: ./gradlew $GRADLE_FLAGS testDebugUnitTest testPreviewUnitTest lintDebug
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit
+          path: app/build/reports
+
+  # The servers are required here: tests are skipped without them only outside of CI.
+  servers:
+    name: Large files and servers
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Build the app
+        run: ./gradlew $GRADLE_FLAGS compileDebugUnitTestKotlin
+      - run: tools/with-test-servers.sh ./gradlew $GRADLE_FLAGS serverTest largeFileTest
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: servers
+          path: app/build/reports
