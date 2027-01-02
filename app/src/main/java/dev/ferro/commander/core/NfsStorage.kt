@@ -12,6 +12,7 @@ class NfsStorage private constructor(
     override val supportsMove = true
     override val supportsReplace = true
     override val connected get() = rpc.connected
+    private val lines = NfsLines(profile, rootHandle, rpc)
     override fun canSeek(file: Location) = file.source == id
 
     companion object {
@@ -37,6 +38,7 @@ class NfsStorage private constructor(
 
     override fun close() {
         rpc.close()
+        lines.close()
         runCatching {
             NfsRpc(profile, mountPort).use {
                 it.call(MOUNT_PROGRAM, 3, 3) { string(profile.share, 1024) }
@@ -147,24 +149,29 @@ class NfsStorage private constructor(
     override fun openReader(file: Location): RangeReader = Protocol.NFS.io {
         val node = resolve(file)
         check(node.attr.type == 1)
-        object : RangeReader(node.attr.size) {
+        lines.enter()
+        val open = object : RangeReader(node.attr.size) {
             override fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int) = Protocol.NFS.io {
-                val request = minOf(length, CHUNK)
-                val reply = call(6) {
-                    opaque(node.handle)
-                    writeLong(offset)
-                    writeInt(request)
+                lines.use { line, most ->
+                    val request = minOf(length, most)
+                    val reply = line.call(100003, 3, 6) {
+                        opaque(node.handle)
+                        writeLong(offset)
+                        writeInt(request)
+                    }
+                    reply.status()
+                    reply.postAttr()
+                    val count = reply.readInt()
+                    reply.flag() // eof
+                    val data = reply.opaque(request)
+                    check(count == data.size)
+                    data.copyInto(buffer, start)
+                    count
                 }
-                reply.postAttr()
-                val count = reply.readInt()
-                reply.flag() // eof
-                val data = reply.opaque(request)
-                check(count == data.size)
-                data.copyInto(buffer, start)
-                count
             }
-            override fun release() = Unit
+            override fun release() = lines.leave()
         }
+        ReadAhead(open, parallel = 2)
     }
 
     private fun parent(at: Location): ByteArray {

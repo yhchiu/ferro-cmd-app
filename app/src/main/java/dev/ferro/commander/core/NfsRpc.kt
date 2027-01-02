@@ -62,28 +62,34 @@ internal class NfsFailure(val nfsCode: Int) : StorageError(when (nfsCode) {
 
 /** RFC 5531 record marking, including replies spanning multiple fragments. */
 internal fun DataInputStream.rpcRecord(): ByteArray {
-    val result = ByteArrayOutputStream()
+    val result = ByteArrayOutputStream(0)
     repeat(256) {
         val marker = readInt()
         val length = marker and Int.MAX_VALUE
         if (length > 1024 * 1024 - result.size()) throw StorageError(ErrorCode.NFS_RESPONSE_TOO_LARGE)
-        result.write(ByteArray(length).also { readFully(it) })
+        val fragment = ByteArray(length).also { readFully(it) }
+        if (marker < 0 && result.size() == 0) return fragment
+        result.write(fragment)
         if (marker < 0) return result.toByteArray()
     }
     throw StorageError(ErrorCode.NFS_TOO_MANY_FRAGMENTS)
 }
 
 /** One outstanding RPC per TCP connection. Never replay a request on an ambiguous network failure. */
-internal class NfsRpc(private val profile: RemoteProfile, port: Int) : Closeable {
+internal class NfsRpc(private val profile: RemoteProfile, port: Int, connectMillis: Int = 10000) : Closeable {
     private val socket = Socket()
     private val input: DataInputStream
     private val output: DataOutputStream
     private var xid = Random.nextInt()
     val connected get() = !socket.isClosed
+    /** How long to wait for an answer. */
+    var patience: Int
+        get() = socket.soTimeout
+        set(millis) { socket.soTimeout = millis }
 
     init {
         try {
-            socket.connect(InetSocketAddress(profile.host, port), 10000)
+            socket.connect(InetSocketAddress(profile.host, port), connectMillis)
             socket.soTimeout = 30000
             socket.tcpNoDelay = true
             input = DataInputStream(socket.getInputStream().buffered())
@@ -116,21 +122,25 @@ internal class NfsRpc(private val profile: RemoteProfile, port: Int) : Closeable
             writeInt(0)
             arguments()
         }.data()
-        try {
+        val accepted: Int
+        val reply = try {
             output.writeInt(request.size or Int.MIN_VALUE)
             output.write(request)
             output.flush()
-            return XdrInput(input.rpcRecord()).apply {
+            XdrInput(input.rpcRecord()).apply {
                 check(readInt() == xid && readInt() == 1)
                 if (readInt() != 0) throw StorageError(ErrorCode.NFS_RPC_REJECTED)
                 readInt()
                 opaque(400)
-                if (readInt() != 0) throw StorageError(ErrorCode.NFS_PROC_UNSUPPORTED)
+                accepted = readInt()
             }
         } catch (e: Exception) {
             close()
             throw e
         }
+        // A complete answer, after which the connection can go on.
+        if (accepted != 0) throw StorageError(ErrorCode.NFS_PROC_UNSUPPORTED)
+        return reply
     }
 }
 

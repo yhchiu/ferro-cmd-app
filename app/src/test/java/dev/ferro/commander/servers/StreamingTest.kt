@@ -11,6 +11,8 @@ import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
@@ -35,10 +37,13 @@ class StreamingTest(private val kind: String) {
     /** What is fetched ahead at most. */
     private val Server.ahead get() = when (this) {
         Server.SFTP -> 7 * ReadAhead.BLOCK
-        Server.FTP, Server.NFS -> 0
+        Server.FTP -> 0
+        Server.NFS -> 2 * ReadAhead.BLOCK
         else -> 4 * ReadAhead.BLOCK
     }
-    private val Server.quarter get() = if (this == Server.SFTP) 1.6 else if (smb) 0.8 else 20.0
+    /** NFS opens connections for a stream. The others use what they have. */
+    private val Server.lines get() = if (this == Server.NFS) 3 else 0
+    private val Server.quarter get() = if (smb) 0.8 else 1.6
 
     @Before fun servers() = Servers.require()
 
@@ -127,7 +132,7 @@ class StreamingTest(private val kind: String) {
                 } else {
                     // After both jumps a few blocks are on their way that nobody waits for any more.
                     assertTrue("$moved bytes", moved < asked * 1.05 + 2 * server.ahead)
-                    assertEquals(0, relay.connections.get())
+                    assertTrue("${relay.connections.get()} connections", relay.connections.get() <= server.lines)
                 }
             }
         }
@@ -146,7 +151,7 @@ class StreamingTest(private val kind: String) {
                 println("$kind, two places in turn: asked for 2.5 MiB, moved %.1f MiB, %d requests, %d connections".format(
                     relay.received.get() / 1.0 / MIB, relay.requests.get(), relay.connections.get()))
                 // FTP needs a login and a connection for the data whenever the place changes.
-                assertTrue("${relay.connections.get()}", relay.connections.get() <= if (server == Server.FTP) 42 else 0)
+                assertTrue("${relay.connections.get()}", relay.connections.get() <= if (server == Server.FTP) 42 else server.lines)
             }
         }
     }
@@ -165,6 +170,39 @@ class StreamingTest(private val kind: String) {
                 // A quarter of what version 1.5.1 took, and no later start at another place.
                 assertTrue("$time s", time < server.quarter)
                 if (server != Server.FTP) assertTrue("$jumps s", jumps[2] < 0.3)
+            }
+        }
+    }
+
+    @Test fun browsingWhileThreeFilesArePlayed() = Relay(*server.ports).use { relay ->
+        server.connect(relay).use { storage ->
+            fun listings() = List(7) { seconds { storage.scan(storage.root, {}) {} } }.sorted()[3]
+            val film = storage.item("Film.mp4")
+            val stop = AtomicBoolean()
+            val pool = Executors.newFixedThreadPool(3)
+            try {
+                relay.roundTripMillis = 50
+                val idle = listings()
+                val played = AtomicLong()
+                val players = List(3) { number ->
+                    pool.submit {
+                        StreamedFile(storage, film).use { file ->
+                            val buffer = ByteArray(READ)
+                            var offset = number * GIB
+                            while (!stop.get()) offset += file.read(offset, buffer).also { played.addAndGet(it.toLong()) }
+                        }
+                    }
+                }
+                while (played.get() < 3 * MIB) Thread.sleep(10)
+                val busy = listings()
+                println("$kind, 50 ms away: a listing takes %.2f s, and %.2f s while three files are played".format(idle, busy))
+                assertTrue("$busy s instead of $idle s", busy < 2 * idle)
+                relay.roundTripMillis = 0
+                stop.set(true)
+                players.forEach { it.get(30, TimeUnit.SECONDS) }
+            } finally {
+                stop.set(true)
+                pool.shutdown()
             }
         }
     }
@@ -238,11 +276,11 @@ class StreamingTest(private val kind: String) {
                 file.bytes(0, READ)
                 relay.cut()
                 val time = seconds {
-                    // FTP opens a new connection for another place, and goes on. An error is fine, other contents are not.
+                    // FTP and NFS open new connections for the contents, and go on. An error is fine, other contents are not.
                     val result = runCatching { String(file.bytes(4 * GIB, 20)) }
                     println("$kind without network: ${result.exceptionOrNull()?.message ?: "goes on"}")
                     assertEquals(place(4 * GIB), result.getOrDefault(place(4 * GIB)))
-                    if (server != Server.FTP) assertTrue(result.exceptionOrNull() is StorageError)
+                    if (server != Server.FTP && server != Server.NFS) assertTrue(result.exceptionOrNull() is StorageError)
                 }
                 assertTrue("$time s", time < 35)
                 // The connection itself does not come back, for none of them.
