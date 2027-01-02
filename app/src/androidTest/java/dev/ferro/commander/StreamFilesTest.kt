@@ -17,9 +17,12 @@ class StreamFilesTest {
     private val disk = LocalStorage("disk", "disk", dir)
     private val item by lazy {
         val at = disk.root.child("film.mkv")
-        disk.resolve(at).writeBytes(ByteArray(300_000) { it.toByte() })
+        disk.resolve(at).writeBytes(ByteArray(300_000) { byteAt(it.toLong()) })
         disk.stat(at)!!
     }
+
+    /** The system reads whole pages, so no two of them may look the same. */
+    private fun byteAt(at: Long) = (at + at / 4096 * 7).toByte()
 
     private fun withDisk(test: () -> Unit) = try { test() } finally {
         StreamFiles.revoke(disk)
@@ -50,7 +53,7 @@ class StreamFilesTest {
         fun read(file: ParcelFileDescriptor, at: Long) {
             val data = ByteArray(100)
             assertEquals(100, Os.pread(file.fileDescriptor, data, 0, 100, at))
-            assertEquals(at.toByte(), data[0])
+            assertEquals("at $at", byteAt(at), data[0])
         }
         // The system keeps a thread and a few descriptors for all streams together.
         open().use { read(it, 5) }
@@ -72,6 +75,7 @@ class StreamFilesTest {
             // At most 16 are open at once, and the system reports the end of each a little later.
             val end = SystemClock.uptimeMillis() + 15_000
             while (resources().first > 8 && SystemClock.uptimeMillis() < end) Thread.sleep(5)
+            assertTrue("round $i: ${resources()}", resources().first <= 8)
         }
         val after = settled()
         assertEquals("threads", 0, after.first)

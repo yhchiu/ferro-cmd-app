@@ -37,7 +37,12 @@ class SmbBrowserTest {
     private fun openWarningDialog() {
         icon(ui.str(R.string.cd_more_options)).performClick()
         text(ui.str(R.string.menu_settings)).performClick()
-        ui.onNodeWithTag("settingsDownloadWarning").performScrollTo().performClick()
+        val row = ui.onNodeWithTag("settingsDownloadWarning").performScrollTo()
+        // A message about what was done before may cover it for a while.
+        ui.waitUntil(15_000) {
+            row.performClick()
+            ui.onAllNodesWithTag("warningMb").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test fun warningSettingValidatesPersistsAndResets() {

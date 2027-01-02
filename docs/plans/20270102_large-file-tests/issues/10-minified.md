@@ -4,8 +4,8 @@
 
 操作真正的畫面：新增 Samba 與 SFTP 連線、瀏覽、用 08 的播放器串流開啟影片、跳到檔尾檢視 20 GiB ZIP 內的記錄檔、中斷連線。
 
-在 07 的 Android 16 工作執行一次。發佈流程先跑這項測試，通過才發佈。
+在 Android 16 執行，寫成可重複使用的流程 `minified.yml`。每次推送自動檢查時執行一次，發佈流程也先執行，通過才發佈。
 
 ## 驗收
 
-拿掉 `proguard-rules.pro` 中 SMBJ 或 Bouncy Castle 的規則時，測試失敗。
+拿掉 `proguard-rules.pro` 中 SMBJ 的建構子規則或 Bouncy Castle 的規則時，測試失敗。
