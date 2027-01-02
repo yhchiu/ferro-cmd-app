@@ -21,7 +21,7 @@ The [release workflow](releasing.md) tries the minified app as well and publishe
 ./gradlew testDebugUnitTest lintDebug
 ```
 
-- **Unit tests** need neither a network nor a device. They cover cross-source transfers, conflict decisions, cancellation, recursive search, advanced selection, file list export, ZIP security/boundary checks, text editing, offsets beyond 4 GiB, limits of memory and storage, files that change while they are read, stream grants, structured `ErrorCode` mapping (`ErrorMappingTest`), localization guard checks (`LocalizationGuardTest`: zero hardcoded CJK strings in `app/src/main/java` and full key/placeholder parity across `en`, `zh-Hant`, and `zh-Hans`), Material 3 theme resolution (`ThemeEngineTest`), and JSON theme round-trip serialization (`ThemeJsonCodecTest`).
+- **Unit tests** need neither a network nor a device. They cover cross-source transfers, conflict decisions, cancellation, recursive search, advanced selection, file list export, ZIP security/boundary checks, text editing, offsets beyond 4 GiB, limits of memory and storage, files that change while they are read, stream grants, reading ahead, reconnecting, structured `ErrorCode` mapping (`ErrorMappingTest`), localization guard checks (`LocalizationGuardTest`: zero hardcoded CJK strings in `app/src/main/java` and full key/placeholder parity across `en`, `zh-Hant`, and `zh-Hans`), Material 3 theme resolution (`ThemeEngineTest`), and JSON theme round-trip serialization (`ThemeJsonCodecTest`).
 - **Lint** enforces `MissingTranslation` and `MissingDefaultResource` as build-failing errors.
 
 ## Test Servers
@@ -46,7 +46,7 @@ They share sparse files that take almost no room: a film of 5 GiB whose second h
 tools/with-test-servers.sh ./gradlew serverTest largeFileTest
 ```
 
-- **`serverTest`** reads, sends and plays back against the real servers: places on both sides of 2, 4 and 5 GiB, jumps, several readers at once, interrupted connections, and files that change meanwhile. It counts the bytes, requests and connections that a stream takes.
+- **`serverTest`** reads, sends and plays back against the real servers: places on both sides of 2, 4 and 5 GiB, jumps, several readers at once, interrupted connections that have to come back, and files that change meanwhile. It counts the bytes, requests and connections that a stream takes.
 - **`largeFileTest`** copies, searches, verifies, extracts and views files of several GiB with a heap of 64 MiB.
 
 Without the servers these tests are skipped, except in CI, where they fail.
@@ -60,7 +60,9 @@ tools/with-test-servers.sh tools/device-tests.sh
 Use a clean phone-sized emulator with **All files access left revoked** (default state) so Private space flows are exercised accurately. The tests create and delete files. The script forwards the ports with `adb reverse`, installs the app, and fails if a test is skipped that should run.
 
 - Compose tests cover dual-pane gestures, sorting, selection history, file list generation, cross-pane paste, filename conflicts, deletion confirmation, text editing, ZIP round-trips, settings persistence, theme/OLED switching, live language switching without losing dual-pane state, and logins, bookmarks and removal of connections.
-- `PlaybackTest` opens a film of each kind of server, and one inside a ZIP, from the file list in [a small player](../player) that uses Android's `MediaPlayer`. It checks that pictures appear, jumps to three places, pauses, counts what is transferred, and disconnects while the film plays. The player is no part of the app.
+- `PlaybackTest` opens a film of each kind of server, and one inside a ZIP, from the file list in [a small player](../player) that uses Android's `MediaPlayer`. It checks that pictures appear, jumps to three places, pauses, counts what is transferred, takes the network away for five seconds, and disconnects while the film plays. One film goes on after the app has been closed. A file that the player cannot use has to be offered as a download. The player is no part of the app.
+- `BackgroundTest` checks when the service for streams starts and ends, and that the app finds its connections again after its screen was closed.
+- `TransferTest` copies the film of 5 GiB from Samba while the screen is turned, sent to the background and closed, and compares the checksum. It also cancels from the notification, leaves a question open while the app is in the background, and lets the time run out that Android 15 and later allow. Nothing unfinished may be left. It needs 5.5 GB of free space.
 - `StreamFilesTest` opens and closes streams many times and checks that no thread or descriptor is left.
 
 `./gradlew :app:connectedDebugAndroidTest` runs only what needs no server. All device tests resolve UI labels via Android string resources and core `ErrorCode` values, so they pass under English (`en`), Traditional Chinese (`zh-Hant`), and Simplified Chinese (`zh-Hans`).
@@ -80,7 +82,7 @@ tools/with-test-servers.sh tools/device-tests.sh \
 tools/with-test-servers.sh tools/preview-tests.sh
 ```
 
-This operates the `preview` build from outside, which is a release apart from its signature. R8 removes and renames code there, and the libraries for Samba and SSH look some of theirs up by name. The test connects to Samba and SFTP, views the end of the log in the ZIP of 20 GiB, plays the film, disconnects, and signs in with an encrypted Ed25519 key. The device has to be in English and, for the key, without a file picker of its own, as in the `aosp_atd` system images. The script clears everything the app has saved on it.
+This operates the `preview` build from outside, which is a release apart from its signature. R8 removes and renames code there, and the libraries for Samba and SSH look some of theirs up by name. The test connects to Samba and SFTP, views the end of the log in the ZIP of 20 GiB, plays the film, also in the background for longer than Android waits before it freezes an app, disconnects, and signs in with an encrypted Ed25519 key. The device has to be in English and, for the key, without a file picker of its own, as in the `aosp_atd` system images. The script clears everything the app has saved on it.
 
 ## Reading a ZIP on a Server
 
@@ -88,13 +90,14 @@ This operates the `preview` build from outside, which is a release apart from it
 
 ## What Is Not Tested
 
-Physical phones, third-party players such as VLC, real NAS devices, Wi-Fi and mobile networks, and playback while the screen is off.
+Physical phones, third-party players such as VLC, real NAS devices, Wi-Fi and mobile networks, and hours of playback with the screen off. [A list for a phone](plans/20270102_streaming-reliability/device-trial.md) (Traditional Chinese) covers these.
 
 ## Verification Records
 
 - [Connections & Credentials Verification](plans/20261231_connections/verification.md)
 - [Large Files & Archives Verification](plans/20261231_large-files/verification.md)
 - [Large Files & Streaming Tests](plans/20270102_large-file-tests/verification.md)
+- [Streaming & Background Transfers](plans/20270102_streaming-reliability/verification.md)
 - [i18n, Themes & Settings Verification](plans/20270101_i18n/verification.md)
 
 ---

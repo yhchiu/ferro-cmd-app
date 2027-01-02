@@ -47,20 +47,25 @@ Open **Locations** and choose the protocol to add. Enter host, port, and startin
 ### Protocol Implementation Details
 
 - **SFTP** uses [SSHJ](https://github.com/hierynomus/sshj) with Bouncy Castle for private key parsing. Saved SHA-256 fingerprints are pinned per host and port; a fingerprint mismatch aborts the connection until you verify the key rotation and recreate the endpoint. Supports ECDSA, RSA SHA-2, and Ed25519 host keys with ECDH SHA-2 key exchange.
-- **FTP** uses [Apache Commons Net](https://commons.apache.org/proper/commons-net/). Positional streaming and direct ZIP browsing require the server to advertise `REST STREAM`; otherwise copy the ZIP locally first. Each seek starts a new passive data connection, so actual network traffic may exceed the bytes read. Uploads write to a temporary file on a separate data session and rename on completion. FTPS is not yet supported.
+- **FTP** uses [Apache Commons Net](https://commons.apache.org/proper/commons-net/). Positional streaming and direct ZIP browsing require the server to advertise `REST STREAM`; otherwise copy the ZIP locally first. A stream keeps up to two places of a file open, for example for picture and sound. A jump to elsewhere starts a new passive data connection, so actual network traffic may exceed the bytes read. Uploads write to a temporary file on a separate data session and rename on completion. FTPS is not yet supported.
 - **NFSv3** implements a TCP subset of [RFC 1813](https://www.rfc-editor.org/rfc/rfc1813) and [ONC RPC](https://www.rfc-editor.org/rfc/rfc5531). NFSv4, UDP, and Kerberos are not supported.
 - In-place file overwrite is enabled on NFSv3 and SFTP servers supporting OpenSSH POSIX rename; on FTP or SFTP servers without that extension, use **Save as**.
 - Avoid copying a folder into itself or a subdirectory across two connections pointing to the same underlying filesystem, and avoid concurrent renames from other clients.
 
 ## Opening Remote Files & Streaming
 
-When opening a seekable remote file or a `Stored` entry inside a ZIP with another app, Ferro Commander streams bytes on demand over a read-only file descriptor by default. Media files and items exceeding the download warning threshold offer **Open via stream**, **Download & open**, and **Cancel**. Keep the connection active while streaming. If a receiving app does not support streaming, choose **Download & open** from the item's `⋮` menu. `Deflate` ZIP entries extract only the selected file to private cache.
+When opening a seekable remote file or a `Stored` entry inside a ZIP with another app, Ferro Commander streams bytes on demand over a read-only file descriptor by default. Media files and items exceeding the download warning threshold offer **Open via stream**, **Download & open**, and **Cancel**. `Deflate` ZIP entries extract only the selected file to private cache.
 
+- **Reading ahead:** When a file is read from one place on, the next parts are requested in advance, so that a distant server does not slow playback down as much. They stay in memory only, at most **4 MiB** per file and **24 MiB** for all files together. FTP uses one or two connections per file instead.
+- **Without a screen:** Playback goes on while you use other apps or after you have closed Ferro Commander. A [notification](storage-and-permissions.md#notifications--work-in-the-background) shows the file and stops it. The connections are closed once nothing is read any more and no screen is open.
+- **Interruptions:** After a short interruption the app connects again and reading goes on. A read waits for up to 30 seconds, then the other app gets an error. If the file has changed in the meantime, reading stops with a message instead of mixing two versions.
+- **Access ends** when you disconnect or remove the connection, tap **Stop** in the notification, or 30 minutes after the other app has read the file last. Up to 16 files can be open at once. A message gives the reason.
+- **If the other app has no use for a stream**, that is, it does not open the file or closes it right away, Ferro Commander asks on your return whether to download the file and open it. You can also choose **Download & open** from the item's `⋮` menu at any time.
 - Configure the threshold in **Settings → Download warning threshold** (integer MB, default **100 MB**; set to `0` to always ask). Multi-file sharing evaluates total combined size (`1 MB = 1,048,576 bytes`).
 - Before downloading, available space on the cache disk is checked; if space is insufficient, downloading is disabled until you free space and tap **Check again**. Seekable streaming does not reserve full file space.
 - Downloaded copies are placed in the private cache `exports` folder with a **2 GiB** cumulative cap. Incomplete copies and items older than 24 hours are cleaned automatically on startup and before new downloads, or manually via **Settings → Share cache**. Wait until the receiving app finishes reading before clearing cache manually.
-- Ongoing streaming roadmap: see [TODO.md](../TODO.md).
+- What is still open: see [TODO.md](../TODO.md).
 
 ---
 
-Back to [README](../README.md) · Related: [ZIP Archives](zip-archives.md) · [Architecture ADR 0001](adr/0001-storage.md) · [ADR 0002](adr/0002-archive-vfs.md)
+Back to [README](../README.md) · Related: [ZIP Archives](zip-archives.md) · [Architecture ADR 0001](adr/0001-storage.md) · [ADR 0002](adr/0002-archive-vfs.md) · [ADR 0005](adr/0005-connection-lifecycle.md) · [ADR 0006](adr/0006-background-work.md)

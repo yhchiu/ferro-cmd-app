@@ -44,6 +44,7 @@ Unlike most Android file managers that copy remote files into temporary local st
 - **True 64-Bit Random-Access Seeking:** Jump forward or backward on video timelines in external players, jump straight to the end of multi-gigabyte logs in the built-in paged UTF-8/Hex viewer, and read files inside massive remote ZIPs while transferring only the index and requested byte ranges.
 - **Zero Local Space Overhead:** Streaming does not reserve local storage—even if your phone is too full to download a large video, **Open via stream** stays available. When an external app requires a local copy, **Download & open** is one tap away with a configurable size warning threshold.
 - **Scoped, Revocable Access:** Each opened stream uses a short-lived, single-file, read-only URI that contains no credentials or server paths and is revoked immediately when you disconnect.
+- **Goes On in the Background:** Read-ahead keeps playback smooth on slower links, short interruptions are bridged by connecting again, and playback, copies, and downloads continue while you use other apps—with a notification to stop them.
 
 ### Core Capabilities
 

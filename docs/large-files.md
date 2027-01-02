@@ -11,6 +11,7 @@ Tap any seekable text file larger than **1 MiB**, or choose **Paged viewer** fro
 - Reads **16 KiB** per page in UTF-8 text mode, or **1 KiB** per page in hexadecimal mode.
 - Jump directly to the beginning or end of the file, step page by page, or search forward from the current page.
 - Text search is case-sensitive; hex search accepts space-separated byte values (up to **1,024 characters** per query). Tap **Stop** at any time to cancel a scan.
+- Searching and copying from Samba, SFTP, and NFSv3 servers reads ahead with at most **4 MiB** of memory per file.
 - If no match is found, search may scan through the remainder of the file, so remote network usage depends on the scanned range.
 - `Deflate` ZIP entries and FTP servers without `REST STREAM` do not support positional reads—copy or extract them locally first.
 
@@ -25,6 +26,7 @@ Tap any seekable text file larger than **1 MiB**, or choose **Paged viewer** fro
 
 - Local copy, import, overwrite, and archive extraction check available disk space before starting and continue monitoring while writing, preserving a **16 MiB** safety reserve.
 - Overwriting a file requires space for the complete new copy before replacement; moving within the same local volume renames directly in place.
+- Copies, downloads, and extraction go on [without a screen](storage-and-permissions.md#notifications--work-in-the-background), so you can use other apps meanwhile.
 - Unknown remote lengths, expanding compressed entries, or concurrent writes by other apps can still cause mid-transfer stops; remote free space relies on what the server reports.
 - If the app is force-stopped during a write or rename, reconnect to the original location and open **More options → Check interrupted operations** to review each pending item and restore the original or clean up temporary output. If the original name was reused, the file changed, or the connection was removed, inspect temporary files manually before cleaning up.
 
