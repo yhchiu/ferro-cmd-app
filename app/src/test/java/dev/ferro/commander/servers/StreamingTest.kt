@@ -4,6 +4,8 @@ import dev.ferro.commander.core.*
 import net.schmizz.sshj.sftp.FileAttributes
 import net.schmizz.sshj.sftp.OpenMode
 import net.schmizz.sshj.sftp.RenameFlags
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Rule
@@ -70,6 +72,26 @@ class StreamingTest(private val kind: String) {
                     assertArrayEquals(outside.bytes(at, READ), inside.bytes(at, READ))
                 }
             }
+        }
+    }
+
+    /** The viewer, a thumbnail, listings and two players share one connection. */
+    @Test fun severalReadersAtOnce() = server.connect().use { storage ->
+        val places = storage.item("Places.bin")
+        val zip = ArchiveStorage.mount(storage, storage.item("Library.zip"))
+        val picture = zip.stat(zip.root.child("Samples").child("Picture.png"))!!
+        val jobs = listOf<() -> Unit>(
+            { StreamedFile(storage, places).use { assertEquals(place(2 * GIB), String(it.bytes(2 * GIB, 20))) } },
+            { StreamedFile(storage, places).use { assertEquals(place(5 * GIB), String(it.bytes(5 * GIB, 20))) } },
+            { storage.view(places) { assertEquals(place(4 * GIB).trim(), it.page(4 * GIB, false).lines.first()) } },
+            { zip.read(picture.at).use { assertEquals(picture.size, it.readBytes().size.toLong()) } },
+            { assertTrue(storage.list(storage.root).contains(places)) },
+        )
+        val pool = Executors.newFixedThreadPool(jobs.size)
+        try {
+            jobs.map { job -> pool.submit { repeat(20) { job() } } }.forEach { it.get(50, TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdownNow()
         }
     }
 
