@@ -78,7 +78,7 @@ tools/with-test-servers.sh tools/device-tests.sh \
 tools/with-test-servers.sh tools/preview-tests.sh
 ```
 
-This operates the `preview` build from outside, which is a release apart from its signature. R8 removes and renames code there, and the libraries for Samba and SSH look some of theirs up by name. The test connects to Samba and SFTP, views the end of the log in the ZIP of 20 GiB, plays the film, and disconnects. The device has to be in English. The script clears everything the app has saved on it.
+This operates the `preview` build from outside, which is a release apart from its signature. R8 removes and renames code there, and the libraries for Samba and SSH look some of theirs up by name. The test connects to Samba and SFTP, views the end of the log in the ZIP of 20 GiB, plays the film, disconnects, and signs in with an encrypted Ed25519 key. The device has to be in English and, for the key, without a file picker of its own, as in the `aosp_atd` system images. The script clears everything the app has saved on it.
 
 ## Reading a ZIP on a Server
 

@@ -78,7 +78,7 @@ tools/with-test-servers.sh tools/device-tests.sh \
 tools/with-test-servers.sh tools/preview-tests.sh
 ```
 
-從外部操作 `preview` 版，它與正式版只有簽章不同。R8 會移除及重新命名程式碼，而 Samba 與 SSH 程式庫會以名稱尋找部分類別。測試會連線到 Samba 與 SFTP、檢視 20 GiB ZIP 內記錄檔的結尾、播放影片並中斷連線。裝置語言必須是英文。執行時會清除 App 儲存在裝置上的所有資料。
+從外部操作 `preview` 版，它與正式版只有簽章不同。R8 會移除及重新命名程式碼，而 Samba 與 SSH 程式庫會以名稱尋找部分類別。測試會連線到 Samba 與 SFTP、檢視 20 GiB ZIP 內記錄檔的結尾、播放影片、中斷連線，並以加密的 Ed25519 私鑰登入。裝置語言必須是英文，而且不能有系統的檔案選擇器，`aosp_atd` 系統映像符合這個條件。執行時會清除 App 儲存在裝置上的所有資料。
 
 ## 讀取伺服器上的 ZIP
 

@@ -7,9 +7,11 @@ import android.widget.EditText
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import java.io.DataInputStream
 import java.net.Socket
 import org.junit.After
 import org.junit.Assert.*
@@ -55,6 +57,28 @@ class PreviewTest {
         disconnect()
     }
 
+    /**
+     * A server and a login with Ed25519, and a key behind a passphrase. Android offers none of what this
+     * takes in every version, so it comes from Bouncy Castle, where it is looked up by name.
+     */
+    @Test fun sftpWithKey() {
+        val (key, passphrase) = key()
+        player("file", data = key)
+        click("Locations")
+        click("Add SFTP connection")
+        fill("Host name or IP", "localhost")
+        fill("Port", "2623")
+        fill("Username", "nobody")
+        click("Private key")
+        // On the system images for tests, `player` answers instead of the picker of Android.
+        click("Import private key (OpenSSH or PEM)")
+        find(By.text("Private key imported; tap to replace"))
+        fill("Passphrase (optional)", passphrase)
+        click("Connect")
+        click("Trust and connect")
+        find(By.text("Example.txt"))
+    }
+
     private fun connect(kind: String, port: Int, folder: String, confirm: () -> Unit = {}) {
         click("Locations")
         click("Add $kind connection")
@@ -95,8 +119,9 @@ class PreviewTest {
         find(By.textContains("Disconnected"))
     }
 
-    private fun player(command: String, value: Int? = null): Bundle? =
-        context.contentResolver.call("dev.ferro.player.control", command, value?.toString(), null)
+    private fun player(command: String, value: Int? = null, data: ByteArray? = null): Bundle? =
+        context.contentResolver.call("dev.ferro.player.control", command, value?.toString(),
+            data?.let { Bundle().apply { putByteArray("data", it) } })
 
     private fun await(what: String, condition: (Bundle) -> Boolean) {
         val end = SystemClock.uptimeMillis() + PATIENCE
@@ -118,13 +143,25 @@ class PreviewTest {
     private fun click(label: String) = click(By.text(label))
 
     private fun fill(label: String, value: String) {
-        find(By.clazz(EditText::class.java).hasDescendant(By.text(label))).text = value
+        val field = By.clazz(EditText::class.java).hasDescendant(By.text(label))
+        // The last ones of a long form are below the screen.
+        if (!device.wait(Until.hasObject(By.copy(field).pkg(APP)), 2_000)) find(By.scrollable(true)).scroll(Direction.DOWN, 1f)
+        find(field).text = value
     }
 
     /** The server tells it: see tools/test-servers/password.py. */
     private fun password(): String = Socket("localhost", 2625).use { socket ->
         val stream = socket.getInputStream()
         String(CharArray(stream.read()) { stream.read().toChar() })
+    }
+
+    /** The last of the keys for both servers: Ed25519 as PKCS #8 with a passphrase. See tools/ssh_key_fixture.py. */
+    private fun key(): Pair<ByteArray, String> = Socket("localhost", 2624).use { socket ->
+        val stream = DataInputStream(socket.getInputStream())
+        List(16) {
+            val (size, count) = stream.readInt() to stream.readInt()
+            ByteArray(size).also(stream::readFully) to ByteArray(count).also(stream::readFully).decodeToString()
+        }.last()
     }
 
     private companion object {
