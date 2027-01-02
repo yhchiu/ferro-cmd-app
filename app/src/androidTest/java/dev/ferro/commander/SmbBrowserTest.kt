@@ -77,7 +77,8 @@ class SmbBrowserTest {
         assumeTrue(port != null)
         val profile = RemoteProfile("localhost", "Public", port = port!!, guest = true)
         val prefs = ui.activity.getSharedPreferences("samba", 0)
-        val input = File(File(ui.activity.filesDir, PRIVATE), UUID.randomUUID().toString() + ".bin")
+        // At the top of the list, where it is on the screen whatever else there is.
+        val input = File(File(ui.activity.filesDir, PRIVATE), "0-" + UUID.randomUUID().toString() + ".bin")
         val label = "Test NAS"
         input.writeText("round trip")
         try {
