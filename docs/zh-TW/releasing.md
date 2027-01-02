@@ -61,11 +61,14 @@ git push origin v1.5.0
 
 在發布 GitHub Release 之前，Workflow 會自動執行以下檢查：
 
-1. 驗證 Git 標籤格式與 `app/build.gradle.kts` 的 `v<versionName>` 一致，並確認四項簽章 Secret 皆已設定。
-2. 校驗 `gradle/wrapper/gradle-wrapper.jar` 完整性（`validate-wrappers: true`）。
-3. 執行 `testReleaseUnitTest`、`lintRelease` 與啟用 R8 最佳化及資源縮減的已簽章 `assembleRelease`（APK 簽章方案 v2 與 v3）。
-4. 使用 `apksigner verify --verbose` 驗證簽章，並以 `aapt2` 確認多語系資源（`b+zh+Hant`、`b+zh+Hans` 與 `localeConfig`）未遭誤刪。
-5. 產出 `FerroCommander-<tag>.apk` 與 `FerroCommander-<tag>.apk.sha256`，無論成敗均立即刪除暫存金鑰庫（`if: always()`），並建立附帶安裝說明、SHA-256 校驗碼與自動變更紀錄的 GitHub Release。
+1. 在 Android 16 模擬器以真正的伺服器測試縮減後的 App（見[測試指南](testing.md#縮減後的-app)）。
+2. 驗證 Git 標籤格式與 `app/build.gradle.kts` 的 `v<versionName>` 一致，並確認四項簽章 Secret 皆已設定。
+3. 校驗 `gradle/wrapper/gradle-wrapper.jar` 完整性（`validate-wrappers: true`）。
+4. 執行 `testReleaseUnitTest`、`lintRelease` 與啟用 R8 最佳化及資源縮減的已簽章 `assembleRelease`（APK 簽章方案 v2 與 v3）。
+5. 使用 `apksigner verify --verbose` 驗證簽章，並以 `aapt2` 確認多語系資源（`b+zh+Hant`、`b+zh+Hans` 與 `localeConfig`）未遭誤刪。
+6. 產出 `FerroCommander-<tag>.apk` 與 `FerroCommander-<tag>.apk.sha256`，無論成敗均立即刪除暫存金鑰庫（`if: always()`），並建立附帶安裝說明、SHA-256 校驗碼與自動變更紀錄的 GitHub Release。
+
+`v1.5.1` 之前的標籤沒有這項測試。需要重新建置舊標籤時，請在 **Run workflow** 對話框的 **Use workflow from** 選擇該標籤，改用它自己的流程。
 
 ## 本機簽章編譯
 

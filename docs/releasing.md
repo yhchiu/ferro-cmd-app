@@ -61,11 +61,14 @@ git push origin v1.5.0
 
 Before creating the GitHub Release, the workflow automatically:
 
-1. Confirms the Git tag matches `v<versionName>` in `app/build.gradle.kts` and all four signing secrets are present.
-2. Validates `gradle/wrapper/gradle-wrapper.jar` checksums (`validate-wrappers: true`).
-3. Runs `testReleaseUnitTest`, `lintRelease`, and R8-minified signed `assembleRelease` (APK Signature Scheme v2 & v3).
-4. Verifies the APK signature with `apksigner verify --verbose` and confirms localized resources (`b+zh+Hant`, `b+zh+Hans`, and `localeConfig`) survive resource shrinking.
-5. Generates `FerroCommander-<tag>.apk` and `FerroCommander-<tag>.apk.sha256`, removes the temporary keystore unconditionally (`if: always()`), and publishes the GitHub Release with installation details, SHA-256 checksum, and auto-generated changelog notes.
+1. Tries the minified app on an Android 16 emulator with real servers (see [Testing](testing.md#minified-app)).
+2. Confirms the Git tag matches `v<versionName>` in `app/build.gradle.kts` and all four signing secrets are present.
+3. Validates `gradle/wrapper/gradle-wrapper.jar` checksums (`validate-wrappers: true`).
+4. Runs `testReleaseUnitTest`, `lintRelease`, and R8-minified signed `assembleRelease` (APK Signature Scheme v2 & v3).
+5. Verifies the APK signature with `apksigner verify --verbose` and confirms localized resources (`b+zh+Hant`, `b+zh+Hans`, and `localeConfig`) survive resource shrinking.
+6. Generates `FerroCommander-<tag>.apk` and `FerroCommander-<tag>.apk.sha256`, removes the temporary keystore unconditionally (`if: always()`), and publishes the GitHub Release with installation details, SHA-256 checksum, and auto-generated changelog notes.
+
+Tags before `v1.5.1` have no such test. To build one of them again, choose that tag under **Use workflow from** in the **Run workflow** dialog, so that its own version of the workflow runs.
 
 ## Signing Locally
 

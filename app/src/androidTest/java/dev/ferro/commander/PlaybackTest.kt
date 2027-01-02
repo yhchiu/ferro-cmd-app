@@ -7,6 +7,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
 import dev.ferro.commander.core.*
 import org.junit.After
 import org.junit.Assert.*
@@ -35,6 +37,18 @@ class PlaybackTest {
     /** Starts a command of the player. Answers what it does then, or null if nothing is open. */
     private fun player(command: String, value: Int? = null): Bundle? =
         instrumentation.targetContext.contentResolver.call(CONTROL, command, value?.toString(), null)
+
+    /** Android asks which app to use if there is another one for videos. */
+    private fun choosePlayer() {
+        val device = UiDevice.getInstance(instrumentation)
+        val end = SystemClock.uptimeMillis() + 30_000
+        while (player("state") == null && SystemClock.uptimeMillis() < end) {
+            for (choice in listOf(By.text("Test player"), By.res("android:id/button_once"))) {
+                device.findObject(choice.pkg("android"))?.click()
+            }
+            Thread.sleep(200)
+        }
+    }
 
     private fun await(what: String, seconds: Int = 60, condition: (Bundle) -> Boolean): Bundle {
         val end = SystemClock.uptimeMillis() + seconds * 1000
@@ -92,6 +106,7 @@ class PlaybackTest {
             relay.reset()
             click("Film.mp4")
             click(ui.str(R.string.action_stream_open))
+            choosePlayer()
 
             val start = await("does not start") { it.getBoolean("prepared") || it.getString("error") != null }
             assertNull(start.getString("error"))

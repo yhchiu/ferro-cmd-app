@@ -2,82 +2,97 @@
 
 # 測試與整合驗證指南
 
+## 自動執行的項目
+
+推送 `master`、建立 Pull Request 或推送名稱為 `check/…` 的分支時，[`check.yml`](../../.github/workflows/check.yml) 會執行以下全部項目，只修改文件時除外。同一分支有新的推送時會停止舊的執行。
+
+| 工作 | 指令 |
+| --- | --- |
+| Unit tests and lint | `./gradlew testDebugUnitTest testPreviewUnitTest lintDebug` |
+| Large files and servers | `tools/with-test-servers.sh ./gradlew serverTest largeFileTest` |
+| Android 30 與 Android 36 | `tools/with-test-servers.sh tools/device-tests.sh` |
+| Minified app | `tools/with-test-servers.sh tools/preview-tests.sh` |
+
+[發布流程](releasing.md)也會先測試縮減後的 App，通過才發布。
+
 ## 單元測試與 Lint
 
 ```sh
 ./gradlew testDebugUnitTest lintDebug
-./gradlew testPreviewUnitTest lintPreview
 ```
 
-- **單元測試**涵蓋跨來源傳輸、衝突決策、取消、搜尋、進階選取、清單匯出、ZIP 安全邊界與文字儲存，以及結構化錯誤代碼映射（`ErrorMappingTest`）、防漏翻譯與零硬編碼守衛（`LocalizationGuardTest`）、主題解析（`ThemeEngineTest`）與 JSON 主題編解碼（`ThemeJsonCodecTest`）。
+- **單元測試**不需要網路或裝置，涵蓋跨來源傳輸、衝突決策、取消、搜尋、進階選取、清單匯出、ZIP 安全邊界、文字儲存、超過 4 GiB 的位移、記憶體與儲存空間上限、讀取期間變動的檔案、串流授權，以及結構化錯誤代碼映射（`ErrorMappingTest`）、防漏翻譯與零硬編碼守衛（`LocalizationGuardTest`）、主題解析（`ThemeEngineTest`）與 JSON 主題編解碼（`ThemeJsonCodecTest`）。
 - **Lint** 將 `MissingTranslation` 與 `MissingDefaultResource` 設為建置錯誤。
 
-## Compose 裝置測試
+## 測試伺服器
+
+`tools/with-test-servers.sh 指令` 需要 Docker。它會啟動[一個容器](../../tools/test-servers)提供下列伺服器，執行指令，結束後移除容器。伺服器只監聽 `127.0.0.1`。帳號 `tester` 與密碼是公開的測試值。
+
+| 伺服器 | 連接埠 |
+| --- | --- |
+| Samba：SMB 3、最高 SMB 2.1、全部加密 | 1446、1447、1448 |
+| OpenSSH：密碼登入、私鑰登入 | 2222、2622 至 2624 |
+| FTP：支援與不支援 `REST`、`MLST`、`MLSD` | 2121 與 2122、2120。資料：23000 至 23029、23100 至 23129、24000 至 24029 |
+| NFSv3：rpcbind、NFS、mountd | 1111、2049、20048 |
+| 提供 `tester` 的密碼給裝置測試 | 2625 |
+
+伺服器共用幾乎不佔空間的稀疏檔：後半段位於 4 GiB 之後的 5 GiB 影片、含 5 GiB 記錄檔的 20 GiB ZIP、在幾個位置標示自身位移的 6 GiB 檔案，以及含 20 萬個長檔名的資料夾。說明見 [fixtures.py](../../tools/test-servers/fixtures.py)。
+
+## 大檔案與伺服器
 
 ```sh
-./gradlew connectedDebugAndroidTest
+tools/with-test-servers.sh ./gradlew serverTest largeFileTest
 ```
 
-請在乾淨的手機尺寸模擬器執行，並保持預設**未授予所有檔案存取權**，以便驗證私人空間操作。裝置測試涵蓋雙窗格手勢、排序、選取歷程、清單匯出、跨窗格貼上、同名衝突、刪除確認、文字編輯、ZIP 往返、設定持久化、獨立主題／OLED 純黑切換，以及語言即時切換不影響雙窗格狀態。
+- **`serverTest`** 對真正的伺服器讀取與傳送：2、4、5 GiB 前後的位置、跳轉、多個讀取同時進行、連線中斷，以及期間變動的檔案，並統計串流的傳輸量、請求數與連線數。
+- **`largeFileTest`** 以 64 MiB 堆積複製、搜尋、驗證、解壓與檢視數 GiB 的檔案。
 
-所有裝置測試皆透過 Android 字串資源與 `ErrorCode` 驗證，可在英文（`en`）、繁體中文（`zh-Hant`）與簡體中文（`zh-Hans`）三語系下直接通過。需要外部伺服器的整合測試在未傳入參數時會自動略過。
+沒有伺服器時，這些測試會略過，在 CI 則視為失敗。
 
-## 選用的 Samba 整合測試
-
-請使用隔離的測試共享與乾淨模擬器（測試會建立與刪除檔案）：
-
-1. 建立可寫的訪客共享 `Public` 與僅允許測試帳號 `tester` 存取的可寫共享 `Files`，每次產生新的一次性密碼。
-2. 用 `adb reverse` 將模擬器本機埠轉送至測試伺服器。
-3. 安裝 Debug APK 與 AndroidTest APK，並以 `adb reverse` 將裝置 TCP `2625` 轉送至隔離的記憶體密碼服務：每次請求先送出 1 位元組長度，再送出 1 至 128 位元組可列印非空白 ASCII 密碼（密碼僅留存記憶體，勿寫入檔案、命令列或日誌）。
-4. 使用 `AndroidJUnitRunner` 傳入 `-e smbPort <port>` 執行 `SmbIntegrationTest` 與 `SmbBrowserTest`，涵蓋帳密與訪客登入、串流傳輸、取消、同名保護、唯讀共享、書籤重連與移除連線。
-5. 另以啟用 R8 的 `preview` APK 搭配真實共享驗證登入、列目錄與讀檔，確認執行期反射載入的事件處理器可用。
-
-## 選用的 NFSv3、FTP 與 SFTP 整合測試
-
-於隔離環境將下節產生的 `Library.zip` 放入測試帳號可寫入的 `/srv/storage`。FTP 根目錄指向該目錄並開啟唯讀匿名登入；OpenSSH 啟用 SFTP 密碼登入；NFSv3 以 UID/GID `1000` 匯出該目錄。透過 `adb reverse` 將模擬器的 `2121`（FTP）、`2222`（SSH）、`1111`（rpcbind）、`2049`（共用埠 mountd/NFS）及所有 FTP 被動資料埠轉送至伺服器。
-
-依前節透過 TCP `2625` 提供一次性 `tester` 密碼後，以 `-e networkFixture true` **分別執行**：
-
-- `NetworkIntegrationTest#ftp`
-- `NetworkIntegrationTest#sftp`
-- `NetworkIntegrationTest#nfs`
-- `NetworkBrowserTest#browseNetworkLocationsAndConfirmFirstSftpConnection`
-
-同時提供 Samba（`1446`）、FTP 與 SFTP 時，加上 `-e rememberedPasswords true` 執行 `NetworkBrowserTest#rememberAndForgetPasswordsOnAllThreeProtocols`，驗證重連與取消記住密碼。自動接受主機金鑰指紋僅適用隔離測試伺服器。
-
-三種協定亦會透過 Android 代理檔案描述元驗證跳讀與撤銷授權。另可準備未啟用 `REST`、`MLST`、`MLSD` 的匿名 FTP（根目錄放 `Library.zip` 與內容為 `Ferro Commander` 無換行的 `Example.txt`），以 `-e basicFtpPort <port>` 執行 `NetworkIntegrationTest#ftpWithoutRestartOrMachineListings`，確認傳統 `LIST`、循序下載及不嘗試整包下載 ZIP。
-
-## 選用的 OpenSSH 私鑰測試
-
-於隔離的 Linux 測試虛擬機準備 OpenSSH、OpenSSL、Python `cryptography` 與乾淨模擬器，安裝 Debug 與 AndroidTest APK（需要 `root`、自根目錄起由 root 擁有且其他使用者不可寫的工作目錄、`nobody` 帳號與 `/run/sshd`）：
+## 裝置測試
 
 ```sh
-for port in 2622 2623 2624; do adb reverse tcp:$port tcp:$port; done
-python3 tools/ssh_key_fixture.py adb shell am instrument -w -e sshKeyFixture true \
-  -e class dev.ferro.commander.SftpKeyTest,dev.ferro.commander.SavedLoginTest \
-  dev.ferro.commander.test/androidx.test.runner.AndroidJUnitRunner
+tools/with-test-servers.sh tools/device-tests.sh
 ```
 
-兩個不同主機金鑰的唯讀 SFTP 伺服器會搭配記憶體私鑰進行測試。亦可於已設鎖屏的裝置對 `SavedLoginTest` 依序以 `-e lockPhase create`、`cancel`、`restart`（每次間強制停止 App）驗證生物辨識／鎖屏驗證流程。
+請在乾淨的手機尺寸模擬器執行，並保持預設**未授予所有檔案存取權**，以便驗證私人空間操作。測試會建立與刪除檔案。這個指令以 `adb reverse` 轉送連接埠並安裝 App，應執行的測試被略過時視為失敗。
 
-## 大型 ZIP 讀取量測
+- Compose 測試涵蓋雙窗格手勢、排序、選取歷程、清單匯出、跨窗格貼上、同名衝突、刪除確認、文字編輯、ZIP 往返、設定持久化、獨立主題／OLED 純黑切換、語言即時切換不影響雙窗格狀態，以及登入、書籤與移除連線。
+- `PlaybackTest` 從檔案清單開啟各種伺服器上的影片與 ZIP 內的影片，以使用 Android `MediaPlayer` 的[小型播放器](../../player)播放。測試確認畫面出現、跳轉三處、暫停、統計傳輸量，並在播放期間中斷連線。播放器不包含在 App 內。
+- `StreamFilesTest` 反覆開關串流，確認沒有留下執行緒或描述元。
 
-在空目錄執行 [tools/create_zip_fixture.py](../../tools/create_zip_fixture.py) 產生約 512 MiB 的 `Library.zip`（文字檔在前、大型 `Stored` 檔案在後），放入測試用 `Public` 共享根目錄。假設已轉送 `1446` 埠：
+`./gradlew :app:connectedDebugAndroidTest` 只執行不需要伺服器的項目。所有裝置測試皆透過 Android 字串資源與 `ErrorCode` 驗證，可在英文（`en`）、繁體中文（`zh-Hant`）與簡體中文（`zh-Hans`）下通過。
+
+只執行一個類別時，加上名稱：
 
 ```sh
-adb shell am instrument -w -e zipPort 1446 \
-  -e class dev.ferro.commander.RemoteZipTest \
-  dev.ferro.commander.test/androidx.test.runner.AndroidJUnitRunner
+tools/with-test-servers.sh tools/device-tests.sh \
+  -Pandroid.testInstrumentationRunnerArguments.class=dev.ferro.commander.PlaybackTest
 ```
 
-`RemoteZipTest` 禁止整包循序讀取，統計列目錄與開啟 `Samples/Tiny.txt` 時 SMB 實際回傳的位元組數（Android 11 實測 536,879,811 B 壓縮檔：索引 325 B、讀取文字檔 101 B，含 SMB 封裝合計 3,984 B）。以相同 `-e zipPort` 執行 `ArchiveOpenTest` 與 `ArchiveBrowserTest`，可驗證大型 `Stored` 非連續讀取、單一 `Deflate` 暫存、圖片預覽與取消解壓。
+`SavedLoginTest` 另有三段需要鎖屏與人工操作。依序以 `-e lockPhase create`、`cancel`、`restart`（每次間強制停止 App）驗證生物辨識／鎖屏驗證流程。
 
-於支援稀疏檔與 64 位元 zlib 的 Linux 測試目錄直接在共享內執行 [tools/create_big_zip.py](../../tools/create_big_zip.py)，建立含 5 GiB `Stored` 記錄檔的 20 GiB 稀疏 ZIP64 `Big.zip`（勿跨檔案系統複製以免展開稀疏檔）。與 `Library.zip` 置於同一共享後，帶入 `-e zipPort` 與 `-e largeZipPort` 執行 `ArchiveBrowserTest` 與 `LargeFileTest`，驗證跳至檔尾、回捲、十六進位檢視、跨程序代理 FD 傳輸、撤銷授權與斷線處理。
+## 縮減後的 App
+
+```sh
+tools/with-test-servers.sh tools/preview-tests.sh
+```
+
+從外部操作 `preview` 版，它與正式版只有簽章不同。R8 會移除及重新命名程式碼，而 Samba 與 SSH 程式庫會以名稱尋找部分類別。測試會連線到 Samba 與 SFTP、檢視 20 GiB ZIP 內記錄檔的結尾、播放影片並中斷連線。裝置語言必須是英文。執行時會清除 App 儲存在裝置上的所有資料。
+
+## 讀取伺服器上的 ZIP
+
+`RemoteZipTest` 禁止整包循序讀取，統計在約 512 MiB 的 `Library.zip` 列目錄與開啟 `Samples/Tiny.txt` 時 SMB 實際回傳的位元組數（Android 11 實測 536,879,811 B 壓縮檔：索引 325 B、讀取文字檔 101 B，含 SMB 封裝合計 3,984 B）。
+
+## 沒有測試的項目
+
+實體手機、VLC 等第三方播放器、真正的 NAS、Wi-Fi 與行動網路，以及關閉螢幕時的播放。
 
 ## 實測驗證紀錄
 
 - [網路連線與憑證驗證](../plans/20261231_connections/verification.md)
 - [大檔與壓縮檔驗證](../plans/20261231_large-files/verification.md)
+- [大檔案與串流測試](../plans/20270102_large-file-tests/verification.md)
 - [多國語系、主題與設定頁驗證](../plans/20270101_i18n/verification.md)
 
 ---

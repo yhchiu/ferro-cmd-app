@@ -68,24 +68,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - name: Allow hardware acceleration
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
-            sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
       - name: Build the app and its tests
         run: ./gradlew $GRADLE_FLAGS assembleDebug :app:assembleDebugAndroidTest
-      - name: Run all device tests
-        uses: reactivecircus/android-emulator-runner@v2
+      - uses: ./.github/actions/device
         with:
-          api-level: ${{ matrix.api }}
-          target: aosp_atd
-          arch: x86_64
-          profile: pixel_2
-          ram-size: 3072M
-          disk-size: 8G
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot-save -gpu swiftshader_indirect
+          api: ${{ matrix.api }}
           script: tools/with-test-servers.sh tools/device-tests.sh $GRADLE_FLAGS
       - name: Keep the reports
         if: failure()
@@ -95,3 +82,7 @@ jobs:
           path: |
             app/build/reports
             app/build/outputs/androidTest-results
+
+  minified:
+    name: Minified app
+    uses: ./.github/workflows/minified.yml

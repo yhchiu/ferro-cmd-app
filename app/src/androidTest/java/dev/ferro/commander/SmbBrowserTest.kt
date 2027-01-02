@@ -20,10 +20,12 @@ class SmbBrowserTest {
     private fun icon(label: String) = ui.onNodeWithContentDescription(label)
     private fun field(tag: String) = ui.onNodeWithTag("smb" + tag)
     private fun waitFor(label: String) {
+        // Messages disappear again, but tell why something does not happen.
+        val shown = linkedSetOf<String>()
         try {
-            ui.waitUntil(15_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+            ui.waitUntil(15_000) { ui.texts().also(shown::addAll).contains(label) }
         } catch (e: ComposeTimeoutException) {
-            throw AssertionError("$label is not among ${ui.texts()}", e)
+            throw AssertionError("$label is not among $shown", e)
         }
     }
 
