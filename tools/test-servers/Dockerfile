@@ -9,10 +9,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
 FROM debian:12-slim
 RUN apt-get update \
     && apt-get install -y --no-install-recommends samba openssh-server nfs-ganesha nfs-ganesha-vfs \
-        rpcbind python3-pyftpdlib \
+        rpcbind python3-pyftpdlib python3-cryptography python3-bcrypt openssl \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --uid 1000 tester \
     && echo tester:not-a-secret | chpasswd
 COPY --from=film /film.mp4 /servers/
-COPY create_big_zip.py create_zip_fixture.py test-servers/ /servers/
+COPY create_big_zip.py create_zip_fixture.py ssh_key_fixture.py test-servers/ /servers/
 CMD ["/servers/start.sh"]
