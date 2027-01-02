@@ -1,0 +1,21 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="Test player" android:allowBackup="false">
+        <activity
+            android:name=".PlayerActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|density|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" android:scheme="content" />
+            </intent-filter>
+        </activity>
+        <!-- How the tests operate it. See PlayerControl. -->
+        <provider
+            android:name=".PlayerControl"
+            android:authorities="dev.ferro.player.control"
+            android:exported="true" />
+    </application>
+</manifest>

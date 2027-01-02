@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <queries>
+        <package android:name="dev.ferro.commander" />
+        <package android:name="dev.ferro.player" />
+    </queries>
+</manifest>

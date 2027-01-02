@@ -75,7 +75,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Build the app and its tests
-        run: ./gradlew $GRADLE_FLAGS assembleDebug assembleDebugAndroidTest
+        run: ./gradlew $GRADLE_FLAGS assembleDebug :app:assembleDebugAndroidTest
       - name: Run all device tests
         uses: reactivecircus/android-emulator-runner@v2
         with:

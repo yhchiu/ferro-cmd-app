@@ -1,0 +1,136 @@
+package dev.ferro.commander
+
+import android.net.Uri
+import android.os.Bundle
+import android.os.SystemClock
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import dev.ferro.commander.core.*
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/** Plays videos of the test servers in another app, the module `player`. */
+class PlaybackTest {
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val model by lazy { ui.runOnIdle { ViewModelProvider(ui.activity)[CommanderModel::class.java] } }
+
+    @Before fun servers() = assumeTrue(InstrumentationRegistry.getArguments().getString("networkFixture") == "true")
+    @After fun close() { if (player("state") != null) player("close") }
+
+    @Test fun samba() = plays(RemoteProfile(HOST, "Files", port = 1446, username = "tester"), 1446)
+    @Test fun sftp() = plays(RemoteProfile(HOST, "/srv/storage", Protocol.SFTP, 2222, "tester"), 2222)
+    @Test fun nfs() = plays(RemoteProfile(HOST, "/srv/storage", Protocol.NFS, 2049, mountPort = 20048), 2049, 20048)
+    @Test fun ftp() = plays(RemoteProfile(HOST, "/", Protocol.FTP, 2121, "tester"), 2121, *(23000..23029).toList().toIntArray())
+
+    /** The film stands behind 4 GiB in an archive of 20 GiB. */
+    @Test fun archiveOnSamba() = plays(RemoteProfile(HOST, "Public", port = 1446, guest = true), 1446, archive = "Big.zip")
+
+    /** Starts a command of the player. Answers what it does then, or null if nothing is open. */
+    private fun player(command: String, value: Int? = null): Bundle? =
+        instrumentation.targetContext.contentResolver.call(CONTROL, command, value?.toString(), null)
+
+    private fun await(what: String, seconds: Int = 60, condition: (Bundle) -> Boolean): Bundle {
+        val end = SystemClock.uptimeMillis() + seconds * 1000
+        var last: Bundle? = null
+        while (SystemClock.uptimeMillis() < end) {
+            last = runCatching { player("state") }.getOrNull()
+            if (last != null && condition(last)) return last
+            Thread.sleep(200)
+        }
+        last?.size()
+        throw AssertionError("$what: $last")
+    }
+
+    /** New pictures appear, and the time goes on from there. */
+    private fun continues(from: Int, what: String) {
+        val start = await("$what: no picture") { it.getString("error") == null && it.getInt("position") in from - 500..from + 20_000 }
+        await("$what: stands still") {
+            it.getInt("frames") > start.getInt("frames") + 5 && it.getInt("position") > start.getInt("position") + 1000
+        }
+    }
+
+    private fun seek(to: Int) {
+        val before = player("seek", to)!!.getInt("seeks")
+        await("jump to $to ms") { it.getString("error") != null || it.getInt("seeks") > before }
+        continues(to, "after the jump to $to ms")
+    }
+
+    private fun plays(profile: RemoteProfile, vararg ports: Int, archive: String? = null) = Relay(*ports).use { relay ->
+        val app = ui.activity.application
+        val cached = app.exportCache.used()
+        var target = profile
+        if (profile.protocol == Protocol.SFTP) {
+            val key = assertThrows(HostKeyRequired::class.java) { SftpStorage.connect(profile, charArrayOf()).close() }
+            target = profile.copy(hostKey = key.fingerprint)
+        }
+        val before = model.folder()
+        ui.runOnIdle {
+            model.showLogin(protocol = target.protocol)
+            val login = if (profile.guest || profile.protocol == Protocol.NFS) Credentials() else Credentials(fixturePassword())
+            model.connect(login, Remember(), { error("Nothing to unlock") }) { target }
+        }
+        try {
+            ui.waitUntil(30_000) { model.login == null || model.login?.error != null }
+            assertNull(model.login?.error)
+            if (archive != null) click(archive)
+            relay.reset()
+            click("Film.mp4")
+            click(ui.str(R.string.action_stream_open))
+
+            val start = await("does not start") { it.getBoolean("prepared") || it.getString("error") != null }
+            assertNull(start.getString("error"))
+            assertEquals(60_000.0, start.getInt("duration").toDouble(), 200.0)
+            continues(0, "start")
+            // The second half stands behind 4 GiB in the large film.
+            for (to in listOf(45_000, 10_000, 30_000)) seek(to)
+
+            assertFalse(player("pause")!!.getBoolean("playing"))
+            val paused = player("state")!!.getInt("position")
+            Thread.sleep(1500)
+            assertEquals(paused.toDouble(), player("state")!!.getInt("position").toDouble(), 200.0)
+            player("play")
+            continues(paused, "after a pause")
+
+            val mib = relay.received.get() / 1048576.0
+            instrumentation.sendStatus(0, Bundle().apply {
+                putString("stream", "${profile.protocol} ${archive ?: ""}: %.1f MiB, %d requests, %d connections\n"
+                    .format(mib, relay.requests.get(), relay.connections.get()))
+            })
+            assertTrue("$mib MiB", mib < if (profile.protocol == Protocol.FTP) 60.0 else 20.0)
+            assertEquals("bytes in the cache", cached, app.exportCache.used())
+
+            // What the player has read already goes on for a while, but another place is out of reach.
+            ui.activity.runOnUiThread { model.disconnect(target.id) }
+            player("seek", 55_000)
+            await("the player does not notice that the connection ended") { it.getString("error") != null }
+        } finally {
+            runCatching { player("close") }
+            ui.activity.runOnUiThread { model.disconnect(target.id, forget = true) }
+        }
+        val end = SystemClock.uptimeMillis() + 15_000
+        fun streams() = Thread.getAllStackTraces().keys.count { it.name == "FerroStream" }
+        while (streams() > 0 && SystemClock.uptimeMillis() < end) Thread.sleep(100)
+        assertEquals("streams that are still open", 0, streams())
+        assertEquals(before, model.folder())
+    }
+
+    private fun CommanderModel.folder() = pane.folder
+
+    private fun click(label: String) {
+        ui.waitUntil(30_000) { ui.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText(label).performClick()
+    }
+
+    private companion object {
+        /** See [Relay]. The ports of the servers come from `adb reverse`. */
+        const val HOST = "127.0.0.2"
+        val CONTROL: Uri = Uri.parse("content://dev.ferro.player.control")
+    }
+}

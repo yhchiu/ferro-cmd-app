@@ -26,6 +26,8 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
+    // What the tests on a device and those without one have in common.
+    for (tests in listOf("test", "androidTest")) sourceSets[tests].java.srcDir("src/sharedTest/java")
     lint {
         error += setOf("MissingTranslation", "MissingDefaultResource")
     }
