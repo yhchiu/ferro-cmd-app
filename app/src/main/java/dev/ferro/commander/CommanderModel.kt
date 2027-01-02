@@ -82,7 +82,39 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     /** For another app, which Android lets this one open only from its screen. */
     var fileRequest by mutableStateOf<ExternalFiles?>(null)
         private set
-    fun filesSent() { fileRequest = null; Background.changed() }
+    fun filesSent() {
+        handedOut = streamed?.takeIf { (_, address) -> address in fileRequest?.entries.orEmpty() }
+        streamed = null
+        left = false
+        fileRequest = null
+        Background.changed()
+    }
+
+    /** What was opened as a stream: the file, and the address for the other app. */
+    private var streamed: Pair<Entry, Entry>? = null
+    private var handedOut: Pair<Entry, Entry>? = null
+    /** Whether another app has covered this one since then, and not only the question which one to use. */
+    private var left = false
+    fun left() { left = true }
+    /** No other app had any use for this one, maybe because it needs the whole file. */
+    var unplayable by mutableStateOf<Entry?>(null)
+
+    private fun checkStream() {
+        val (item, address) = handedOut ?: return
+        handedOut = null
+        if (!left) return
+        viewModelScope.launch {
+            // The system tells a little later that the other app has closed it.
+            repeat(15) {
+                val unused = StreamFiles.unused(address)
+                if (unused != null) {
+                    if (unused) unplayable = item
+                    return@launch
+                }
+                delay(200)
+            }
+        }
+    }
     var downloadRequest by mutableStateOf<DownloadRequest?>(null)
         private set
     var warningMb by mutableIntStateOf(prefs.getInt("warningMb", DEFAULT_WARNING_MB))
@@ -151,7 +183,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                 askDownload(ExternalFiles(items, share), space, streamable)
             }
             copies = if (action == DownloadAction.Stream && one != null) {
-                listOf(StreamFiles.issue(files[one.at], one))
+                listOf(StreamFiles.issue(files[one.at], one).also { streamed = one to it })
             } else app.stageExports(files, items, progress)
         }
     }
@@ -392,6 +424,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun resume() {
+        checkStream()
         val previouslyGranted = hasAccess
         val volumes = app.mountedStorage()
         store.sources.filterIsInstance<LocalStorage>().filter { old -> volumes.none { it.id == old.id } }

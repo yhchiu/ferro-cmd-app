@@ -58,21 +58,54 @@ class StreamGrantsTest {
         issued.drop(1).forEach { assertNotNull(find(it)) }
     }
 
-    @Test fun grantsEndAfter30MinutesButNotWhatIsOpen() {
+    @Test fun grantsEnd30MinutesAfterTheirLastUse() {
+        val half = TimeUnit.MINUTES.toMillis(30)
+        val never = grants.issue(disk, file())
         val issued = grants.issue(disk, file())
-        val grant = find(issued)!!
-        val stream = grants.open(grant)
-        now += TimeUnit.MINUTES.toMillis(30) - 1
-        assertNotNull(find(issued))
+        val stream = grants.open(find(issued)!!)
+        now += half - 1
+        assertNotNull(find(never))
         now++
-        refused { find(issued) }
+        ends(StreamGrants.End.Expired) { find(never) }
+        // A long film, which is open all the time.
+        now += half * 10
         assertEquals(64, stream.read(100, buffer, 64))
         assertEquals(100.toByte(), buffer[0])
-        // Still ends with the connection.
-        grants.revoke(disk)
-        refused { stream.read(100, buffer, 64) }
+        assertNotNull(find(issued))
         stream.close()
+        now += half - 1
+        grants.open(find(issued)!!).close()
+        now += half - 1
+        assertNotNull(find(issued))
+        now++
+        ends(StreamGrants.End.Expired) { find(issued) }
         assertEquals(0, disk.leaks)
+    }
+
+    private fun ends(why: StreamGrants.End, action: () -> Unit) {
+        assertEquals(why, assertThrows(StreamGrants.Refused::class.java) { action() }.end)
+    }
+
+    /** Then the app offers to download it. */
+    @Test fun whatNobodyCouldUse() {
+        val issued = grants.issue(disk, file())
+        fun unused() = grants.unused(issued.at.source)
+        assertEquals("not opened", true, unused())
+        val first = grants.open(find(issued)!!)
+        assertNull("still open", unused())
+        now += 4_999
+        first.close()
+        assertEquals("closed after a moment", true, unused())
+        now += 3_000
+        grants.open(find(issued)!!).close()
+        assertEquals("opened again", false, unused())
+        now += StreamGrants.LIFETIME
+        grants.expire()
+        assertEquals("long ago", false, unused())
+
+        val small = grants.issue(disk, file())
+        grants.open(find(small)!!).use { it.read(0, ByteArray(1000), 1000) }
+        assertEquals("some apps read all of it at once", false, grants.unused(small.at.source))
     }
 
     /** As long as the app has to keep running for it. */
@@ -106,14 +139,14 @@ class StreamGrantsTest {
         assertEquals(2, grants.active().size)
         grants.revoke()
         assertEquals(emptyList<Any>(), grants.active())
-        refused { stream.read(0, buffer, 64) }
-        refused { find(waiting) }
+        ends(StreamGrants.End.Stopped) { stream.read(0, buffer, 64) }
+        ends(StreamGrants.End.Stopped) { find(waiting) }
         stream.close()
     }
 
     @Test fun sixteenProgramsMayReadAtOnce() {
         val open = List(16) { grants.open(grant()) }
-        refused { grants.open(grant()) }
+        ends(StreamGrants.End.TooMany) { grants.open(grant()) }
         open.forEach { assertEquals(64, it.read(0, buffer, 64)) }
         assertEquals(16, disk.leaks)
         open[3].close()
@@ -141,11 +174,10 @@ class StreamGrantsTest {
         for (stream in listOf(direct, inArchive, elsewhere)) assertEquals(64, stream.read(0, buffer, 64))
         val found = find(unused)!!
         grants.revoke(disk)
-        refused { direct.read(0, buffer, 64) }
-        refused { inArchive.read(0, buffer, 64) }
-        refused { find(unused) }
-        refused { grants.open(found) }
-        assertTrue(direct.revoked && inArchive.revoked)
+        ends(StreamGrants.End.Disconnected) { direct.read(0, buffer, 64) }
+        ends(StreamGrants.End.Disconnected) { inArchive.read(0, buffer, 64) }
+        ends(StreamGrants.End.Disconnected) { find(unused) }
+        ends(StreamGrants.End.Disconnected) { grants.open(found) }
         assertEquals(64, elsewhere.read(0, buffer, 64))
         assertNotNull(find(unusedElsewhere))
         listOf(direct, inArchive, elsewhere).forEach { it.close() }

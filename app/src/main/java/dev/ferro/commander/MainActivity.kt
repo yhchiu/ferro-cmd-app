@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onStop() {
         super.onStop()
+        model.left()
         Background.changed()
     }
     override fun onDestroy() {

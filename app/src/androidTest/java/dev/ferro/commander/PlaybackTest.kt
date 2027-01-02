@@ -11,6 +11,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import dev.ferro.commander.core.*
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
@@ -37,6 +40,70 @@ class PlaybackTest {
 
     /** The film stands behind 4 GiB in an archive of 20 GiB. */
     @Test fun archiveOnSamba() = plays(RemoteProfile(HOST, "Public", port = 1446, guest = true), archive = "Big.zip")
+
+    @Test fun nothingIsSaidAfterwards() {
+        val server = RemoteProfile("localhost", "Files", port = 1446, username = "tester")
+        connect(server, Credentials(fixturePassword()))
+        try {
+            click("Short.mp4")
+            click(ui.str(R.string.action_stream_open))
+            choosePlayer()
+            continues(0, "start")
+            Thread.sleep(5000)
+            player("close")
+            Thread.sleep(5000)
+            assertNull(model.unplayable)
+        } finally {
+            instrumentation.runOnMainSync { model.disconnect(server.id, forget = true) }
+        }
+    }
+
+    /** What stands in an archive is streamed like the files of a server. */
+    @Test fun whatThePlayerCannotUseIsOfferedAsADownload() {
+        val cache = ui.activity.application.exportCache
+        val cached = cache.used()
+        val data = ByteArray(4 shl 20) { 'x'.code.toByte() }
+        val zip = (model.store[Location(PRIVATE)] as LocalStorage).resolve(Location(PRIVATE)).resolve("Playback test.zip")
+        ZipOutputStream(zip.outputStream()).use { out ->
+            out.setMethod(ZipOutputStream.STORED)
+            out.putNextEntry(ZipEntry("Broken.mp4").apply {
+                size = data.size.toLong()
+                crc = CRC32().apply { update(data) }.value
+            })
+            out.write(data)
+        }
+        try {
+            ui.runOnIdle { model.navigate(Location(PRIVATE)) }
+            click(zip.name)
+            click("Broken.mp4")
+            click(ui.str(R.string.action_stream_open))
+            choosePlayer()
+            await("plays anything") { it.getString("error") != null }
+            player("close")
+            ui.waitUntil(20_000) { model.unplayable != null }
+            assertEquals("nothing was downloaded", cached, cache.used())
+
+            click(ui.str(R.string.action_download_and_open))
+            choosePlayer()
+            await("plays anything") { it.getString("error") != null }
+            assertEquals(cached + data.size, cache.used())
+            player("close")
+            Thread.sleep(5000)
+            assertNull("is not a stream", model.unplayable)
+        } finally {
+            instrumentation.runOnMainSync { model.navigate(Location(PRIVATE)) }
+            zip.delete()
+        }
+    }
+
+    private fun connect(server: RemoteProfile, login: Credentials) {
+        ui.runOnIdle {
+            model.showLogin(protocol = server.protocol)
+            model.connect(login, Remember(), { error("Nothing to unlock") }) { server }
+        }
+        ui.waitUntil(30_000) { model.login == null || model.login?.error != null }
+        assertNull(model.login?.error)
+    }
 
     /** Starts a command of the player. Answers what it does then, or null if nothing is open. */
     private fun player(command: String, value: Int? = null): Bundle? =
@@ -101,13 +168,8 @@ class PlaybackTest {
         }
         val before = model.folder()
         val login = if (profile.guest || profile.protocol == Protocol.NFS) Credentials() else Credentials(fixturePassword())
-        ui.runOnIdle {
-            model.showLogin(protocol = target.protocol)
-            model.connect(login, Remember(), { error("Nothing to unlock") }) { target }
-        }
         try {
-            ui.waitUntil(30_000) { model.login == null || model.login?.error != null }
-            assertNull(model.login?.error)
+            connect(target, login)
             if (archive != null) click(archive)
             relay.reset()
             click("Film.mp4")

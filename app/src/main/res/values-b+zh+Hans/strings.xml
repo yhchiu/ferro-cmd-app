@@ -534,6 +534,12 @@
     <string name="msg_connection_interrupted">连接已中断，需要时会自动重新连接</string>
     <string name="msg_connection_retrying">正在重新连接…</string>
     <string name="msg_stream_interrupted">文件流已中断，请检查连接与来源后重新打开</string>
+    <string name="msg_stream_expired">文件的打开授权已过期，请在 Ferro Commander 中重新打开</string>
+    <string name="msg_stream_stopped">已停止提供此文件，请在 Ferro Commander 中重新打开以继续</string>
+    <string name="msg_stream_too_many">其他应用同时打开的文件过多，请关闭一些后重试</string>
+    <string name="msg_stream_changed">服务器上的文件已更改，请重新打开</string>
+    <string name="stream_unplayable_title">无法播放？</string>
+    <string name="stream_unplayable_detail">其他应用没有打开“%1$s”，或打开后立即关闭。它可能需要完整的文件，或不支持此格式。</string>
 
     <!-- ViewModel notices, warnings & operations -->
     <string name="msg_bookmark_added">已添加书签</string>

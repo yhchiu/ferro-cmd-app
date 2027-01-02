@@ -548,6 +548,12 @@
     <string name="msg_connection_interrupted">Connection interrupted. The app connects again when it needs the server.</string>
     <string name="msg_connection_retrying">Connecting again…</string>
     <string name="msg_stream_interrupted">File stream was interrupted. Check connection and source, then open again.</string>
+    <string name="msg_stream_expired">This link to the file has expired. Open the file again in Ferro Commander.</string>
+    <string name="msg_stream_stopped">You have stopped this file. Open it again in Ferro Commander to go on.</string>
+    <string name="msg_stream_too_many">Too many files are open in other apps at once. Close some and try again.</string>
+    <string name="msg_stream_changed">The file has changed on the server. Open it again.</string>
+    <string name="stream_unplayable_title">Can\'t play it?</string>
+    <string name="stream_unplayable_detail">The other app did not open “%1$s”, or closed it right away. It may need the whole file, or may not support this format.</string>
 
     <!-- ViewModel notices, warnings & operations -->
     <string name="msg_bookmark_added">Bookmark added</string>

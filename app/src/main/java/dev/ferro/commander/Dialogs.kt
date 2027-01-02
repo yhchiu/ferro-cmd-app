@@ -60,6 +60,21 @@ import dev.ferro.commander.core.*
         key(request) { ConflictDialog(vm, request) }
         return
     }
+    vm.unplayable?.takeIf { vm.work == null }?.let { item ->
+        val dismiss = { vm.unplayable = null }
+        AlertDialog(
+            onDismissRequest = dismiss,
+            title = { Text(stringResource(R.string.stream_unplayable_title)) },
+            text = { Text(stringResource(R.string.stream_unplayable_detail, item.name)) },
+            confirmButton = {
+                Button({ dismiss(); vm.sendFiles(listOf(item), false, forceCopy = true) }) {
+                    Text(stringResource(R.string.action_download_and_open))
+                }
+            },
+            dismissButton = { TextButton(dismiss) { Text(stringResource(R.string.action_close)) } },
+        )
+        return
+    }
     vm.work?.let { job ->
         AlertDialog(onDismissRequest = {}, title = { Text(job.title.asString()) },
             text = {

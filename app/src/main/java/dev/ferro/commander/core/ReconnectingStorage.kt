@@ -251,6 +251,12 @@ class ReconnectingStorage internal constructor(
         private val all = ConcurrentHashMap.newKeySet<ReconnectingStorage>()
         private val threads = Executors.newCachedThreadPool { Thread(it, "FerroReconnect").apply { isDaemon = true } }
 
+        /** Whether [source] has to wait for a connection, possibly as an archive on a server. */
+        fun interrupted(source: Storage) = all.any {
+            (it.state == State.Lost || it.state == State.Connecting) &&
+                (it === source || (source as? ArchiveStorage)?.dependsOn(it.id) == true)
+        }
+
         /** The system says that there is a network. */
         fun networkReturned() = all.forEach { it.retryNow() }
     }
