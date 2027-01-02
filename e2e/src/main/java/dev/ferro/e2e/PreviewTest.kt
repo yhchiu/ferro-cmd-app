@@ -46,7 +46,7 @@ class PreviewTest {
         find(By.textContains("END-OF-LOG"))
         device.pressBack()
         click("Film.mp4")
-        plays()
+        plays { goesOnInTheBackground() }
         disconnect()
     }
 
@@ -92,21 +92,47 @@ class PreviewTest {
     }
 
     /** From the list of files into the player, and to a place behind 4 GiB. */
-    private fun plays() {
+    private fun plays(meanwhile: () -> Unit = {}) {
         click("Stream")
         choosePlayer()
         await("does not start") { it.getInt("frames") > 5 && it.getInt("duration") in 59_000..61_000 }
         player("seek", 45_000)
         await("does not go on") { it.getInt("frames") > 20 && it.getInt("position") in 46_000..60_000 }
+        meanwhile()
         player("close")
+    }
+
+    /**
+     * Android freezes apps that are not on the screen after some seconds. Those with less than 250 here
+     * do something that people notice.
+     */
+    private fun goesOnInTheBackground() {
+        Thread.sleep(20_000)
+        val during = rank()
+        player("seek", 15_000)
+        await("does not go on in the background") { it.getInt("position") in 16_000..30_000 }
+        assertTrue("rank $during", during <= 250)
+        player("close")
+        device.pressHome()
+        val end = SystemClock.uptimeMillis() + PATIENCE
+        while (rank() <= 250 && SystemClock.uptimeMillis() < end) Thread.sleep(500)
+        assertTrue("rank ${rank()} without a player", rank() > 250)
+        context.startActivity(context.packageManager.getLaunchIntentForPackage(APP)!!)
+    }
+
+    private fun rank(): Int {
+        val process = device.executeShellCommand("pidof $APP").trim()
+        return device.executeShellCommand("cat /proc/$process/oom_score_adj").trim().toInt()
     }
 
     /** Android asks which app to use if there is another one for videos. */
     private fun choosePlayer() {
         val end = SystemClock.uptimeMillis() + PATIENCE
         while (player("state") == null && SystemClock.uptimeMillis() < end) {
-            for (choice in listOf(By.text("Test player"), By.res("android:id/button_once"))) {
-                device.findObject(choice.pkg("android"))?.click()
+            for (choice in listOf(By.text("Test player").pkg("android"), By.res("android:id/button_once"),
+                // Without notifications everything has to work as well.
+                By.res("com.android.permissioncontroller:id/permission_deny_button"))) {
+                device.findObject(choice)?.click()
             }
             Thread.sleep(200)
         }

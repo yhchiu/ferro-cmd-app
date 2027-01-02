@@ -88,7 +88,7 @@ class NetworkBrowserTest {
         val password = fixturePassword().let { chars -> String(chars).also { chars.fill('\u0000') } }
         val prefs = ui.activity.getSharedPreferences("samba", 0)
         val store = KeystoreCredentials(ui.activity)
-        val model = ui.runOnIdle { androidx.lifecycle.ViewModelProvider(ui.activity)[CommanderModel::class.java] }
+        val model = ui.runOnIdle { ui.activity.model }
         for ((protocol, port) in listOf(Protocol.SMB to 1446, Protocol.FTP to 2121, Protocol.SFTP to 2222)) {
             val tag = protocol.name.lowercase()
             val label = "Saved " + protocol.name

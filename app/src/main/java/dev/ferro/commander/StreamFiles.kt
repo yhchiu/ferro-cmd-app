@@ -18,11 +18,20 @@ internal object StreamFiles {
     fun issue(source: Storage, entry: Entry): Entry {
         // An expired grant is refused in any case. Do not keep its source in memory until the next one.
         main.postDelayed(grants::expire, StreamGrants.LIFETIME)
-        return grants.issue(source, entry)
+        return grants.issue(source, entry).also {
+            Background.changed()
+            Background.changed(StreamGrants.START + 1)
+        }
     }
 
+    /** Whether [entry] came from [issue]. */
+    fun issued(entry: Entry) = entry.at.source.startsWith(StreamGrants.PREFIX)
+    /** What other programs read, or will in a moment. */
+    fun active() = grants.active()
+
     fun find(uri: Uri) = grants.find(uri.pathSegments)
-    fun revoke(source: Storage) = grants.revoke(source)
+    fun revoke(source: Storage) = grants.revoke(source).also { Background.changed() }
+    fun stop() = grants.revoke().also { Background.changed() }
 
     fun open(context: Context, grant: StreamGrants.Grant): ParcelFileDescriptor {
         val stream = grants.open(grant)
@@ -30,7 +39,8 @@ internal object StreamFiles {
         try {
             worker.start()
             return context.getSystemService(StorageManager::class.java).openProxyFileDescriptor(
-                ParcelFileDescriptor.MODE_READ_ONLY, Callback(context.applicationContext, stream, worker), Handler(worker.looper))
+                ParcelFileDescriptor.MODE_READ_ONLY, Callback(context.applicationContext, stream, worker), Handler(worker.looper)
+            ).also { Background.changed() }
         } catch (e: Exception) {
             stream.close()
             worker.quitSafely()
@@ -60,7 +70,10 @@ internal object StreamFiles {
         }
 
         override fun onRelease() {
-            try { runCatching { stream.close() } } finally { worker.quitSafely() }
+            try { runCatching { stream.close() } } finally {
+                worker.quitSafely()
+                Background.changed(StreamGrants.PAUSE + 1)
+            }
         }
     }
 }

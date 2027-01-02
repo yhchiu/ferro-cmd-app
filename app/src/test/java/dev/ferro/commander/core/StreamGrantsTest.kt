@@ -75,6 +75,42 @@ class StreamGrantsTest {
         assertEquals(0, disk.leaks)
     }
 
+    /** As long as the app has to keep running for it. */
+    @Test fun whatIsInUse() {
+        fun names() = grants.active().map { it.entry.name }
+        val film = grant(entry = file(name = "film.mkv"))
+        val never = grant(entry = file(name = "never.mkv"))
+        assertEquals(listOf("film.mkv", "never.mkv"), names())
+        now += StreamGrants.START - 1
+        val first = grants.open(film)
+        val second = grants.open(film)
+        assertEquals("once, although it is open twice", listOf("film.mkv", "never.mkv"), names())
+        now++
+        assertEquals("nobody wanted the other one", listOf("film.mkv"), names())
+        now += StreamGrants.LIFETIME * 2
+        assertEquals(listOf("film.mkv"), names())
+        first.close()
+        now += StreamGrants.PAUSE
+        assertEquals(listOf("film.mkv"), names())
+        second.close()
+        now += StreamGrants.PAUSE - 1
+        assertEquals("players open a file again", listOf("film.mkv"), names())
+        now++
+        assertEquals(emptyList<String>(), names())
+        assertNotNull(never)
+    }
+
+    @Test fun stoppingEndsEverything() {
+        val waiting = grants.issue(other, file(other))
+        val stream = grants.open(grant())
+        assertEquals(2, grants.active().size)
+        grants.revoke()
+        assertEquals(emptyList<Any>(), grants.active())
+        refused { stream.read(0, buffer, 64) }
+        refused { find(waiting) }
+        stream.close()
+    }
+
     @Test fun sixteenProgramsMayReadAtOnce() {
         val open = List(16) { grants.open(grant()) }
         refused { grants.open(grant()) }

@@ -2,7 +2,6 @@ package dev.ferro.commander
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.ferro.commander.core.*
 import org.junit.Assert.*
@@ -11,7 +10,7 @@ import org.junit.Test
 
 class SavedLoginTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
-    private val vm get() = ViewModelProvider(ui.activity)[CommanderModel::class.java]
+    private val vm get() = ui.activity.model
     private val prefs get() = ui.activity.getSharedPreferences("samba", 0)
     private val phase get() = InstrumentationRegistry.getArguments().getString("lockPhase")
     private fun text(label: String) = ui.onNodeWithText(label)

@@ -6,7 +6,9 @@ import java.util.concurrent.TimeUnit
 
 /** Short-lived, per-file grants for other programs. No server or archive paths are in their addresses. */
 internal class StreamGrants(private val millis: () -> Long) {
-    class Grant(val source: Storage, val entry: Entry, internal val expires: Long) {
+    class Grant internal constructor(val source: Storage, val entry: Entry, internal var used: Long) {
+        internal val expires = used + LIFETIME
+        internal var begun = false
         @Volatile var revoked = false
             internal set
     }
@@ -25,7 +27,12 @@ internal class StreamGrants(private val millis: () -> Long) {
         }
 
         override fun close() {
-            try { file.close() } finally { synchronized(this@StreamGrants) { opened.remove(grant) } }
+            try { file.close() } finally {
+                synchronized(this@StreamGrants) {
+                    opened.remove(grant)
+                    grant.used = millis()
+                }
+            }
         }
     }
 
@@ -38,7 +45,7 @@ internal class StreamGrants(private val millis: () -> Long) {
         expire()
         if (grants.size >= LIMIT) grants.remove(grants.keys.first())
         val key = PREFIX + UUID.randomUUID()
-        grants[key] = Grant(source, entry, millis() + LIFETIME)
+        grants[key] = Grant(source, entry, millis())
         return entry.copy(at = Location(key, entry.name))
     }
 
@@ -56,10 +63,20 @@ internal class StreamGrants(private val millis: () -> Long) {
         grants.values.removeAll { it.expires <= millis() }
     }
 
-    @Synchronized fun revoke(source: Storage) {
+    /**
+     * What another program reads, or will in a moment: many players open a file, close it, and open it
+     * again before they start.
+     */
+    @Synchronized fun active(): List<Grant> {
+        val now = millis()
+        return opened.filter { !it.revoked }.distinct() + grants.values.filter { it !in opened && now - it.used < if (it.begun) PAUSE else START }
+    }
+
+    /** Everything without a [source]. */
+    @Synchronized fun revoke(source: Storage? = null) {
         // What is open can outlive its grant.
         for (grant in opened + grants.values) {
-            if (grant.source === source || (grant.source as? ArchiveStorage)?.dependsOn(source.id) == true) {
+            if (source == null || grant.source === source || (grant.source as? ArchiveStorage)?.dependsOn(source.id) == true) {
                 grant.revoked = true
             }
         }
@@ -68,12 +85,16 @@ internal class StreamGrants(private val millis: () -> Long) {
 
     @Synchronized fun open(grant: Grant): Opened {
         if (opened.size >= LIMIT || grant.revoked) throw FileNotFoundException()
+        grant.begun = true
         return Opened(grant).also { opened.add(grant) }
     }
 
     companion object {
-        private const val PREFIX = "stream-"
+        const val PREFIX = "stream-"
         const val LIMIT = 16
         val LIFETIME = TimeUnit.MINUTES.toMillis(30)
+        /** To choose a program and wait until it has opened the file. */
+        val START = TimeUnit.MINUTES.toMillis(1)
+        val PAUSE = TimeUnit.SECONDS.toMillis(15)
     }
 }

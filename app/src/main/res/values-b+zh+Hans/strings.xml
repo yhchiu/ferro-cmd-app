@@ -794,4 +794,10 @@
     <string name="settings_about_version">版本 %1$s</string>
     <string name="settings_about_license_title">许可证</string>
     <string name="settings_about_source_title">源代码</string>
+
+    <!-- Notifications -->
+    <string name="channel_streams">其他应用正在读取的文件</string>
+    <plurals name="notice_streams">
+        <item quantity="other">其他应用正在读取 %1$d 个文件</item>
+    </plurals>
 </resources>

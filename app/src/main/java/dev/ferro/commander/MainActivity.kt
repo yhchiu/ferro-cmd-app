@@ -8,7 +8,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.viewModels
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
@@ -40,16 +39,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ferro.commander.core.Entry
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 
 class MainActivity : ComponentActivity() {
-    private val model by viewModels<CommanderModel>()
+    internal lateinit var model: CommanderModel
+        private set
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocaleManager.wrapContext(newBase))
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        model = Background.attach(this)
         enableEdgeToEdge()
         setContent {
             FerroTheme(model.theme) {
@@ -67,6 +69,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         model.resume()
+    }
+    override fun onDestroy() {
+        super.onDestroy()
+        Background.detach(this)
     }
 }
 
@@ -89,8 +95,16 @@ enum class Menu {
     val messages = remember { SnackbarHostState() }
     val pane = vm.pane
     val context = LocalContext.current
+    val notifications = rememberNotificationPermission()
     LaunchedEffect(vm, context) {
-        vm.fileRequests.collect { context.sendFiles(it.entries, it.share) { vm.discardExports(it.entries) } }
+        vm.fileRequests.collect {
+            if (StreamFiles.issued(it.entries.first())) try { notifications.ask() } catch (e: CancellationException) {
+                // The screen was turned, for example. The next one goes on.
+                vm.openAgain(it)
+                throw e
+            }
+            context.sendFiles(it.entries, it.share) { vm.discardExports(it.entries) }
+        }
     }
     LaunchedEffect(vm, context) {
         vm.notices.collect { messages.showSnackbar(it.resolve(context), duration = SnackbarDuration.Short) }

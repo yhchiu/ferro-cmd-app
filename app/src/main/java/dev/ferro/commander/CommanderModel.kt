@@ -75,6 +75,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     fun notify(message: UiText) { messages.trySend(message) }
     private val external = Channel<ExternalFiles>(Channel.BUFFERED)
     val fileRequests = external.receiveAsFlow()
+    fun openAgain(files: ExternalFiles) { external.trySend(files) }
     var downloadRequest by mutableStateOf<DownloadRequest?>(null)
         private set
     var warningMb by mutableIntStateOf(prefs.getInt("warningMb", DEFAULT_WARNING_MB))

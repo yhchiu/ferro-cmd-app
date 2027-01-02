@@ -6,7 +6,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
@@ -22,7 +22,7 @@ import org.junit.Test
 class PlaybackTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val model by lazy { ui.runOnIdle { ViewModelProvider(ui.activity)[CommanderModel::class.java] } }
+    private val model by lazy { ui.runOnIdle { ui.activity.model } }
 
     @Before fun servers() = assumeTrue(InstrumentationRegistry.getArguments().getString("networkFixture") == "true")
     @After fun close() { if (player("state") != null) player("close") }
@@ -32,6 +32,8 @@ class PlaybackTest {
     @Test fun sftp() = plays(RemoteProfile(HOST, "/srv/storage", Protocol.SFTP, 2222, "tester"))
     @Test fun nfs() = plays(RemoteProfile(HOST, "/srv/storage", Protocol.NFS, 2049, mountPort = 20048))
     @Test fun ftp() = plays(RemoteProfile(HOST, "/", Protocol.FTP, 2122, "tester"))
+    /** Somebody leaves the app, which goes on until the player has finished. */
+    @Test fun withoutTheApp() = plays(RemoteProfile(HOST, "/srv/storage", Protocol.SFTP, 2222, "tester"), leaves = true)
 
     /** The film stands behind 4 GiB in an archive of 20 GiB. */
     @Test fun archiveOnSamba() = plays(RemoteProfile(HOST, "Public", port = 1446, guest = true), archive = "Big.zip")
@@ -45,8 +47,10 @@ class PlaybackTest {
         val device = UiDevice.getInstance(instrumentation)
         val end = SystemClock.uptimeMillis() + 30_000
         while (player("state") == null && SystemClock.uptimeMillis() < end) {
-            for (choice in listOf(By.text("Test player"), By.res("android:id/button_once"))) {
-                device.findObject(choice.pkg("android"))?.click()
+            for (choice in listOf(By.text("Test player").pkg("android"), By.res("android:id/button_once"),
+                // Without notifications everything has to work as well.
+                By.res("com.android.permissioncontroller:id/permission_deny_button"))) {
+                device.findObject(choice)?.click()
             }
             Thread.sleep(200)
         }
@@ -79,15 +83,15 @@ class PlaybackTest {
     }
 
     /** Everything passes a [Relay], at other ports than those of `adb reverse`. */
-    private fun plays(server: RemoteProfile, archive: String? = null) {
+    private fun plays(server: RemoteProfile, archive: String? = null, leaves: Boolean = false) {
         val ports = mutableMapOf(server.port + SHIFT to server.port)
         if (server.mountPort != 0) ports[server.mountPort + SHIFT] = server.mountPort
         if (server.protocol == Protocol.FTP) for (port in 24000..24029) ports[port] = port + 10_000
         val profile = server.copy(port = server.port + SHIFT, mountPort = server.mountPort.let { if (it == 0) 0 else it + SHIFT })
-        Relay(ports).use { relay -> plays(profile, relay, archive) }
+        Relay(ports).use { relay -> plays(profile, relay, archive, leaves) }
     }
 
-    private fun plays(profile: RemoteProfile, relay: Relay, archive: String?) {
+    private fun plays(profile: RemoteProfile, relay: Relay, archive: String?, leaves: Boolean) {
         val app = ui.activity.application
         val cached = app.exportCache.used()
         var target = profile
@@ -140,18 +144,34 @@ class PlaybackTest {
             assertEquals("bytes in the cache", cached, app.exportCache.used())
 
             // What the player has read already goes on for a while, but another place is out of reach.
-            ui.activity.runOnUiThread { model.disconnect(target.id) }
+            if (leaves) {
+                ui.activityRule.scenario.close()
+                for (to in listOf(20_000, 40_000)) seek(to)
+                assertTrue(BackgroundTest.service())
+                BackgroundTest.stop()
+            } else instrumentation.runOnMainSync { model.disconnect(target.id) }
             player("seek", 5_000)
             await("the player does not notice that the connection ended") { it.getString("error") != null }
         } finally {
             runCatching { player("close") }
-            ui.activity.runOnUiThread { model.disconnect(target.id, forget = true) }
+            if (!leaves) instrumentation.runOnMainSync { model.disconnect(target.id, forget = true) }
+        }
+        BackgroundTest.await("the service ends") { !BackgroundTest.service() }
+        if (leaves) {
+            BackgroundTest.await("the connection is closed") { model.store.sources.none { it is RemoteStorage && it.connected } }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity {
+                    assertNotSame(model, it.model)
+                    it.model.disconnect(target.id, forget = true)
+                }
+                Thread.sleep(1000)
+            }
         }
         val end = SystemClock.uptimeMillis() + 15_000
         fun streams() = Thread.getAllStackTraces().keys.count { it.name == "FerroStream" }
         while (streams() > 0 && SystemClock.uptimeMillis() < end) Thread.sleep(100)
         assertEquals("streams that are still open", 0, streams())
-        assertEquals(before, model.folder())
+        if (!leaves) assertEquals(before, model.folder())
     }
 
     private fun CommanderModel.folder() = pane.folder

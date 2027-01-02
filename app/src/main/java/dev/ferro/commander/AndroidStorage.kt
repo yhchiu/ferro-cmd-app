@@ -81,7 +81,10 @@ fun Context.sendFiles(items: List<Entry>, share: Boolean, failed: () -> Unit = {
 
 /** Only individual, explicitly granted content URIs can be read by other apps. */
 class SharedFiles : ContentProvider() {
-    override fun onCreate() = true
+    override fun onCreate(): Boolean {
+        Background.app = context!!.applicationContext
+        return true
+    }
     private fun resolve(uri: Uri): File {
         val parts = uri.pathSegments
         if (parts.size != 2) throw FileNotFoundException()

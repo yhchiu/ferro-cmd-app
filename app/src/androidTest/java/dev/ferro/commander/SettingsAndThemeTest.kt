@@ -3,7 +3,6 @@ package dev.ferro.commander
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.lifecycle.ViewModelProvider
 import dev.ferro.commander.core.AppearanceMode
 import dev.ferro.commander.core.Location
 import dev.ferro.commander.core.ThemePreset
@@ -15,7 +14,7 @@ import org.junit.Test
 class SettingsAndThemeTest {
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
-    private val vm get() = ViewModelProvider(ui.activity)[CommanderModel::class.java]
+    private val vm get() = ui.activity.model
 
     private fun openSettings() {
         ui.onNodeWithContentDescription(ui.str(R.string.cd_more_options)).performClick()

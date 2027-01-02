@@ -116,7 +116,7 @@ class ArchiveBrowserTest {
     @Test fun browseRemoteZipPreviewImageAndCancelBulkExtraction() {
         val port = InstrumentationRegistry.getArguments().getString("zipPort")
         assumeTrue(port != null)
-        val model = ui.runOnIdle { androidx.lifecycle.ViewModelProvider(ui.activity)[CommanderModel::class.java] }
+        val model = ui.runOnIdle { ui.activity.model }
         val existing = model.remotes.saved.map { it.id }
         text(ui.str(R.string.nav_locations)).performClick()
         text(ui.str(R.string.network_add_connection, "Samba")).performClick()

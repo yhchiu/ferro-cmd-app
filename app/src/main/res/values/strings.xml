@@ -823,4 +823,11 @@
     <string name="settings_about_license_summary" translatable="false">GNU GPL v3 · Copyright (C) Yu-Hsiung Chiu</string>
     <string name="settings_about_source_title">Source code</string>
     <string name="settings_about_source_url" translatable="false">https://github.com/yhchiu/ferro-cmd-app</string>
+
+    <!-- Notifications -->
+    <string name="channel_streams">Files open in other apps</string>
+    <plurals name="notice_streams">
+        <item quantity="one">%1$d file open in another app</item>
+        <item quantity="other">%1$d files open in other apps</item>
+    </plurals>
 </resources>
