@@ -151,7 +151,7 @@ class StreamingTest(private val kind: String) {
                 println("$kind, two places in turn: asked for 2.5 MiB, moved %.1f MiB, %d requests, %d connections".format(
                     relay.received.get() / 1.0 / MIB, relay.requests.get(), relay.connections.get()))
                 // FTP needs a login and a connection for the data whenever the place changes.
-                assertTrue("${relay.connections.get()}", relay.connections.get() <= if (server == Server.FTP) 42 else server.lines)
+                assertTrue("${relay.connections.get()}", relay.connections.get() <= if (server == Server.FTP) 8 else server.lines)
             }
         }
     }
@@ -257,6 +257,27 @@ class StreamingTest(private val kind: String) {
         }
         val failure = assertThrows(StorageError::class.java) { storage.checkedRange(listed) {}.close() }
         assertEquals(ErrorCode.FILE_CHANGED_REFRESH, failure.code)
+    }
+
+    /** FTP opens the file again for another place, and then it may be another one. */
+    @Test fun fileThatIsReplacedWhileItIsRead() = withFile { name, storage ->
+        StreamedFile(storage, storage.item(name)).use { file ->
+            assertEquals('A'.code.toByte(), file.bytes(0, 1)[0])
+            Servers.change { sftp ->
+                val path = "$FOLDER/$name"
+                sftp.open("$path.new", setOf(OpenMode.WRITE, OpenMode.CREAT)).use { it.write(4 * MIB - 1, byteArrayOf(66), 0, 1) }
+                val time = System.currentTimeMillis() / 1000 + 10
+                sftp.setattr("$path.new", FileAttributes.Builder().withAtimeMtime(time, time).build())
+                sftp.rename("$path.new", path, setOf(RenameFlags.OVERWRITE))
+            }
+            if (server == Server.FTP) {
+                val failure = assertThrows(StorageError::class.java) { file.read(3 * MIB, ByteArray(READ)) }
+                assertEquals(ErrorCode.FILE_CHANGED_REFRESH, failure.code)
+            } else {
+                // Their handles keep the old file.
+                assertEquals('A'.code.toByte(), runCatching { file.bytes(3 * MIB, 1)[0] }.getOrDefault('A'.code.toByte()))
+            }
+        }
     }
 
     @Test fun fileThatShrinksWhileItIsRead() = withFile { name, storage ->

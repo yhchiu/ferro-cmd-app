@@ -33,6 +33,7 @@ The [release workflow](releasing.md) tries the minified app as well and publishe
 | Samba: SMB 3, at most SMB 2.1, everything encrypted | 1446, 1447, 1448 |
 | OpenSSH with a password, with private keys | 2222, 2622 to 2624 |
 | FTP with and without `REST`, `MLST` and `MLSD` | 2121 and 2122, 2120. Data: 23000 to 23029, 23100 to 23129, 24000 to 24029 |
+| FTP without `MLST` and `MLSD` that allows a client only two connections | 2123. Data: 25000 to 25029 |
 | NFSv3: rpcbind, NFS, mountd | 1111, 2049, 20048 |
 | Password of `tester` for device tests | 2625 |
 

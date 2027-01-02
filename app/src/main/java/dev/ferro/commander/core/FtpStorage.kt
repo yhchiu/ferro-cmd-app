@@ -7,8 +7,10 @@ import org.apache.commons.net.ftp.FTPReply
 import org.apache.commons.net.ftp.parser.DefaultFTPFileEntryParserFactory
 import org.apache.commons.net.ftp.parser.MLSxEntryParser
 import org.apache.commons.net.ftp.FTPFileEntryParser
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.SocketTimeoutException
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -75,11 +77,16 @@ class FtpStorage private constructor(
     private lateinit var control: ListingClient
     private var restart = false
     private var machineListing = false
+    /** The server has refused more connections. */
+    @Volatile private var crowded = false
     override val supportsMove = true
     override val connected get() = !closed && control.isConnected
     override fun canSeek(file: Location) = restart && file.source == id
 
     companion object {
+        /** Reading this much is faster than a new connection. */
+        private const val GAP = 256 * 1024L
+
         fun connect(profile: RemoteProfile, password: CharArray): FtpStorage = Protocol.FTP.io {
             require(profile.protocol == Protocol.FTP)
             if (password.any { it == '\r' || it == '\n' || it == '\u0000' }) throw StorageError(ErrorCode.FTP_PASSWORD_INVALID_CHARS)
@@ -161,12 +168,32 @@ class FtpStorage private constructor(
         return entry
     }
 
-    override fun scan(folder: Location, checkpoint: () -> Unit, visit: (Entry) -> Unit) = Protocol.FTP.io {
-        // Cancellation may leave a pending completion reply. Keep the metadata socket independent.
-        val client = login()
+    override fun scan(folder: Location, checkpoint: () -> Unit, visit: (Entry) -> Unit): Unit = Protocol.FTP.io {
+        separately(checkpoint) { client, checked ->
+            check(lookup(folder, client, checked)?.directory == true)
+            var stopped: Throwable? = null
+            client.scan(profile.absolute(folder), machineListing, checked) {
+                // Nobody can use the shared connection before it has received everything.
+                if (stopped == null) try { visit(it.entry(folder.child(it.name))) } catch (e: Throwable) {
+                    if (client !== control) throw e
+                    stopped = e
+                }
+            }
+            stopped?.let { throw it }
+        }
+    }
+
+    /**
+     * Cancellation may leave a pending completion reply. Keep the metadata socket independent, unless the
+     * server does not want another connection. Then cancelling has to wait.
+     */
+    private fun <T> separately(checkpoint: () -> Unit, action: (ListingClient, () -> Unit) -> T): T {
+        val client = try { login() } catch (e: Exception) {
+            if (!connected) throw e
+            return synchronized(this) { action(control) {} }.also { checkpoint() }
+        }
         try {
-            check(lookup(folder, client, checkpoint)?.directory == true)
-            client.scan(profile.absolute(folder), machineListing, checkpoint) { visit(it.entry(folder.child(it.name))) }
+            return action(client, checkpoint)
         } finally {
             release(client)
         }
@@ -181,41 +208,116 @@ class FtpStorage private constructor(
 
     internal fun checkedReader(item: Entry, checkpoint: () -> Unit): RangeReader = Protocol.FTP.io {
         checkpoint()
-        val client = login()
-        try {
-            if (lookup(item.at, client, checkpoint) != item) throw StorageError(ErrorCode.FILE_CHANGED_REFRESH)
-            checkpoint()
-            reader(item.at, item)
-        } finally {
-            release(client)
-        }
+        val now = separately(checkpoint) { client, checked -> lookup(item.at, client, checked) }
+        if (now != item) throw StorageError(ErrorCode.FILE_CHANGED_REFRESH)
+        checkpoint()
+        reader(item.at, item)
     }
 
     private fun reader(file: Location, entry: Entry? = stat(file)): RangeReader = Protocol.FTP.io {
         check(entry != null && !entry.directory)
-        object : RangeReader(entry.size) {
-            private var session: FTPClient? = null
-            private var input: InputStream? = null
-            private var next = 0L
+        FtpReader(profile.absolute(file), entry)
+    }
 
-            override fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int) = Protocol.FTP.io {
-                if (offset != next || input == null) {
-                    release()
-                    check(offset == 0L || restart)
-                    val client = login()
-                    session = client
-                    client.restartOffset = offset
-                    input = client.retrieveFileStream(profile.absolute(file)) ?: throw StorageError(ErrorCode.FTP_READ_FAILED)
+    /**
+     * FTP sends a file from some place to its end, and another place needs another connection. So keep
+     * two of them for programs that read at two places in turn, and read on to a place not far ahead.
+     */
+    private inner class FtpReader(private val path: String, private val entry: Entry) : RangeReader(entry.size) {
+        private inner class Transfer(private val session: FTPClient, private val input: InputStream, var next: Long) {
+            /** -1 if the server has ended it. */
+            fun read(offset: Long, buffer: ByteArray, start: Int, length: Int): Int {
+                try {
+                    while (next < offset) {
+                        val count = input.read(skipped, 0, minOf(skipped.size.toLong(), offset - next).toInt())
+                        if (count < 0) return -1
+                        next += count
+                    }
+                    return input.read(buffer, start, length).also { next += it }
+                } catch (e: SocketTimeoutException) {
+                    throw e
+                } catch (_: IOException) {
+                    return -1
                 }
-                input!!.read(buffer, start, length).also { next = offset + it }
             }
 
-            override fun release() {
-                runCatching { input?.close() }
-                input = null
-                session?.let { this@FtpStorage.release(it) }
-                session = null
+            fun end() {
+                runCatching { input.close() }
+                release(session)
             }
+        }
+
+        /** The one used last comes last. */
+        private val transfers = ArrayDeque<Transfer>()
+        private val skipped = ByteArray(16 * 1024)
+        private var time: String? = null
+
+        override fun fetch(offset: Long, buffer: ByteArray, start: Int, length: Int) = Protocol.FTP.io {
+            // A transfer may be over. Servers do not wait forever for somebody who has paused.
+            goOn(offset, buffer, start, length) ?: open(offset).let {
+                transfers.add(it)
+                it.read(offset, buffer, start, length)
+            }
+        }
+
+        private fun goOn(offset: Long, buffer: ByteArray, start: Int, length: Int): Int? {
+            val near = transfers.filter { offset - it.next in 0..GAP }.minByOrNull { offset - it.next } ?: return null
+            transfers.remove(near)
+            val count = near.read(offset, buffer, start, length)
+            if (count > 0) transfers.add(near) else near.end()
+            return count.takeIf { it > 0 }
+        }
+
+        private fun open(offset: Long): Transfer {
+            check(offset == 0L || restart)
+            val client = connect()
+            try {
+                verify(client)
+                client.restartOffset = offset
+                val input = client.retrieveFileStream(path) ?: throw StorageError(ErrorCode.FTP_READ_FAILED)
+                return Transfer(client, input, offset)
+            } catch (e: Throwable) {
+                release(client)
+                throw e
+            }
+        }
+
+        private fun connect(): FTPClient {
+            if (transfers.size == (if (crowded) 1 else 2)) {
+                transfers.removeFirst().end()
+                return if (crowded) again() else login()
+            }
+            return try {
+                login()
+            } catch (e: Exception) {
+                // Maybe the server does not want that many connections from one place.
+                if (transfers.isEmpty()) throw e
+                transfers.removeFirst().end()
+                again().also { crowded = true }
+            }
+        }
+
+        /** The server may need a moment to see that a connection has ended. */
+        private fun again(): FTPClient {
+            repeat(2) {
+                try { return login() } catch (_: Exception) { Thread.sleep(300) }
+            }
+            return login()
+        }
+
+        /** Another file may have taken the place of this one, even with the same size. */
+        private fun verify(client: FTPClient) {
+            val same = if (machineListing) client.mlistFile(path)?.entry(entry.at) == entry else {
+                val now = client.getModificationTime(path)
+                val before = time ?: now.also { time = it }
+                now == before && (client.getSize(path) ?: "$size") == "$size"
+            }
+            if (!same) throw StorageError(ErrorCode.FILE_CHANGED_REFRESH)
+        }
+
+        override fun release() {
+            transfers.forEach { it.end() }
+            transfers.clear()
         }
     }
 
