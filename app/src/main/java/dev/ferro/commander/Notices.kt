@@ -19,7 +19,8 @@ internal object Notices {
     const val FINISHED = 4
 
     private val Context.notifications get() = getSystemService(NotificationManager::class.java)
-    private var asked = false
+    /** Null until something is known: one of an earlier process could still be there. */
+    private var asked: Boolean? = null
 
     fun builder(
         context: Context, channel: String, @StringRes name: Int, importance: Int = NotificationManager.IMPORTANCE_LOW,
@@ -40,7 +41,7 @@ internal object Notices {
 
     /** An operation cannot go on without an answer. */
     fun question(context: Context, title: UiText) {
-        if (asked) return
+        if (asked == true) return
         asked = true
         val texts = context.localizedContext()
         context.notifications.notify(QUESTION,
@@ -57,7 +58,10 @@ internal object Notices {
     }
 
     fun cancel(context: Context, id: Int) {
-        if (id == QUESTION) asked = false
+        if (id == QUESTION) {
+            if (asked == false) return
+            asked = false
+        }
         context.notifications.cancel(id)
     }
 }

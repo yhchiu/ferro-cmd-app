@@ -544,7 +544,7 @@
     <string name="msg_allow_all_files_in_settings">Allow All files access in system settings</string>
     <string name="share_files_chooser">Share files</string>
     <string name="msg_no_app_to_open">Cannot open file. Make sure an app supporting this file type is installed.</string>
-    <string name="msg_stream_revoked">Stream access was revoked</string>
+    <string name="msg_stream_revoked">You have disconnected from the server. Connect again and open the file.</string>
     <string name="msg_connection_interrupted">Connection interrupted. The app connects again when it needs the server.</string>
     <string name="msg_connection_retrying">Connecting again…</string>
     <string name="msg_stream_interrupted">File stream was interrupted. Check connection and source, then open again.</string>

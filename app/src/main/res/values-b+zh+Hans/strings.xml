@@ -530,7 +530,7 @@
     <string name="msg_allow_all_files_in_settings">请在系统设置中允许访问所有文件</string>
     <string name="share_files_chooser">分享文件</string>
     <string name="msg_no_app_to_open">无法打开，请确认已安装支持此类型的应用</string>
-    <string name="msg_stream_revoked">流式访问授权已撤销</string>
+    <string name="msg_stream_revoked">已断开与服务器的连接，请重新连接后再打开文件</string>
     <string name="msg_connection_interrupted">连接已中断，需要时会自动重新连接</string>
     <string name="msg_connection_retrying">正在重新连接…</string>
     <string name="msg_stream_interrupted">文件流已中断，请检查连接与来源后重新打开</string>

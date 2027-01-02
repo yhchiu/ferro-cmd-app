@@ -530,7 +530,7 @@
     <string name="msg_allow_all_files_in_settings">請在系統設定中允許管理所有檔案</string>
     <string name="share_files_chooser">分享檔案</string>
     <string name="msg_no_app_to_open">無法開啟，請確認已安裝支援此類型的應用程式</string>
-    <string name="msg_stream_revoked">串流授權已撤銷</string>
+    <string name="msg_stream_revoked">已中斷與伺服器的連線，請重新連線後再開啟檔案</string>
     <string name="msg_connection_interrupted">連線已中斷，需要時會自動重新連線</string>
     <string name="msg_connection_retrying">正在重新連線…</string>
     <string name="msg_stream_interrupted">檔案串流中斷，請檢查連線與來源後重新開啟</string>
