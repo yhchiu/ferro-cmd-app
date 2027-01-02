@@ -10,7 +10,6 @@ import com.hierynomus.mssmb2.SMB2CreateDisposition.FILE_OPEN
 import com.hierynomus.mssmb2.SMB2Dialect
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.mssmb2.SMBApiException
-import com.hierynomus.protocol.commons.socket.ProxySocketFactory
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
@@ -45,7 +44,7 @@ class SmbStorage private constructor(
             profile: RemoteProfile, password: CharArray, encrypt: Boolean = false, unsigned: Boolean = false,
         ): SmbStorage {
             val config = SmbConfig.builder()
-                .withSocketFactory(ProxySocketFactory(10_000))
+                .withSocketFactory(WatchedSockets)
                 .withTimeout(30, TimeUnit.SECONDS)
                 .withSigningRequired(!profile.guest)
                 .withDfsEnabled(false)

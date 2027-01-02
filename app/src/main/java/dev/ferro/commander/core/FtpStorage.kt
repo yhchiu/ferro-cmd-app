@@ -149,8 +149,16 @@ class FtpStorage private constructor(
 
     private fun FTPFile.entry(at: Location) = Entry(at, isDirectory, if (isFile) size else 0, timestamp?.timeInMillis ?: 0)
 
+    /** After an error of the network, nobody knows whether another answer is still to come. */
+    @Synchronized private fun <T> shared(action: (ListingClient) -> T): T = Protocol.FTP.io {
+        try { action(control) } catch (e: IOException) {
+            if (e !is StorageError) runCatching { control.disconnect() }
+            throw e
+        }
+    }
+
     // Verify each component using the parent listing. Never traverse a reported link.
-    @Synchronized override fun stat(path: Location): Entry? = Protocol.FTP.io { lookup(path, control) {} }
+    override fun stat(path: Location): Entry? = shared { lookup(path, it) {} }
 
     private fun lookup(path: Location, client: ListingClient, checkpoint: () -> Unit): Entry? {
         profile.absolute(path)
@@ -190,7 +198,7 @@ class FtpStorage private constructor(
     private fun <T> separately(checkpoint: () -> Unit, action: (ListingClient, () -> Unit) -> T): T {
         val client = try { login() } catch (e: Exception) {
             if (!connected) throw e
-            return synchronized(this) { action(control) {} }.also { checkpoint() }
+            return shared { action(it) {} }.also { checkpoint() }
         }
         try {
             return action(client, checkpoint)
@@ -371,17 +379,17 @@ class FtpStorage private constructor(
         }
     }
 
-    @Synchronized override fun mkdir(folder: Location) = Protocol.FTP.io { control.makeDirectory(vacant(folder)).verify() }
+    override fun mkdir(folder: Location) = shared { it.makeDirectory(vacant(folder)).verify() }
 
-    @Synchronized override fun delete(item: Location) = Protocol.FTP.io {
+    override fun delete(item: Location) = shared {
         val path = profile.absolute(item, writable = true)
         val source = checkNotNull(stat(item))
-        (if (source.directory) control.removeDirectory(path) else control.deleteFile(path)).verify()
+        (if (source.directory) it.removeDirectory(path) else it.deleteFile(path)).verify()
     }
 
-    @Synchronized override fun move(from: Location, to: Location) = Protocol.FTP.io {
+    override fun move(from: Location, to: Location) = shared {
         checkNotNull(stat(from))
-        control.rename(profile.absolute(from, writable = true), vacant(to)).verify()
+        it.rename(profile.absolute(from, writable = true), vacant(to)).verify()
     }
 
     @Synchronized override fun setModified(item: Location, millis: Long) {

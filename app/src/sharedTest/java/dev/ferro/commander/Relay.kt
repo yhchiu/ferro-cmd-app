@@ -21,6 +21,8 @@ internal class Relay(private val ports: Map<Int, Int>) : AutoCloseable {
     val requests = AtomicInteger()
     val connections = AtomicInteger()
     @Volatile var roundTripMillis = 0L
+    /** Connections stay, but nothing gets through any more, as when a server loses its power. */
+    @Volatile var silent = false
     private val sockets = CopyOnWriteArrayList<Socket>()
     private val listeners = ports.keys.map { ServerSocket(it, 50, InetAddress.getByName(host)) }
     private val threads = listeners.map { listener ->
@@ -48,6 +50,7 @@ internal class Relay(private val ports: Map<Int, Int>) : AutoCloseable {
                 while (true) {
                     val n = from.getInputStream().read(buffer)
                     if (n < 0) break
+                    if (silent) continue
                     count(n)
                     queue.put(System.nanoTime() + roundTripMillis * 500_000 to buffer.copyOf(n))
                 }

@@ -288,26 +288,76 @@ class StreamingTest(private val kind: String) {
         }
     }
 
-    @Test fun networkThatGoesAway() {
-        // Another minute for the same client library. It waits 30 seconds on the lost connection.
-        if (server == Server.SMB2 || server == Server.ENCRYPTED_SMB) return
-        Relay(*server.ports).use { relay ->
-            server.connect(relay).use { storage ->
-                val file = StreamedFile(storage, storage.item("Places.bin"))
-                file.bytes(0, READ)
-                relay.cut()
-                val time = seconds {
-                    // FTP and NFS open new connections for the contents, and go on. An error is fine, other contents are not.
-                    val result = runCatching { String(file.bytes(4 * GIB, 20)) }
-                    println("$kind without network: ${result.exceptionOrNull()?.message ?: "goes on"}")
-                    assertEquals(place(4 * GIB), result.getOrDefault(place(4 * GIB)))
-                    if (server != Server.FTP && server != Server.NFS) assertTrue(result.exceptionOrNull() is StorageError)
-                }
-                assertTrue("$time s", time < 35)
+    @Test fun networkThatGoesAway(): Unit = Relay(*server.ports).use { relay ->
+        server.connect(relay).use { storage ->
+            val file = StreamedFile(storage, storage.item("Places.bin"))
+            file.bytes(0, READ)
+            relay.cut()
+            val time = seconds {
+                // FTP and NFS open new connections for the contents, and go on. An error is fine, other contents are not.
+                val result = runCatching { String(file.bytes(4 * GIB, 20)) }
+                println("$kind without network: ${result.exceptionOrNull()?.message ?: "goes on"}")
+                assertEquals(place(4 * GIB), result.getOrDefault(place(4 * GIB)))
+                if (server != Server.FTP && server != Server.NFS) assertTrue(result.exceptionOrNull() is StorageError)
                 // The connection itself does not come back, for none of them.
                 assertThrows(StorageError::class.java) { storage.stat(storage.root.child("Places.bin")) }
-                runCatching { file.close() }
+                assertFalse(storage.connected)
             }
+            assertTrue("$time s", time < 1)
+            runCatching { file.close() }
+        }
+    }
+
+    /** The server waits for a read, and the app for nothing. */
+    @Test fun aLostConnectionIsNoticedBeforeItIsUsed() {
+        if (!server.smb && server != Server.SFTP) return // The others have no thread that listens.
+        Relay(*server.ports).use { relay ->
+            server.connect(relay).use { storage ->
+                storage.item("Places.bin")
+                assertTrue(storage.connected)
+                relay.cut()
+                val time = seconds { while (storage.connected) Thread.sleep(5) }
+                assertTrue("$time s", time < 1)
+            }
+        }
+    }
+
+    @Test fun repeatedInterruptionsLeaveNothingBehind(): Unit = Relay(*server.ports).use { relay ->
+        fun threads() = Thread.getAllStackTraces().keys.filter { thread ->
+            // Those of the relay end with its connections. Ours for reading ahead wait for more work for ten seconds.
+            thread.isAlive && !thread.name.startsWith("FerroReadAhead") && !thread.name.startsWith("Thread-")
+        }.map { it.name }.toSet()
+        fun interrupted() {
+            val storage = server.connect(relay)
+            val file = StreamedFile(storage, storage.item("Places.bin"))
+            file.bytes(0, READ)
+            relay.cut()
+            assertThrows(StorageError::class.java) { storage.stat(storage.root.child("Places.bin")) }
+            runCatching { file.close() }
+            storage.close()
+        }
+        interrupted()
+        Thread.sleep(200)
+        val before = threads()
+        val time = seconds { repeat(20) { interrupted() } }
+        assertTrue("$time s", time < 20)
+        var left = threads() - before
+        repeat(40) { if (left.isNotEmpty()) { Thread.sleep(50); left = threads() - before } }
+        assertEquals(emptySet<String>(), left)
+    }
+
+    /** Nobody says that the connection is gone. Takes half a minute, so only for one of each library. */
+    @Test fun serverThatNoLongerAnswers() {
+        if (server != Server.SMB3) return
+        Relay(*server.ports).use { relay ->
+            val storage = server.connect(relay)
+            val file = StreamedFile(storage, storage.item("Places.bin"))
+            file.bytes(0, READ)
+            relay.silent = true
+            val time = seconds { assertThrows(StorageError::class.java) { file.bytes(4 * GIB, 20) } }
+            assertTrue("$time s", time in 25.0..35.0)
+            relay.cut()
+            storage.close()
         }
     }
 }
