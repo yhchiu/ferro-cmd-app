@@ -797,6 +797,11 @@
 
     <!-- Notifications -->
     <string name="channel_streams">其他程式正在讀取的檔案</string>
+    <string name="channel_transfers">複製與下載</string>
+    <string name="channel_questions">需要決定的事項</string>
+    <string name="notice_question">點一下決定如何繼續</string>
+    <string name="notice_finished">已完成，點一下繼續</string>
+    <string name="msg_time_is_up">Android 限制 App 每天在背景工作的時數，這項作業已停止。將 App 保持在畫面上再試一次。</string>
     <plurals name="notice_streams">
         <item quantity="other">其他程式正在讀取 %1$d 個檔案</item>
     </plurals>

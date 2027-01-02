@@ -11,11 +11,22 @@ import androidx.annotation.StringRes
 /** The notifications of Android, and not the messages on the screen of the app. */
 internal object Notices {
     const val STREAMS = "streams"
+    const val TRANSFERS = "transfers"
+    private const val QUESTIONS = "questions"
 
-    fun builder(context: Context, channel: String, @StringRes name: Int): Notification.Builder {
+    // 1 and 2 belong to the services.
+    const val QUESTION = 3
+    const val FINISHED = 4
+
+    private val Context.notifications get() = getSystemService(NotificationManager::class.java)
+    private var asked = false
+
+    fun builder(
+        context: Context, channel: String, @StringRes name: Int, importance: Int = NotificationManager.IMPORTANCE_LOW,
+    ): Notification.Builder {
         // Again each time, because the language can change.
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(channel, context.localizedContext().getString(name), NotificationManager.IMPORTANCE_LOW)
+        context.notifications.createNotificationChannel(
+            NotificationChannel(channel, context.localizedContext().getString(name), importance)
         )
         // Like the icon on the home screen: what is open already comes back.
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
@@ -25,5 +36,28 @@ internal object Notices {
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
             .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
+    }
+
+    /** An operation cannot go on without an answer. */
+    fun question(context: Context, title: UiText) {
+        if (asked) return
+        asked = true
+        val texts = context.localizedContext()
+        context.notifications.notify(QUESTION,
+            builder(context, QUESTIONS, R.string.channel_questions, NotificationManager.IMPORTANCE_HIGH)
+                .setContentTitle(title.resolve(texts)).setContentText(texts.getString(R.string.notice_question))
+                .setAutoCancel(true).build())
+    }
+
+    fun finished(context: Context, title: UiText, result: UiText) {
+        val texts = context.localizedContext()
+        context.notifications.notify(FINISHED, builder(context, TRANSFERS, R.string.channel_transfers)
+            .setContentTitle(title.resolve(texts)).setContentText(result.resolve(texts))
+            .setShowWhen(true).setAutoCancel(true).build())
+    }
+
+    fun cancel(context: Context, id: Int) {
+        if (id == QUESTION) asked = false
+        context.notifications.cancel(id)
     }
 }

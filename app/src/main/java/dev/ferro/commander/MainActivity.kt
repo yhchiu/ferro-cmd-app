@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.ferro.commander.core.Entry
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 
@@ -70,6 +69,14 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         model.resume()
     }
+    override fun onStart() {
+        super.onStart()
+        Background.shown()
+    }
+    override fun onStop() {
+        super.onStop()
+        Background.changed()
+    }
     override fun onDestroy() {
         super.onDestroy()
         Background.detach(this)
@@ -96,16 +103,14 @@ enum class Menu {
     val pane = vm.pane
     val context = LocalContext.current
     val notifications = rememberNotificationPermission()
-    LaunchedEffect(vm, context) {
-        vm.fileRequests.collect {
-            if (StreamFiles.issued(it.entries.first())) try { notifications.ask() } catch (e: CancellationException) {
-                // The screen was turned, for example. The next one goes on.
-                vm.openAgain(it)
-                throw e
-            }
-            context.sendFiles(it.entries, it.share) { vm.discardExports(it.entries) }
-        }
+    val files = vm.fileRequest
+    LaunchedEffect(files, context) {
+        if (files == null) return@LaunchedEffect
+        if (StreamFiles.issued(files.entries.first())) notifications.ask()
+        vm.filesSent()
+        context.sendFiles(files.entries, files.share) { vm.discardExports(files.entries) }
     }
+    LaunchedEffect(vm.lasting, context) { if (vm.lasting) notifications.ask() }
     LaunchedEffect(vm, context) {
         vm.notices.collect { messages.showSnackbar(it.resolve(context), duration = SnackbarDuration.Short) }
     }

@@ -826,6 +826,11 @@
 
     <!-- Notifications -->
     <string name="channel_streams">Files open in other apps</string>
+    <string name="channel_transfers">Copies and downloads</string>
+    <string name="channel_questions">Decisions</string>
+    <string name="notice_question">Tap to decide how to go on.</string>
+    <string name="notice_finished">Finished. Tap to go on.</string>
+    <string name="msg_time_is_up">Android allows apps to work in the background for only a few hours a day. The operation was stopped. Keep the app on the screen to finish it.</string>
     <plurals name="notice_streams">
         <item quantity="one">%1$d file open in another app</item>
         <item quantity="other">%1$d files open in other apps</item>

@@ -72,10 +72,17 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     private val messages = Channel<UiText>(Channel.BUFFERED)
     val notices = messages.receiveAsFlow()
-    fun notify(message: UiText) { messages.trySend(message) }
-    private val external = Channel<ExternalFiles>(Channel.BUFFERED)
-    val fileRequests = external.receiveAsFlow()
-    fun openAgain(files: ExternalFiles) { external.trySend(files) }
+    internal var lastMessage: UiText? = null
+        private set
+    fun notify(message: UiText) {
+        messages.trySend(message)
+        lastMessage = message
+    }
+
+    /** For another app, which Android lets this one open only from its screen. */
+    var fileRequest by mutableStateOf<ExternalFiles?>(null)
+        private set
+    fun filesSent() { fileRequest = null; Background.changed() }
     var downloadRequest by mutableStateOf<DownloadRequest?>(null)
         private set
     var warningMb by mutableIntStateOf(prefs.getInt("warningMb", DEFAULT_WARNING_MB))
@@ -93,10 +100,12 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.Main.immediate) {
             val request = DownloadRequest(files, space, CompletableDeferred(), streamable, target)
             downloadRequest = request
+            Background.changed()
             try {
                 request.answer.await()
             } finally {
                 downloadRequest = null
+                Background.changed()
             }
         }
 
@@ -116,7 +125,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     fun sendFiles(items: List<Entry>, share: Boolean, forceCopy: Boolean = false) {
         if (items.isEmpty() || items.any { it.directory }) return
         if (items.all { store[it.at] is LocalStorage }) {
-            external.trySend(ExternalFiles(items, share))
+            fileRequest = ExternalFiles(items, share)
             return
         }
         var copies = emptyList<Entry>()
@@ -127,9 +136,7 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         operate(
             if (streamable) R.string.op_progress_open_file else R.string.op_progress_download_file,
             doneRes = null,
-            success = {
-                if (external.trySend(ExternalFiles(copies, share)).isFailure) discardExports(copies)
-            },
+            success = { fileRequest = ExternalFiles(copies, share) },
             cancelled = { discardExports(copies) },
         ) { files, progress ->
             app.expireExports()
@@ -359,16 +366,23 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
     var work by mutableStateOf<Work?>(null)
         private set
     private var operation: Job? = null
+    /** Set after [work] has gone on for a while. Then it also goes on without a screen. */
+    var lasting by mutableStateOf(false)
+        private set
+    /** Nothing goes on until somebody has decided. */
+    val undecided get() = conflict != null || downloadRequest != null
     var conflict by mutableStateOf<ConflictRequest?>(null)
         private set
 
     private suspend fun ask(conflict: Conflict): Decision = withContext(Dispatchers.Main.immediate) {
         val request = ConflictRequest(conflict, CompletableDeferred())
         this@CommanderModel.conflict = request
+        Background.changed()
         try {
             request.answer.await()
         } finally {
             this@CommanderModel.conflict = null
+            Background.changed()
         }
     }
 
@@ -727,6 +741,14 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
 
     fun cancel() = operation?.cancel()
 
+    /** Android allows only some hours a day without a screen. */
+    fun timeIsUp() {
+        lasting = false
+        outOfTime = true
+        operation?.cancel()
+    }
+    private var outOfTime = false
+
     private fun operate(
         @StringRes progressRes: Int,
         @StringRes doneRes: Int?,
@@ -739,6 +761,17 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
         val title = UiText.Resource(progressRes)
         operation = viewModelScope.launch {
             work = Work(title)
+            lastMessage = null
+            outOfTime = false
+            val watch = launch {
+                var worked = 0L
+                while (true) {
+                    delay(STEP)
+                    if (!undecided) worked += STEP
+                    if (worked >= LASTING) lasting = true
+                    Background.changed()
+                }
+            }
             try {
                 withContext(Dispatchers.IO) {
                     var transferred = 0L
@@ -758,13 +791,24 @@ class CommanderModel(private val app: Application) : AndroidViewModel(app) {
                 if (doneRes != null) notify(UiText.Resource(doneRes))
             } catch (_: CancellationException) {
                 cancelled()
-                notify(UiText.Resource(R.string.msg_operation_cancelled))
+                notify(UiText.Resource(if (outOfTime) R.string.msg_time_is_up else R.string.msg_operation_cancelled))
             } catch (e: Exception) {
                 notify(describeUiText(e))
             } finally {
+                watch.cancel()
+                if (lasting || outOfTime) {
+                    Background.finished(title, lastMessage ?: UiText.Resource(R.string.notice_finished))
+                }
+                lasting = false
                 work = null
                 refresh()
+                Background.changed()
             }
         }
+    }
+
+    private companion object {
+        const val STEP = 500L
+        const val LASTING = 2000L
     }
 }

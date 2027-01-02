@@ -71,6 +71,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
   - [ADR 0003 — 多國語系、錯誤代碼與文字解析架構](../adr/0003-i18n-and-errors.md)
   - [ADR 0004 — Material 3 主題系統與擴充契約](../adr/0004-theme-system.md)
   - [ADR 0005 — 自動重連與記憶體中的登入資料](../adr/0005-connection-lifecycle.md)
+  - [ADR 0006 — 離開畫面後繼續播放與傳輸](../adr/0006-background-work.md)
 
 ---
 

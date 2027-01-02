@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.core.app.ServiceCompat
 
@@ -38,18 +40,24 @@ abstract class BackgroundService internal constructor(
             shown = true
         } catch (_: IllegalStateException) {
             // Not now. What it stands for goes on as long as Android lets it.
+            starter.refused()
             return end()
         }
-        if (content == null) end()
+        if (content == null) end() else onShown(content)
     }
 
+    /** Called in the main thread, with null when the service ends. */
+    protected open fun onShown(content: Notification?) = Unit
+
     protected fun end() {
+        onShown(null)
         starter.ended(this)
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
+        onShown(null)
         starter.ended(this)
         super.onDestroy()
     }
@@ -66,6 +74,7 @@ abstract class BackgroundService internal constructor(
     internal class Starter(private val service: Class<out BackgroundService>) {
         private var running: BackgroundService? = null
         private var starting = false
+        private var again = 0L
 
         fun running(service: BackgroundService) {
             running = service
@@ -74,9 +83,12 @@ abstract class BackgroundService internal constructor(
 
         fun ended(service: BackgroundService) { if (running === service) running = null }
 
+        /** Most likely for a longer time. */
+        fun refused() { again = SystemClock.uptimeMillis() + 60_000 }
+
         fun update(app: Context, needed: Boolean) {
             running?.let { return it.refresh() }
-            if (!needed || starting) return
+            if (!needed || starting || SystemClock.uptimeMillis() < again) return
             try {
                 app.startForegroundService(Intent(app, service))
                 starting = true
@@ -108,4 +120,41 @@ class StreamService : BackgroundService(1, STREAMS, starter) {
         private val STREAMS = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         val starter = Starter(StreamService::class.java)
     }
+}
+
+/** While the app copies, packs or downloads something, and it takes a while. */
+class TransferService : BackgroundService(2, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC, starter) {
+    private val awake by lazy {
+        getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ferro:transfer")
+            .apply { setReferenceCounted(false) }
+    }
+
+    override fun stop() { Background.model?.cancel() }
+
+    override fun channel() = Notices.builder(this, Notices.TRANSFERS, R.string.channel_transfers)
+
+    override fun notification(): Notification? {
+        val model = Background.model?.takeIf { it.lasting } ?: return null
+        val work = model.work ?: return null
+        return channel()
+            .setContentTitle(work.title.resolve(localizedContext()))
+            .setContentText(listOfNotNull(formatBytes(work.bytes, activeLocale()).takeIf { work.bytes > 0 },
+                work.current.ifEmpty { null }).joinToString(" · "))
+            .setProgress(0, 0, true)
+            .addAction(button(R.string.action_cancel))
+            .build()
+    }
+
+    /** The processor may sleep while the app waits for a decision. */
+    override fun onShown(content: Notification?) {
+        if (content != null && Background.model?.undecided == false) awake.acquire(60_000) else if (awake.isHeld) awake.release()
+    }
+
+    /** From Android 15, after six hours within a day. The system ends apps that do not stop then. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Background.model?.timeIsUp()
+        end()
+    }
+
+    internal companion object { val starter = Starter(TransferService::class.java) }
 }

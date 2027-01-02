@@ -797,6 +797,11 @@
 
     <!-- Notifications -->
     <string name="channel_streams">其他应用正在读取的文件</string>
+    <string name="channel_transfers">复制与下载</string>
+    <string name="channel_questions">需要决定的事项</string>
+    <string name="notice_question">点按以决定如何继续</string>
+    <string name="notice_finished">已完成，点按继续</string>
+    <string name="msg_time_is_up">Android 限制应用每天在后台工作的时长，此操作已停止。请让应用保持在屏幕上再试一次。</string>
     <plurals name="notice_streams">
         <item quantity="other">其他应用正在读取 %1$d 个文件</item>
     </plurals>
