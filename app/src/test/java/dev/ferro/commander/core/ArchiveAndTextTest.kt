@@ -94,6 +94,18 @@ class ArchiveAndTextTest {
         }
     }
 
+    /** The editor keeps the whole text in memory, so the size has to be checked first. */
+    @Test fun editorAcceptsOneMebibyteAndNothingMore() {
+        store.importFile(text, ByteArray(TEXT_LIMIT) { 65 }.inputStream())
+        assertEquals(TEXT_LIMIT, store.readText(text).length)
+        disk.resolve(text).appendText("A")
+        assertEquals(ErrorCode.TEXT_TOO_LARGE, assertThrows(StorageError::class.java) { store.readText(text) }.code)
+        // The size that was listed may be wrong by now.
+        assertEquals(ErrorCode.TEXT_TOO_LARGE, assertThrows(StorageError::class.java) {
+            decodeText(ByteArray(TEXT_LIMIT + 1) { 65 }.inputStream(), 10)
+        }.code)
+    }
+
     @Test fun contentSearchIsOptionalAndSkipsInvalidText() {
         store.importFile(text, "hello World".byteInputStream())
         store.importFile(disk.root.child("binary.log"), byteArrayOf(-1).inputStream())

@@ -34,8 +34,14 @@ class ExportCacheTest {
         assertThrows(CancellationException::class.java) {
             cache.stage(files, listOf(file)) { _, bytes -> if (bytes > 0) throw CancellationException() }
         }
-        assertEquals(0L, cache.used())
-        val copy = cache.stage(files, listOf(file)) { _, _ -> }.single()
+        assertEquals(emptyList<String>(), root.list()!!.toList())
+        // The first of two files is complete already.
+        var files = 0
+        assertThrows(CancellationException::class.java) {
+            cache.stage(this.files, listOf(file, file)) { _, bytes -> if (bytes > 0 && ++files == 2) throw CancellationException() }
+        }
+        assertEquals(emptyList<String>(), root.list()!!.toList())
+        val copy = cache.stage(this.files, listOf(file)) { _, _ -> }.single()
         val batch = File(root, copy.at.path.substringBefore('/'))
         val incomplete = File(root, ".pending-test").also { it.mkdir() }
         File(incomplete, "partial").writeText("old")
@@ -49,7 +55,9 @@ class ExportCacheTest {
 
     @Test fun oversizedBatchesAreRejectedBeforeOpeningAnyItem() {
         val items = listOf(item(10).copy(size = MAX_EXTRACTED), item(10).copy(size = 1))
-        assertThrows(StorageError::class.java) { ExportCache(root).stage(files, items) { _, _ -> fail() } }
+        val failure = assertThrows(StorageError::class.java) { ExportCache(root).stage(files, items) { _, _ -> fail() } }
+        // Not the message about a lack of room, which would not help by deleting other files.
+        assertEquals(ErrorCode.EXPORT_CACHE_LIMIT, failure.code)
         assertEquals(0L, cache.used())
     }
 }

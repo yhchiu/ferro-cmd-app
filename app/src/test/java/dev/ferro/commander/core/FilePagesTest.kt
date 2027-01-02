@@ -34,6 +34,32 @@ class FilePagesTest {
         }
     }
 
+    /** The size of the file must not matter for memory and for what crosses the network. */
+    @Test fun pagesAndSearchReadSmallBlocks() {
+        RandomAccessFile(disk.resolve(log), "rw").use {
+            it.setLength(5L shl 30)
+            it.seek(1L shl 20)
+            it.writeBytes("needle")
+        }
+        val counted = CountingStorage(disk)
+        counted.view(counted.stat(log)!!) { reader ->
+            for (anchor in listOf(0L, 3L shl 30, tailOffset(reader.size, false))) {
+                counted.bytes = 0
+                reader.page(anchor, false)
+                assertTrue("${counted.bytes} bytes for a page", counted.bytes <= 16 * 1024 + 3)
+                counted.bytes = 0
+                reader.page(anchor, true)
+                assertTrue("${counted.bytes} bytes for a page", counted.bytes <= 1024)
+            }
+            counted.bytes = 0
+            counted.largest = 0
+            assertEquals(1L shl 20, reader.findBytes(0, "needle".toByteArray()) {})
+            assertEquals(64 * 1024, counted.largest)
+            assertEquals((1L shl 20) + 64 * 1024, counted.bytes)
+        }
+        assertEquals(0, counted.leaks)
+    }
+
     @Test fun handlesEmptyFilesChangesAndMalformedQueries() {
         disk.resolve(log).createNewFile()
         val entry = disk.stat(log)!!
