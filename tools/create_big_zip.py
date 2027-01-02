@@ -22,10 +22,13 @@ def zeros_crc(size):
     return result
 
 
-def create(output):
+def create(output, late=()):
+    """`late` are names and contents of further entries behind the large ones."""
     members = [(b"events.log", 5 * GIB, b"END-OF-LOG\n"), (b"pad.bin", 0, b"")]
-    # Two local headers and central records, both carrying ZIP64 size fields.
+    members += [(name, len(data), data) for name, data in late]
+    # Local headers and central records, all carrying ZIP64 size fields.
     overhead = sum(30 + 20 + 46 + 28 + 2 * len(name) for name, _, _ in members) + 98
+    overhead += sum(size for _, size, _ in members[2:])
     central = bytearray()
     with output.open("xb") as f:
         for name, size, tail in members:
@@ -43,9 +46,9 @@ def create(output):
         start = f.tell()
         f.write(central)
         end = f.tell()
-        f.write(struct.pack("<IQHHII4Q", 0x06064b50, 44, 45, 45, 0, 0, 2, 2, len(central), start))
+        f.write(struct.pack("<IQHHII4Q", 0x06064b50, 44, 45, 45, 0, 0, len(members), len(members), len(central), start))
         f.write(struct.pack("<IIQI", 0x07064b50, 0, end, 1))
-        f.write(struct.pack("<I4H2IH", 0x06054b50, 0, 0, 2, 2, len(central), 0xffffffff, 0))
+        f.write(struct.pack("<I4H2IH", 0x06054b50, 0, 0, len(members), len(members), len(central), 0xffffffff, 0))
         assert f.tell() == 20 * GIB
 
 
