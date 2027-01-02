@@ -74,8 +74,8 @@ android {
 }
 
 // These use the classes of the unit tests, but need more than a JVM: `serverTest` the servers of
-// tools/with-test-servers.sh.
-val extraTests = mapOf("serverTest" to "servers")
+// tools/with-test-servers.sh, and `largeFileTest` several GiB, with the little memory that an app has.
+val extraTests = mapOf("serverTest" to "servers", "largeFileTest" to "large")
 tasks.withType<Test>().configureEach {
     if (name.endsWith("UnitTest")) exclude(extraTests.values.map { "dev/ferro/commander/$it/**" })
 }
@@ -87,6 +87,9 @@ extraTests.forEach { (task, folder) ->
         classpath = unitTest.classpath
         include("dev/ferro/commander/$folder/**")
         outputs.upToDateWhen { false }
+        if (folder == "large") maxHeapSize = "64m"
+        // Nobody else puts anything there, so that the tests see what the app adds.
+        systemProperty("java.io.tmpdir", temporaryDir)
         testLogging {
             events("passed", "skipped", "failed")
             exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

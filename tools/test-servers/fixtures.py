@@ -5,6 +5,7 @@ Big.zip     20 GiB, with entries that start behind 4 GiB: late.txt and Film.mp4
 Library.zip 512 MiB, small files and a large one
 Film.mp4    5 GiB, one minute of video. Its second half and its index stand behind 4 GiB
 Short.mp4   the same minute without the gap
+Many        200,000 files with long names
 """
 import os
 import pathlib
@@ -88,6 +89,11 @@ def main():
     basic.mkdir()
     (basic / "Example.txt").write_text("Ferro Commander")
     os.link(storage / "Library.zip", basic / "Library.zip")
+    many = storage / "Many"
+    many.mkdir()
+    (many / "first").touch()
+    for i in range(1, 200_000):
+        os.link(many / "first", many / f"{'long name ' * 18}{i}")
     for path in (storage, *storage.iterdir()):
         os.chown(path, 1000, 1000)
         path.chmod(0o777 if path.is_dir() else 0o644)

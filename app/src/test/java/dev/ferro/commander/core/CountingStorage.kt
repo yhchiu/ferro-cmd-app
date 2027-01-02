@@ -2,6 +2,7 @@ package dev.ferro.commander.core
 
 import java.io.File
 import java.io.RandomAccessFile
+import java.util.zip.CRC32
 
 /** Counts what is asked from another storage, and whether everything that was opened is closed once. */
 internal class CountingStorage(private val base: Storage) : Storage by base {
@@ -36,18 +37,36 @@ internal class CountingStorage(private val base: Storage) : Storage by base {
 
 /**
  * A ZIP64 file of Stored entries that consist of nothing but their last bytes. It takes no room on the
- * disk. [count] and [length] are what the file says about its index, if not the truth.
+ * disk. [count] and [length] are what the file says about its index, if not the truth. Only with
+ * [checksums] can the entries be read from start to end.
  */
-internal fun sparseZip(file: File, entries: List<Triple<String, Long, String>>, count: Long? = null, length: Long? = null) {
+internal fun sparseZip(
+    file: File, entries: List<Triple<String, Long, String>>, count: Long? = null, length: Long? = null,
+    checksums: Boolean = false,
+) {
+    val zeros = ByteArray(1024 * 1024)
+    val sums = entries.map { (_, size, tail) ->
+        val crc = CRC32()
+        if (checksums) {
+            var rest = size - tail.length
+            while (rest > 0) {
+                val n = minOf(rest, zeros.size.toLong()).toInt()
+                crc.update(zeros, 0, n)
+                rest -= n
+            }
+            crc.update(tail.toByteArray())
+        }
+        crc.value
+    }
     fun RandomAccessFile.little(size: Int, vararg values: Long) {
         for (value in values) repeat(size) { write((value shr 8 * it).toInt()) }
     }
     RandomAccessFile(file, "rw").use { f ->
-        val offsets = entries.map { (name, size, tail) ->
+        val offsets = entries.mapIndexed { i, (name, size, tail) ->
             val start = f.filePointer
             f.little(4, 0x04034b50)
             f.little(2, 45, 0, 0, 0, 33)
-            f.little(4, 0, 0xffffffff, 0xffffffff)
+            f.little(4, sums[i], 0xffffffff, 0xffffffff)
             f.little(2, name.length.toLong(), 20)
             f.writeBytes(name)
             f.little(2, 1, 16)
@@ -60,7 +79,7 @@ internal fun sparseZip(file: File, entries: List<Triple<String, Long, String>>, 
         entries.forEachIndexed { i, (name, size, _) ->
             f.little(4, 0x02014b50)
             f.little(2, 45, 45, 0, 0, 0, 33)
-            f.little(4, 0, 0xffffffff, 0xffffffff)
+            f.little(4, sums[i], 0xffffffff, 0xffffffff)
             f.little(2, name.length.toLong(), 28, 0, 0, 0)
             f.little(4, 0, 0xffffffff)
             f.writeBytes(name)
