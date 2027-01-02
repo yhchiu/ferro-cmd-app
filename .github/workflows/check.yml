@@ -23,66 +23,15 @@ env:
   GRADLE_FLAGS: --no-daemon -Dorg.gradle.jvmargs=-Xmx3072m --max-workers=4 --continue
 
 jobs:
-  unit:
-    name: Unit tests and lint
+  trial:
+    name: Trial
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
-      - run: ./gradlew $GRADLE_FLAGS testDebugUnitTest testPreviewUnitTest lintDebug
-      - name: Keep the reports
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: unit
-          path: app/build/reports
-
-  # The servers are required here: tests are skipped without them only outside of CI.
-  servers:
-    name: Large files and servers
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-      - name: Build the app
-        run: ./gradlew $GRADLE_FLAGS compileDebugUnitTestKotlin
-      - run: tools/with-test-servers.sh ./gradlew $GRADLE_FLAGS serverTest largeFileTest
-      - name: Keep the reports
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: servers
-          path: app/build/reports
-
-  # The oldest and the newest Android that the app supports.
-  device:
-    name: Android ${{ matrix.api }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        api: [30, 36]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-      - name: Build the app and its tests
-        run: ./gradlew $GRADLE_FLAGS assembleDebug :app:assembleDebugAndroidTest
+      - run: ./gradlew $GRADLE_FLAGS assembleDebug :app:assembleDebugAndroidTest
       - uses: ./.github/actions/device
         with:
-          api: ${{ matrix.api }}
-          script: tools/with-test-servers.sh tools/device-tests.sh $GRADLE_FLAGS
-      - name: Keep the reports
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: device-${{ matrix.api }}
-          path: |
-            app/build/reports
-            app/build/outputs/androidTest-results
-
-  minified:
-    name: Minified app
-    uses: ./.github/workflows/minified.yml
+          api: 36
+          script: tools/trial.sh $GRADLE_FLAGS

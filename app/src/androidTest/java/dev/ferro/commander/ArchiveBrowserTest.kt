@@ -113,6 +113,30 @@ class ArchiveBrowserTest {
         }
     }
 
+    /** They were enabled before the first page was asked for, and a touch at that moment was lost. */
+    @Test fun buttonsOfTheViewerWaitForTheFirstPage() {
+        val file = File(File(ui.activity.filesDir, PRIVATE), "events.log")
+        file.outputStream().channel.use { it.write(java.nio.ByteBuffer.allocate(1), SIZE - 1) }
+        try {
+            text(ui.str(R.string.nav_refresh)).performClick()
+            await("events.log")
+            ui.mainClock.autoAdvance = false
+            text("events.log").performClick()
+            val end = hasText(ui.str(R.string.viewer_end)) and isEnabled()
+            var frames = 0
+            while (ui.onAllNodes(end).fetchSemanticsNodes().isEmpty()) {
+                assertTrue("The viewer does not open", frames++ < 1_000)
+                Thread.sleep(10)
+                ui.mainClock.advanceTimeByFrame()
+            }
+            text(ui.str(R.string.viewer_byte_range, ui.num(0), ui.num(16384), ui.num(SIZE))).assertExists()
+            ui.mainClock.autoAdvance = true
+            icon(ui.str(R.string.cd_close_viewer)).performClick()
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun browseRemoteZipPreviewImageAndCancelBulkExtraction() {
         val port = InstrumentationRegistry.getArguments().getString("zipPort")
         assumeTrue(port != null)
@@ -159,4 +183,6 @@ class ArchiveBrowserTest {
         ui.runOnIdle { model.disconnect(added.id, forget = true) }
         ui.waitUntil(5000) { model.remotes[added.id] == null }
     }
+
+    private companion object { const val SIZE = 20L shl 20 }
 }
