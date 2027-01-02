@@ -156,6 +156,21 @@ class StreamingTest(private val kind: String) {
         }
     }
 
+    /** A player that leaves out a second sound track, for example. */
+    @Test fun smallGaps() = Relay(*server.ports).use { relay ->
+        server.connect(relay).use { storage ->
+            StreamedFile(storage, storage.item("Places.bin")).use { file ->
+                file.bytes(0, 1)
+                relay.reset()
+                repeat(20) { file.bytes(4 * GIB + it * READ, READ / 2) }
+                assertEquals(place(5 * GIB), String(file.bytes(5 * GIB, 20)))
+                // For FTP, a login and a connection for the data at each of the two places.
+                val most = if (server == Server.FTP) 4 else server.lines
+                assertTrue("${relay.connections.get()}", relay.connections.get() <= most)
+            }
+        }
+    }
+
     /** The delay decides the time here, not the computer. */
     @Test fun farAwayServer() = Relay(*server.ports).use { relay ->
         server.connect(relay).use { storage ->
