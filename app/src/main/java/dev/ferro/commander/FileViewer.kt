@@ -33,7 +33,8 @@ import kotlinx.coroutines.*
     var page by remember { mutableStateOf<FilePage?>(null) }
     var task by remember { mutableStateOf<Job?>(null) }
     var message by remember { mutableStateOf<UiText?>(null) }
-    val idle = task == null
+    // The first page is asked for right after this is drawn for the first time, and nothing else until then.
+    val idle = task == null && (page != null || message != null)
     val close = { vm.viewer = null }
     BackHandler(onBack = close)
 
