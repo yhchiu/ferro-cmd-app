@@ -1,0 +1,199 @@
+package dev.ferro.commander.servers
+
+import dev.ferro.commander.core.*
+import net.schmizz.sshj.sftp.FileAttributes
+import net.schmizz.sshj.sftp.OpenMode
+import net.schmizz.sshj.sftp.RenameFlags
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.Timeout
+import org.junit.runner.RunWith
+import org.junit.runners.Parameterized
+
+/** Reads large files the way a player does, from every kind of server. */
+@RunWith(Parameterized::class)
+class StreamingTest(private val kind: String) {
+    companion object {
+        /** What Android asks a proxy file descriptor for at once. */
+        private const val READ = 128 * 1024
+
+        @JvmStatic @Parameterized.Parameters(name = "{0}") fun kinds() = Server.entries.map { it.name }
+    }
+
+    /** A read that never ends is an error as well. */
+    @get:Rule val limit: Timeout = Timeout.seconds(60)
+    private val server get() = Server.valueOf(kind)
+
+    @Before fun servers() = Servers.require()
+
+    private fun StreamedFile.bytes(offset: Long, length: Int) =
+        ByteArray(length).also { assertEquals(length, read(offset, it)) }
+
+    private fun StreamedFile.play(from: Long, length: Long) {
+        val buffer = ByteArray(READ)
+        for (at in from until from + length step READ.toLong()) assertEquals(READ, read(at, buffer))
+    }
+
+    private fun <T> seconds(action: () -> T): Double {
+        val start = System.nanoTime()
+        action()
+        return (System.nanoTime() - start) / 1e9
+    }
+
+    @Test fun offsetsOnBothSidesOf2And4GiB() = server.connect().use { storage ->
+        StreamedFile(storage, storage.item("Places.bin")).use { file ->
+            val end = file.entry.size
+            assertEquals(6 * GIB, end)
+            for (at in listOf(4 * GIB, 0, 2 * GIB, end - 20, 5 * GIB)) assertEquals(place(at), String(file.bytes(at, 20)))
+            for (at in listOf(2 * GIB, 4 * GIB)) {
+                assertEquals(place(at - 20) + place(at), String(file.bytes(at - 20, 40)))
+            }
+            assertEquals(20, file.read(end - 20, ByteArray(READ)))
+            assertEquals(0, file.read(end, ByteArray(READ)))
+        }
+    }
+
+    @Test fun archiveEntriesBehind4GiB() = server.connect().use { storage ->
+        val zip = ArchiveStorage.mount(storage, storage.item("Big.zip"))
+        StreamedFile(zip, zip.item("late.txt")).use {
+            assertEquals("Starts behind 4 GiB.\n", String(it.bytes(0, it.entry.size.toInt())))
+        }
+        StreamedFile(zip, zip.item("events.log")).use {
+            assertEquals("END-OF-LOG\n", String(it.bytes(5 * GIB - 11, 11)))
+        }
+        StreamedFile(zip, zip.item("Film.mp4")).use { inside ->
+            StreamedFile(storage, storage.item("Short.mp4")).use { outside ->
+                assertEquals(outside.entry.size, inside.entry.size)
+                for (at in listOf(0L, MIB, inside.entry.size - READ)) {
+                    assertArrayEquals(outside.bytes(at, READ), inside.bytes(at, READ))
+                }
+            }
+        }
+    }
+
+    /** A player that starts, jumps to the middle and looks at the end. */
+    @Test fun onlyWhatIsAskedForCrossesTheNetwork() = Relay(*server.ports).use { relay ->
+        server.connect(relay).use { storage ->
+            StreamedFile(storage, storage.item("Film.mp4")).use { file ->
+                relay.reset()
+                file.play(0, 4 * MIB)
+                file.play(file.entry.size / 2, 4 * MIB)
+                file.bytes(file.entry.size - 64 * 1024, 64 * 1024)
+                Thread.sleep(200)
+                val asked = 8 * MIB + 64 * 1024
+                val moved = relay.received.get()
+                println("$kind: asked for %.1f MiB, moved %.1f MiB, %d requests, %d connections".format(
+                    asked / 1.0 / MIB, moved / 1.0 / MIB, relay.requests.get(), relay.connections.get()))
+                if (server == Server.FTP) {
+                    // The server goes on sending until it notices that the connection is closed.
+                    assertTrue("$moved bytes", moved < asked + 3 * 8 * MIB)
+                    assertTrue("${relay.connections.get()} connections", relay.connections.get() <= 8)
+                } else {
+                    assertTrue("$moved bytes", moved < asked * 1.2)
+                    assertEquals(0, relay.connections.get())
+                }
+            }
+        }
+    }
+
+    /** Sound and pictures that are not stored next to each other. Recorded as a basis for improvements. */
+    @Test fun twoPlacesInTurn() = Relay(*server.ports).use { relay ->
+        server.connect(relay).use { storage ->
+            StreamedFile(storage, storage.item("Film.mp4")).use { file ->
+                relay.reset()
+                repeat(10) {
+                    file.play(it * READ.toLong(), READ.toLong())
+                    file.play(GIB + it * READ, READ.toLong())
+                }
+                Thread.sleep(200)
+                println("$kind, two places in turn: asked for 2.5 MiB, moved %.1f MiB, %d requests, %d connections".format(
+                    relay.received.get() / 1.0 / MIB, relay.requests.get(), relay.connections.get()))
+                // FTP needs a login and a connection for the data whenever the place changes.
+                assertTrue("${relay.connections.get()}", relay.connections.get() <= if (server == Server.FTP) 42 else 0)
+            }
+        }
+    }
+
+    /** The delay decides the time here, not the computer. Recorded as a basis for improvements. */
+    @Test fun farAwayServer() = Relay(*server.ports).use { relay ->
+        server.connect(relay).use { storage ->
+            StreamedFile(storage, storage.item("Film.mp4")).use { file ->
+                file.bytes(0, 1)
+                relay.roundTripMillis = 50
+                val time = seconds { file.play(0, 4 * MIB) }
+                println("$kind, 50 ms away: 4 MiB in %.1f s, %.0f Mbit/s".format(time, 4 * 8.388608 / time))
+                assertTrue("$time s", time < 20)
+                relay.roundTripMillis = 0
+            }
+        }
+    }
+
+    private fun withFile(action: (String, RemoteStorage) -> Unit) {
+        val name = "changing-${kind.lowercase()}.bin"
+        fun write(path: String, letter: Char) = Servers.change { sftp ->
+            sftp.open(path, setOf(OpenMode.WRITE, OpenMode.CREAT, OpenMode.TRUNC)).use { file ->
+                val block = ByteArray(32 * 1024) { letter.code.toByte() }
+                for (at in 0 until 4 * MIB step block.size.toLong()) file.write(at, block, 0, block.size)
+            }
+        }
+        val path = "$FOLDER/$name"
+        write(path, 'A')
+        try {
+            server.connect().use { action(name, it) }
+        } finally {
+            Servers.change { it.rm(path) }
+        }
+    }
+
+    @Test fun fileThatWasReplacedSinceItWasListed() = withFile { name, storage ->
+        val path = "$FOLDER/$name"
+        val listed = storage.list(storage.root).single { it.name == name }
+        StreamedFile(storage, listed).use { assertEquals('A'.code.toByte(), it.bytes(MIB, 1)[0]) }
+        Servers.change { sftp ->
+            sftp.open("$path.new", setOf(OpenMode.WRITE, OpenMode.CREAT)).use { it.write(4 * MIB - 1, byteArrayOf(66), 0, 1) }
+            sftp.rename("$path.new", path, setOf(RenameFlags.OVERWRITE))
+            // The same length, and later by more than the whole seconds that SFTP and FTP tell.
+            val time = listed.modified / 1000 + 10
+            sftp.setattr(path, FileAttributes.Builder().withAtimeMtime(time, time).build())
+        }
+        assertEquals(listed.size, storage.item(name).size)
+        StreamedFile(storage, listed).use { file ->
+            assertThrows(StorageError::class.java) { file.read(0, ByteArray(READ)) }
+        }
+        val failure = assertThrows(StorageError::class.java) { storage.checkedRange(listed) {}.close() }
+        assertEquals(ErrorCode.FILE_CHANGED_REFRESH, failure.code)
+    }
+
+    @Test fun fileThatShrinksWhileItIsRead() = withFile { name, storage ->
+        StreamedFile(storage, storage.item(name)).use { file ->
+            file.bytes(0, READ)
+            Servers.change { it.truncate("$FOLDER/$name", MIB) }
+            assertThrows(StorageError::class.java) { file.read(3 * MIB, ByteArray(READ)) }
+        }
+    }
+
+    @Test fun networkThatGoesAway() {
+        // Another minute for the same client library. It waits 30 seconds on the lost connection.
+        if (server == Server.SMB2 || server == Server.ENCRYPTED_SMB) return
+        Relay(*server.ports).use { relay ->
+            server.connect(relay).use { storage ->
+                val file = StreamedFile(storage, storage.item("Places.bin"))
+                file.bytes(0, READ)
+                relay.cut()
+                val time = seconds {
+                    // FTP opens a new connection for another place, and goes on. An error is fine, other contents are not.
+                    val result = runCatching { String(file.bytes(4 * GIB, 20)) }
+                    println("$kind without network: ${result.exceptionOrNull()?.message ?: "goes on"}")
+                    assertEquals(place(4 * GIB), result.getOrDefault(place(4 * GIB)))
+                    if (server != Server.FTP) assertTrue(result.exceptionOrNull() is StorageError)
+                }
+                assertTrue("$time s", time < 35)
+                // The connection itself does not come back, for none of them.
+                assertThrows(StorageError::class.java) { storage.stat(storage.root.child("Places.bin")) }
+                runCatching { file.close() }
+            }
+        }
+    }
+}

@@ -20,8 +20,8 @@ smb 1448 'server smb encrypt = required'
 
 mkdir -p /run/sshd
 /usr/sbin/sshd -o Port=2222 -o MaxStartups=100 -o MaxSessions=100
-python3 /servers/ftp.py 2121 23000 full &
-python3 /servers/ftp.py 2120 23100 basic &
+setpriv --reuid 1000 --regid 1000 --clear-groups python3 /servers/ftp.py 2121 23000 full &
+setpriv --reuid 1000 --regid 1000 --clear-groups python3 /servers/ftp.py 2120 23100 basic &
 python3 /servers/password.py &
 mkdir -p /var/run/ganesha /var/lib/nfs/ganesha
 rpcbind

@@ -74,27 +74,14 @@ internal object StreamFiles {
 
     private class Callback(private val app: Context, private val grant: Grant, private val worker: HandlerThread) :
         ProxyFileDescriptorCallback() {
-        private var handle: RangeReader? = null
+        private val file = StreamedFile(grant.source, grant.entry)
         private var reported = false
         override fun onGetSize() = grant.entry.size
 
         override fun onRead(offset: Long, size: Int, data: ByteArray): Int {
             try {
                 if (grant.revoked) throw FileNotFoundException()
-                val entry = grant.entry
-                if (offset >= entry.size || size == 0) return 0
-                val reader = handle ?: run {
-                    if (grant.source.stat(entry.at) != entry) throw FileNotFoundException()
-                    grant.source.openReader(entry.at).also { handle = it }
-                }
-                if (reader.size != entry.size) throw FileNotFoundException()
-                val requested = minOf(size.toLong(), entry.size - offset, data.size.toLong()).toInt()
-                var total = 0
-                while (total < requested) {
-                    val n = reader.readAt(offset + total, data, total, requested - total)
-                    if (n <= 0) throw FileNotFoundException()
-                    total += n
-                }
+                val total = file.read(offset, data, size)
                 if (grant.revoked) throw FileNotFoundException()
                 return total
             } catch (_: Exception) {
@@ -110,7 +97,7 @@ internal object StreamFiles {
         }
 
         override fun onRelease() {
-            try { runCatching { handle?.close() } } finally { finished(worker, grant) }
+            try { runCatching { file.close() } } finally { finished(worker, grant) }
         }
     }
 }

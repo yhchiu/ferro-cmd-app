@@ -12,7 +12,7 @@ class SmbEncryptionTest {
         SmbStorage.connect(Servers.smb(share, port), Servers.password()).use { server ->
             assertTrue(server.list(server.root).any { it.name == "Places.bin" })
             server.openReader(server.root.child("Places.bin")).use {
-                assertEquals("at %016x\n".format(5 * GIB), String(it.bytesAt(5 * GIB, 20)))
+                assertEquals(place(5 * GIB), String(it.bytesAt(5 * GIB, 20)))
             }
             val file = server.root.child("encrypted-$port.txt")
             server.create(file).use { it.write("written".toByteArray()) }
