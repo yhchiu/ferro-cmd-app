@@ -107,10 +107,11 @@ class PreviewTest {
      * do something that people notice.
      */
     private fun goesOnInTheBackground() {
+        player("seek", 5_000)
         Thread.sleep(20_000)
         val during = rank()
-        player("seek", 15_000)
-        await("does not go on in the background") { it.getInt("position") in 16_000..30_000 }
+        player("seek", 40_000)
+        await("does not go on in the background") { it.getInt("position") in 41_000..60_000 }
         assertTrue("rank $during", during <= 250)
         player("close")
         device.pressHome()

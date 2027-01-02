@@ -61,7 +61,7 @@ class BackgroundTest {
         open(uri).use { assertEquals("The address still works", 100, read(it)) }
     }
 
-    @Test fun stoppingEndsWhatIsOpen() = launch().use {
+    @Test fun stoppingEndsWhatIsOpen(): Unit = launch().use {
         val uri = app.readUri(StreamFiles.issue(disk, item))
         open(uri).use { file ->
             assertEquals(100, read(file))
