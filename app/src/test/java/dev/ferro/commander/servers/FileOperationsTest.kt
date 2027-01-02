@@ -58,6 +58,17 @@ class FileOperationsTest(private val kind: String) {
         assertArrayEquals(bytes, local.resolve(source).readBytes())
     }
 
+    /** If both ends wait for each other before every part, this takes 10 seconds. */
+    @Test fun sendsWithoutWaiting() = withFolder { server, _, folder ->
+        val data = ByteArray(64 * 1024)
+        val start = System.nanoTime()
+        server.create(folder.child("film")).use { out -> repeat(128) { out.write(data) } }
+        val millis = (System.nanoTime() - start) / 1_000_000
+        println("$kind: 8 MiB sent in $millis ms")
+        assertEquals(8 * MIB, server.stat(folder.child("film"))!!.size)
+        assertTrue("$millis ms", millis < 4000)
+    }
+
     @Test fun namesCollisionsAndReplacedText() = withFolder { server, files, folder ->
         val first = folder.child("first.txt")
         val second = folder.child("second.txt")

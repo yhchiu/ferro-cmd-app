@@ -76,6 +76,9 @@ class SftpStorage private constructor(
                 client.timeout = 30000
                 client.addHostKeyVerifier(verifier)
                 client.connect(profile.host, profile.port)
+                // A write is larger than one packet. Without this its end waits until the server has
+                // confirmed the start, which takes up to 40 ms for every 32 KiB.
+                client.socket.tcpNoDelay = true
                 check(verifier.seen == profile.hostKey)
                 authenticate(client)
                 SftpStorage(profile, client, client.newSFTPClient())

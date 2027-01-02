@@ -1,6 +1,6 @@
 # v1.5.1　大檔案與串流播放的自動測試
 
-比較基準為 `d11037d`（v1.5.0）。這一版補齊測試，只修正一項試驗中找到的錯誤。行為的改進另見 [v1.6](../20270102_streaming-reliability/spec.md)。
+比較基準為 `d11037d`（v1.5.0）。這一版補齊測試，只修正試驗與新測試找到的錯誤。行為的改進另見 [v1.6](../20270102_streaming-reliability/spec.md)。
 
 ## 現況
 
@@ -62,6 +62,7 @@ README 宣稱可以直接播放 Samba、SFTP、NFS、FTP 和 ZIP 內的影片。
 | [09](issues/09-grants.md) | 串流授權、數量與期限 | 07 |
 | [10](issues/10-minified.md) | 縮減後 APK 的串流測試 | 08 |
 | [11](issues/11-release.md) | 文件、驗證紀錄與 v1.5.1 | 全部 |
+| [12](issues/12-sftp-uploads.md) | 修正：SFTP 傳輸中不必要的停頓（工單 05 的測試發現） | 03 |
 
 每張工單各自提交，提交前跑完受影響的測試。
 
